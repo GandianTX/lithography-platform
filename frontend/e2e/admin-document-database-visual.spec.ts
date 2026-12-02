@@ -1279,11 +1279,11 @@ test.describe('mocked admin document database - knowledge base visual baseline (
       padding: '8px 11px',
     });
 
-    // 工具栏：可伸缩主搜索 + 筛选开关 + 创建用户；展开前不渲染精确条件
+    // 工具栏：可伸缩主搜索 + 筛选开关 + 二级管理员凭据；展开前不渲染精确条件
     await expect(page.getByLabel('搜索登录名 / 登录邮箱 / 昵称')).toBeVisible();
     const filterToggle = page.getByRole('button', { name: '筛选', exact: true });
     await expect(filterToggle).toHaveAttribute('aria-expanded', 'false');
-    await expect(page.getByRole('button', { name: '创建用户' })).toBeVisible();
+    await expect(page.getByRole('button', { name: '二级管理员凭据' })).toBeVisible();
     await shoot('kb-shared-admin-users-1440x900.png');
 
     // 分组列只用后端真实字段
