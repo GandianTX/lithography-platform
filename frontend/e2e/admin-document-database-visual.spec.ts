@@ -1269,7 +1269,7 @@ test.describe('mocked admin document database - knowledge base visual baseline (
       backgroundColor: 'color(srgb 0.981647 0.980706 1)',
       borderRadius: '18px',
       boxShadow:
-        'color(srgb 0.0431373 0.0705882 0.12549 / 0.035) 0px 2px 5px 0px, color(srgb 0.0431373 0.0705882 0.12549 / 0.118) 0px 16px 32px -10px, color(srgb 0.0392157 0.145098 0.25098 / 0.14) 0px 30px 60px -22px',
+        'color(srgb 0.0431373 0.0705882 0.12549 / 0.035) 0px 2px 5px 0px, color(srgb 0.0431373 0.0705882 0.12549 / 0.12) 0px 16px 32px -10px, color(srgb 0.0392157 0.145098 0.25098 / 0.14) 0px 30px 60px -22px',
       padding: '16px',
     });
     await expectSharedCardLook('admin-users-filter', '.filter-bar', {
