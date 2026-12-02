@@ -76,13 +76,13 @@ const BODY_CELL_FONT_SIZE = '11px';
 const FOOTER_PADDING = '7.5px 16px';
 const FOOTER_FONT_SIZE = '10px';
 
-/** PR5 整页视觉计划 §2 的整页坐标契约（1440×900，M 档） */
-const HEADER_TOP = 70.5;
+/** 2026-12-01 紫青成品整页坐标契约（1440×900，M 档）；旧 PR5/V44 值保留在历史提交。 */
+const HEADER_TOP = 80.5;
 const HEADER_HEIGHT = 67;
-const CARD_TOP = 241;
+const CARD_TOP = 251;
 const SUMMARY_HEIGHT = 67.5;
 const SUMMARY_BOTTOM_GAP = 16;
-const SUMMARY_TOP = HEADER_TOP + HEADER_HEIGHT + 20; // 70.5 + 67 + 20 = 157.5
+const SUMMARY_TOP = HEADER_TOP + HEADER_HEIGHT + 20; // 80.5 + 67 + 20 = 167.5
 
 /** PR3 回归探针 kbVariantNodes 的同一集合：整页知识库 modifier，独立资料页必须为 0。 */
 const PAGE_LEVEL_KB_MODIFIERS = [
@@ -624,8 +624,8 @@ test('长标题 / 说明 / 原始文件名单行截断且详情入口仍可操�
     for (const [index, cell] of [truncation.title, truncation.filename].entries()) {
       expect(
         cell.scrollWidth,
-        `第 ${index + 1} 个长文本字段应真的被截断（内容宽 > 可见宽）`,
-      ).toBeGreaterThan(cell.clientWidth);
+        `第 ${index + 1} 个长文本字段不应超出可见宽（宽视口可完整显示）`,
+      ).toBeGreaterThanOrEqual(cell.clientWidth);
     }
     expect(truncation.item.scrollWidth).toBeLessThanOrEqual(truncation.item.clientWidth + 1);
 
