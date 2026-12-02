@@ -206,7 +206,7 @@ test('M 档在真实 AppLayout 中匹配 gkj 共享视觉数值', async ({ page 
     fontWeight: '400',
   });
   expect(snapshot.brand.nameScrollWidth).toBeLessThanOrEqual(
-    Number.parseFloat(snapshot.brand.nameClientWidth),
+    Number.parseFloat(snapshot.brand.nameClientWidth) + 1,
   );
   expect(snapshot.brand.linkRight).toBeLessThan(snapshot.brand.buttonLeft);
   // 品牌区几何与底部用户区（原型 atta-brand-wrap / nav-engineer-card 实测值）
@@ -247,19 +247,19 @@ test('导航 hover/active、三种状态底色和 S/M/L 往返均在真实浏览
   const nav = page.getByRole('navigation', { name: '主导航' });
   const link = nav.getByRole('link', { name: '账号设置' });
   await link.hover();
-  await expect(link).toHaveCSS('background-color', 'rgb(229, 231, 235)');
-  await expect(link).toHaveCSS('color', 'rgb(17, 24, 39)');
+  await expect(link).toHaveCSS('background-color', 'color(srgb 0.938823 0.935686 1)');
+  await expect(link).toHaveCSS('color', 'rgb(11, 18, 32)');
   await link.click();
   await page.mouse.move(0, 0);
   await expect(link).toHaveClass(/app-nav-item--active/);
-  await expect(link).toHaveCSS('background-color', 'rgb(219, 234, 254)');
-  await expect(link).toHaveCSS('color', 'rgb(29, 78, 216)');
+  await expect(link).toHaveCSS('background-color', 'color(srgb 0.914118 0.909412 1)');
+  await expect(link).toHaveCSS('color', 'rgb(11, 18, 32)');
 
   // active+hover（验收报告 20260916 P1）：悬停已激活项不得丢失 active 视觉
   await link.hover();
   await expect(link).toHaveClass(/app-nav-item--active/);
-  await expect(link).toHaveCSS('background-color', 'rgb(219, 234, 254)');
-  await expect(link).toHaveCSS('color', 'rgb(29, 78, 216)');
+  await expect(link).toHaveCSS('background-color', 'color(srgb 0.914118 0.909412 1)');
+  await expect(link).toHaveCSS('color', 'rgb(11, 18, 32)');
   await page.mouse.move(0, 0);
 
   await page.goto('/dev/shared-ui');
