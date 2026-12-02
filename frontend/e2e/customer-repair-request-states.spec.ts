@@ -736,10 +736,10 @@ test.describe('详情页：骨架、回复模块与长文本（S2-5 / S2-6 / S2-
       page.locator('.customer-workspace-detail-pane').getByText(/工程师回复/),
     ).toHaveCount(0);
     await expect(page.getByText('暂无工程师回复。')).toHaveCount(0);
-    // 右栏只剩「故障描述」与「故障正文」两块内容区（DataCard 之外），未接单详情仍保留删除入口
+    // 右栏为「故障描述 / 故障正文 / 工单进度」三块内容区（DataCard 之外），未接单详情仍保留删除入口
     await expect(
       page.locator('.customer-workspace-detail-pane section:not(.data-card)'),
-    ).toHaveCount(2);
+    ).toHaveCount(3);
     await expect(page.getByRole('heading', { name: '故障描述' })).toBeVisible();
     await expect(page.getByRole('heading', { name: '故障正文' })).toBeVisible();
     await expect(page.getByRole('button', { name: '删除申请', exact: true })).toBeVisible();
@@ -775,11 +775,11 @@ test.describe('详情页：骨架、回复模块与长文本（S2-5 / S2-6 / S2-
     await expect(page.getByText('2026-09-02T18:40:00.000Z')).toHaveCount(0);
 
     // 已接单详情不渲染删除入口（exact 精确匹配右栏详情入口，不误中左栏未接单条目按钮）；
-    // 三块内容区（故障描述 / 故障正文 / 工程师回复）齐备
+    // 四块内容区（故障描述 / 故障正文 / 工单进度 / 工程师回复）齐备
     await expect(page.getByRole('button', { name: '删除申请', exact: true })).toHaveCount(0);
     await expect(
       page.locator('.customer-workspace-detail-pane section:not(.data-card)'),
-    ).toHaveCount(3);
+    ).toHaveCount(4);
 
     await capture(
       page,
