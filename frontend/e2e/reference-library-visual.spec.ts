@@ -10,8 +10,8 @@
 // 数值源 frontend/docs/gkj-visual-baseline.md §6.3 / §6.6）：
 // - 整页骨架（本轮范围变更）：`/reference-documents` 精确列表路由对齐 gkj 知识库页整页骨架——
 //   页头 top 70.5±0.5px / 高 67px、真实汇总条 top 157.5px / 高 67.5px / 下距 16px、
-//   列表卡 top 241±0.5px；工作区纯色 #f3f4f6 且取消 1280px 上限（1920 内容 x236 / w1658，
-//   1366/1440 左边界仍 236px）；
+//   2026-12-01 Demo：工作区纯色 #f5f8fa，取消 1280px 上限（1920 内容 x234 / w1662，
+//   1366/1440 左边界 234px）；
 // - 仍然不借用知识库整页变体：五类整页 kb modifier（与 PR3 回归探针 kbVariantNodes 同一集合）
 //   为 0，且不出现 .kb-card / .kb-table-scope / .kb-summary —— 两个路由取值同源、类名互不借用；
 // - 真实汇总条（S3）：三列分别取自列表 total、后端类型枚举与型号 query 条数，无演示字段；
@@ -328,15 +328,15 @@ test('独立资料列表整页对齐知识库骨架：页头/汇总条/列表卡
       // 工作区：纯色（取消通用渐变）+ 精确路由变体
       expect(pageGeometry.workspaceBg, '资料列表工作区应为纯色 #f5f8fa').toBe('rgb(245, 248, 250)');
 
-      // 内容左边界固定 236px（210 侧栏 + 26 工作区左 padding）；
-      // 1920 下取消 1280px 上限占满剩余宽度（1920 − 236 − 26 = 1658）
+      // 内容左边界固定 234px（210 侧栏 + 24 工作区左 padding）；
+      // 1920 下取消 1280px 上限占满剩余宽度（1920 − 234 − 24 = 1662）
       expect(
-        Math.abs(pageGeometry.main.left - 236),
-        `内容左边界应为 236px（实测 ${pageGeometry.main.left}px）`,
+        Math.abs(pageGeometry.main.left - 234),
+        `内容左边界应为 234px（实测 ${pageGeometry.main.left}px）`,
       ).toBeLessThanOrEqual(0.5);
       expect(
-        Math.abs(pageGeometry.main.width - (viewport.width - 262)),
-        `内容宽度应为视口 − 262px（实测 ${pageGeometry.main.width}px）`,
+        Math.abs(pageGeometry.main.width - (viewport.width - 258)),
+        `内容宽度应为视口 − 258px（实测 ${pageGeometry.main.width}px）`,
       ).toBeLessThanOrEqual(0.5);
 
       pageGeometrySnapshot = {
