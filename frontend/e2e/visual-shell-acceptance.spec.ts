@@ -284,19 +284,19 @@ test('导航 hover/active、三种状态底色和 S/M/L 往返均在真实浏览
       root: getComputedStyle(document.documentElement).fontSize,
     }));
 
-  expect(await measure()).toEqual({ antd: '14px', nav: '12px', pill: '10px', root: '16px' });
+  expect(await measure()).toEqual({ antd: '14px', nav: '14px', pill: '14px', root: '16px' });
   await clickFontScale(page, 'S');
-  expect(await measure()).toEqual({ antd: '12px', nav: '10.5px', pill: '8.75px', root: '14px' });
+  expect(await measure()).toEqual({ antd: '12px', nav: '14px', pill: '12.25px', root: '14px' });
   await page.reload();
   expect((await measure()).root).toBe('14px');
   await clickFontScale(page, 'M');
-  expect(await measure()).toEqual({ antd: '14px', nav: '12px', pill: '10px', root: '16px' });
+  expect(await measure()).toEqual({ antd: '14px', nav: '14px', pill: '14px', root: '16px' });
   await clickFontScale(page, 'L');
-  expect(await measure()).toEqual({ antd: '16px', nav: '13.5px', pill: '11.25px', root: '18px' });
+  expect(await measure()).toEqual({ antd: '16px', nav: '14px', pill: '15.75px', root: '18px' });
   await page.reload();
   expect((await measure()).root).toBe('18px');
   await clickFontScale(page, 'M');
-  expect(await measure()).toEqual({ antd: '14px', nav: '12px', pill: '10px', root: '16px' });
+  expect(await measure()).toEqual({ antd: '14px', nav: '14px', pill: '14px', root: '16px' });
   await page.reload();
   expect((await measure()).root).toBe('16px');
   for (const viewport of [
