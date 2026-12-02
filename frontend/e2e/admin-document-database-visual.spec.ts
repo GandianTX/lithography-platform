@@ -989,7 +989,8 @@ test.describe('mocked admin document database - knowledge base visual baseline (
         `${label} 不应出现历史维修记录库列表变体节点`,
       ).toBe(0);
       if (shell.mainMaxWidth !== null) {
-        expect(shell.mainMaxWidth, `${label} 应保持 1280px 上限`).toBe('1280px');
+        // 2026-12-01 Demo：工作台取消旧 1280px 居中上限，铺满侧栏右侧余宽。
+        expect(shell.mainMaxWidth, `${label} 应铺满余宽`).toBe('none');
       }
       if (shell.workspaceBackgroundImage !== null) {
         expect(shell.workspaceBackgroundImage, `${label} 应保持渐变底`).toContain(
