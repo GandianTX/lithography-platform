@@ -80,8 +80,12 @@ async function openPage(
   options: Parameters<typeof installCustomerRepairRequestMocks>[1],
   target: { path: string; viewport?: typeof WIDE },
 ): Promise<void> {
-  await installCustomerRepairRequestMocks(page, options);
-  await seedAuthSession(page, ROLE);
+  // 创建页现在要求可信公司信息；这是所有客户维修申请状态用例的共同前置，而非单个用例状态。
+  await installCustomerRepairRequestMocks(page, {
+    trustedCompanyName: '示例精工有限公司',
+    ...options,
+  });
+  await seedAuthSession(page, ROLE, { customerOrganizationId: 910002 });
   await page.setViewportSize(target.viewport ?? WIDE);
   await page.goto(target.path);
   await waitForFontsReady(page);
