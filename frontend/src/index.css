@@ -1016,7 +1016,7 @@ body {
 }
 
 /* 2026-12-01 Demo「新建报修」实测主按钮高 44px，避免全局 auto 高度算出 45.14px。 */
-.repair-request-form-buttons .ant-btn-primary {
+.app-main .repair-request-form-buttons .ant-btn-primary {
   height: 44px;
   line-height: 44px;
   min-height: 44px;
