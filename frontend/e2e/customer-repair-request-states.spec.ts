@@ -147,7 +147,7 @@ async function fillCreateForm(page: Page): Promise<void> {
   await page.getByPlaceholder('请描述设备故障现象与发生场景').fill('状态验收：提交中与错误反馈');
   // 维修厂家现为必填项；提交类用例必须补齐，否则表单校验会阻止 loading 态。
   await page.getByRole('combobox', { name: '维修厂家' }).click();
-  await page.locator('.ant-select-item-option').first().click();
+  await page.locator('.ant-select-dropdown:visible .ant-select-item-option').first().click();
 }
 
 // mock 失败关闭的兜底断言：任何用例里出现未登记的 operationName 都必须失败
