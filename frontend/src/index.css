@@ -1015,6 +1015,14 @@ body {
   margin-left: auto;
 }
 
+/* 2026-12-01 Demo「新建报修」实测主按钮高 44px，避免全局 auto 高度算出 45.14px。 */
+.repair-request-form-buttons .ant-btn-primary {
+  height: 44px;
+  line-height: 44px;
+  min-height: 44px;
+  padding: 0 18px;
+}
+
 /* 任务 03：表单按「故障信息 / 维修安排 / 附加原件」分段，段标题为低强调小标题，
    不引入卡片或分割线，保持与既有表单一致的紧凑节奏。 */
 .repair-request-section-title {
