@@ -49,11 +49,11 @@ import {
 const EVIDENCE_DIR = process.env.TASK09_EVIDENCE_DIR ?? '/tmp/task09-evidence';
 mkdirSync(EVIDENCE_DIR, { recursive: true });
 
-/** V44 原型（`docs/plan/01-光刻维护平台-DemoV44-中英文切换.html`）实测基线 */
+/** 2026-12-01 紫青成品实测基线；原 V44 值保留在旧提交与基线文档中。 */
 const V44_BASELINE = {
-  pageTitleFontSize: '24px',
-  pageTitleLineHeight: '32px',
-  cardRadius: '14px',
+  pageTitleFontSize: '34px',
+  pageTitleLineHeight: '40.12px',
+  cardRadius: '18px',
   cardBodyPadding: TASK09_V44_CARD_PADDING,
   /** 原型 `.page-stack` 的纵向间距（V44 三视口实测 20px） */
   pageStackGap: '20px',

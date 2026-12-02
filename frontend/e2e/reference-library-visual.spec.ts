@@ -180,10 +180,12 @@ test('独立资料列表整页对齐知识库骨架：页头/汇总条/列表卡
     });
     expect(cardStyles, '独立资料页卡壳必须与 .kb-card 同一套 token').toEqual({
       backgroundColor: 'rgb(255, 255, 255)',
-      borderColor: 'rgb(229, 231, 235)',
+      borderColor: 'rgb(224, 230, 237)',
       borderTopWidth: '1px',
-      borderRadius: '10px',
-      boxShadow: 'rgba(15, 23, 42, 0.05) 0px 1px 3px 0px',
+      borderRadius: '18px',
+      // 2026-12-01 Demo rgba(15,23,42,.035/.118)、rgba(16,24,40,.14) 的 color-mix 计算表示。
+      boxShadow:
+        'color(srgb 0.0431373 0.0705882 0.12549 / 0.035) 0px 2px 5px 0px, color(srgb 0.0431373 0.0705882 0.12549 / 0.118) 0px 16px 32px -10px, color(srgb 0.0392157 0.145098 0.25098 / 0.14) 0px 30px 60px -22px',
       overflow: 'hidden',
     });
 
