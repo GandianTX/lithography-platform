@@ -3983,12 +3983,16 @@ body {
 .kb-toolbar-button,
 .reference-library-search,
 .reference-library-toolbar-button,
-.kb-card-state .ant-btn,
-.reference-library-card-state .ant-btn,
-.kb-card .ant-alert-actions .ant-btn,
-.reference-library-card .ant-alert-actions .ant-btn,
+.app-main .kb-card-state .ant-btn,
+.app-main .reference-library-card-state .ant-btn,
+.app-main .kb-card .ant-alert-actions .ant-btn,
+.app-main .reference-library-card .ant-alert-actions .ant-btn,
 .ant-drawer .ant-alert-actions .ant-btn {
   border-radius: 6px;
+  font-size: 0.75rem;
+  height: 2rem;
+  min-height: 2rem;
+  padding: 0 12px;
 }
 
 .data-card,
