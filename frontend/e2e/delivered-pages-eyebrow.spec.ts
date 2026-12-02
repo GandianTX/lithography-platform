@@ -18,7 +18,7 @@ import { expect, test } from '@playwright/test';
 import { installAdminDocumentKbGraphqlMocks } from './helpers/admin-document-kb-mocks';
 import { seedAuthSession, type SeededAuthSessionRole } from './helpers/auth-session-seed';
 
-const EYEBROW_BLUE = 'rgb(37, 99, 235)'; // --eyebrow-text #2563eb
+const EYEBROW_BLUE = 'color(srgb 0.307922 0.314196 0.789176)'; // 2026-12-01 Demo --eyebrow-text
 
 type EyebrowCase = {
   eyebrow: string;
