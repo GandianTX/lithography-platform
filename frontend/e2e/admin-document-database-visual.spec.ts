@@ -1316,8 +1316,10 @@ test.describe('mocked admin document database - knowledge base visual baseline (
     await expect(filterToggle).toHaveAttribute('aria-expanded', 'false');
     await expect(page.getByRole('button', { name: '清除筛选' })).toHaveCount(0);
 
-    // 页头介绍已精简：保留「平台账号、基本资料与账号状态」，删去角色选择时机半句
-    await expect(page.getByText('查看和管理平台账号、基本资料与账号状态。')).toBeVisible();
+    // 页头介绍按当前产品文案核对：只保留范围内普通用户账号与启停/重置说明
+    await expect(
+      page.getByText('查看范围内普通用户账号，按需启用、停用或重置为默认密码。'),
+    ).toBeVisible();
     await expect(page.getByText(/角色在创建时选择/)).toHaveCount(0);
 
     // 联系方式区块：整块是可聚焦的复制区域（只读行同样存在，复制不涉及权限范围外字段）
