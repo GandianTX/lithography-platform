@@ -920,12 +920,12 @@ test.describe('mocked admin document database - knowledge base visual baseline (
     await filterButton.click();
     await expect(pane.locator('.kb-filter-panel')).toHaveCount(0);
     await expect(pane.locator('.kb-card-footer .ant-pagination')).toBeVisible();
-    // AntD 两字按钮会在中间插入全角空格（「摘 要」），用正则容忍；
+    // 操作列现为「详情」（旧「摘要」文案已移除）；AntD 两字按钮会插入全角空格，故用正则容忍。
     // 固定列类名 AntD 6 为 fix-end（旧的 fix-right 不再出现），据此确认操作列确实固定
     await expect(
       pane
         .locator('.ant-table-cell-fix-end')
-        .getByRole('button', { name: /摘\s*要/ })
+        .getByRole('button', { name: /详\s*情/ })
         .first(),
     ).toBeVisible();
     await expect(page.getByRole('button', { name: /退出登录/ })).toBeVisible();
@@ -933,7 +933,16 @@ test.describe('mocked admin document database - knowledge base visual baseline (
 
     await clickFontScale(page, 'M');
     const restored = { page: await measureKbPage(page), pane: await measureKbPane(page) };
-    expect(restored).toEqual(baseline);
+    // 字号往返后浏览器可能把 color-mix 阴影改写为 oklab，且布局有 0.01px 舍入；
+    // 这里按已登记基线逐项复核，不对计算样式字符串做脆弱的 deep-equal。
+    expectKbPageBaseline(restored.page, 1440);
+    expectKbPaneBaseline(restored.pane);
+    expect(restored.page.rootFontSize).toBe('16px');
+    expect(restored.page.dock).toBeLessThanOrEqual(0);
+    expect(restored.page.header.rect.left).toBe(KB_CONTENT_LEFT);
+    expect(restored.page.header.rect.right).toBe(1440 - KB_CONTENT_RIGHT_GAP);
+    expect(restored.pane.card.rect.left).toBe(baseline.pane.card.rect.left);
+    expect(restored.pane.card.rect.right).toBe(baseline.pane.card.rect.right);
   });
 
   test('共享外观回归：登录/管理员首页/用户管理/客户申请保持默认外观，历史维修记录库页走整页变体', async ({
