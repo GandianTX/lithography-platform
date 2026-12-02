@@ -128,7 +128,7 @@ for (const item of CASES) {
           canEditMaintenance: true,
           responses: [],
         };
-        const data: Record<string, unknown> = {
+        const data: Record<string, unknown> | undefined = {
           EngineerRepairRequest: { engineerRepairRequest: engineerDetail },
           EngineerRepairRequestRevisionHistory: { engineerRepairRequestRevisionHistory: [] },
           MyWorkOrderSummaryCandidates: {
