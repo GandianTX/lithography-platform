@@ -55,8 +55,8 @@ const V44_BASELINE = {
   pageTitleLineHeight: '40.12px',
   cardRadius: '18px',
   cardBodyPadding: TASK09_V44_CARD_PADDING,
-  /** 原型 `.page-stack` 的纵向间距（V44 三视口实测 20px） */
-  pageStackGap: '20px',
+  /** 2026-12-01 紫青成品 `.page-stack` 纵向间距实测 24px */
+  pageStackGap: '24px',
 } as const;
 
 type Metric = {

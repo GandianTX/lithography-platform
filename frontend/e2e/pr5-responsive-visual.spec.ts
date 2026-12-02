@@ -130,7 +130,8 @@ const CUSTOMER_CREATE_CASE: Pr5PageCase = {
       page.getByText('提交设备维修申请，并跟踪接单情况、处理进度与工程师回复。'),
     ).toBeVisible();
     // 就绪态：型号已返回 → 下拉与字段可用（加载中/失败会禁用）
-    await expect(page.getByRole('combobox')).toBeEnabled();
+    await expect(page.getByRole('combobox', { name: '设备型号' })).toBeEnabled();
+    await expect(page.getByRole('combobox', { name: '维修厂家' })).toBeEnabled();
     await expect(page.getByPlaceholder('例如：E-2001')).toBeVisible();
     await expect(page.getByPlaceholder('请描述设备故障现象与发生场景')).toBeVisible();
     await expect(page.getByRole('button', { name: '提交申请' })).toBeEnabled();
@@ -1014,41 +1015,42 @@ test('S6-3 长文本：整页不横滚，客户条目换行吸收、资料横滚
     await expect(page.getByText(LONG_TEXT_ITEMS[0].title)).toBeVisible();
 
     const pageOverflow = await measurePageOverflow(page);
-    const table = await measureTableOverflow(page);
-    const tableDom = page.locator('.ant-table-content');
-
-    if (table === null) {
-      throw new Error(`资料列表长文本 ${viewport.label} 缺少表格容器 .ant-table-content`);
-    }
+    const firstItem = page.locator('.reference-grouped-list .reference-grouped-item').first();
 
     expect(
       pageOverflow,
       `资料列表长文本 ${viewport.label} 不应出现整页横向滚动`,
     ).toBeLessThanOrEqual(0);
-    expect(table.overflowX, `资料列表长文本 ${viewport.label} 表格容器 overflow-x`).toBe('auto');
 
-    // 长文本确实被表内单元格截断（内容宽 > 可见宽），证明超宽内容被限制在表格内
-    const truncation = await tableDom.evaluate((container) => {
-      const row = container.querySelector('.ant-table-tbody tr.ant-table-row');
+    // 第三轮已将资料列表改为 Demo 分组卡片：长标题与原始文件名在卡片内单行截断，
+    // 整页不横滚，卡片本身也不得被内容撑破。
+    const truncation = await firstItem.evaluate((item) => {
+      const title = item.querySelector<HTMLElement>('.reference-grouped-title');
+      const fields = Array.from(item.querySelectorAll<HTMLElement>('.reference-grouped-field'));
+      const filenameField = fields.find((field) => field.textContent?.includes('原始文件名'));
+      const filename = filenameField?.querySelector<HTMLElement>('.reference-grouped-value');
 
-      if (!row) {
-        throw new Error('缺少数据行');
+      if (!title || !filename) {
+        throw new Error('分组卡片缺少长标题或原始文件名节点');
       }
 
-      return [...row.querySelectorAll('td.ant-table-cell-ellipsis')].map((cell) => ({
-        clientWidth: cell.clientWidth,
-        scrollWidth: cell.scrollWidth,
-      }));
+      return {
+        filename: filename.textContent ?? '',
+        filenameClientWidth: filename.clientWidth,
+        filenameScrollWidth: filename.scrollWidth,
+        itemClientWidth: item.clientWidth,
+        itemScrollWidth: item.scrollWidth,
+        title: title.textContent ?? '',
+        titleClientWidth: title.clientWidth,
+        titleScrollWidth: title.scrollWidth,
+      };
     });
 
-    expect(truncation, `资料列表长文本 ${viewport.label} 应有三个截断列`).toHaveLength(3);
-
-    for (const [index, cell] of truncation.entries()) {
-      expect(
-        cell.scrollWidth,
-        `资料列表长文本 ${viewport.label} 第 ${index + 1} 个长文本列应真的被截断`,
-      ).toBeGreaterThan(cell.clientWidth);
-    }
+    expect(truncation.title).toContain(LONG_TEXT_ITEMS[0].title);
+    expect(truncation.filename).toContain(LONG_TEXT_ITEMS[0].originalFilename);
+    expect(truncation.titleScrollWidth).toBeGreaterThan(truncation.titleClientWidth);
+    expect(truncation.filenameScrollWidth).toBeGreaterThan(truncation.filenameClientWidth);
+    expect(truncation.itemScrollWidth).toBeLessThanOrEqual(truncation.itemClientWidth + 1);
 
     const fileName = buildEvidenceFileName({
       area: 'pr5-s6-3-reference-list-long-text',
@@ -1073,7 +1075,6 @@ test('S6-3 长文本：整页不横滚，客户条目换行吸收、资料横滚
       pageOverflow,
       path: REFERENCE_LIST_PATH,
       png,
-      table,
       truncation,
     };
   }
