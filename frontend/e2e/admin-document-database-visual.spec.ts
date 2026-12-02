@@ -1019,8 +1019,8 @@ test.describe('mocked admin document database - knowledge base visual baseline (
         `${label} 应具备完整的历史维修记录库列表变体节点`,
       ).toBe(4);
       expect(shell.workspaceBackgroundImage, `${label} 应为纯色（不再渐变）`).toBe('none');
-      expect(shell.workspaceBackgroundColor, `${label} 应为纯色 #f3f4f6`).toBe(
-        'rgb(243, 244, 246)',
+      expect(shell.workspaceBackgroundColor, `${label} 应为纯色 #f5f8fa`).toBe(
+        'rgb(245, 248, 250)',
       );
       expect(shell.mainMaxWidth, `${label} 应取消 1280px 上限`).toBe('none');
       evidence[label] = shell;
