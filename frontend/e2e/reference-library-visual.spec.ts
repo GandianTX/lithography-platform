@@ -326,7 +326,7 @@ test('独立资料列表整页对齐知识库骨架：页头/汇总条/列表卡
       ).toBeLessThanOrEqual(0.5);
 
       // 工作区：纯色（取消通用渐变）+ 精确路由变体
-      expect(pageGeometry.workspaceBg, '资料列表工作区应为纯色 #f3f4f6').toBe('rgb(243, 244, 246)');
+      expect(pageGeometry.workspaceBg, '资料列表工作区应为纯色 #f5f8fa').toBe('rgb(245, 248, 250)');
 
       // 内容左边界固定 236px（210 侧栏 + 26 工作区左 padding）；
       // 1920 下取消 1280px 上限占满剩余宽度（1920 − 236 − 26 = 1658）
