@@ -179,7 +179,7 @@ test.describe('创建页：型号三态与表单统一（S2-1 / S2-2）', () => 
     const evidence: Record<string, unknown> = {};
     await openPage(page, { models: 'empty' }, { path: CREATE_PATH });
 
-    await expect(page.getByText('暂无可用的设备型号，请稍后再试。')).toBeVisible();
+    await expect(page.getByText('暂无已登记的设备型号，请手填本次报修的设备型号。')).toBeVisible();
     await expect(page.getByRole('button', { name: '提交申请' })).toBeDisabled();
     await capture(page, testInfo, 'customer-create-models-empty', WIDE, capturedAt, evidence);
 
@@ -188,7 +188,7 @@ test.describe('创建页：型号三态与表单统一（S2-1 / S2-2）', () => 
     await installCustomerRepairRequestMocks(page, { models: 'ready' });
     await page.getByRole('button', { name: /重\s*试/ }).click();
 
-    await expect(page.getByText('暂无可用的设备型号，请稍后再试。')).toHaveCount(0);
+    await expect(page.getByText('暂无已登记的设备型号，请手填本次报修的设备型号。')).toHaveCount(0);
     await expect(page.getByRole('button', { name: '提交申请' })).toBeEnabled();
     await expect(page.locator('.ant-select-disabled')).toHaveCount(0);
     writeEvidence(testInfo, capturedAt, evidence);
