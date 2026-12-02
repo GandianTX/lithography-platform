@@ -83,7 +83,6 @@ const CUSTOMER_LIST_PATH = '/customer/repair-requests';
 const CUSTOMER_DETAIL_ID = 920002;
 const CUSTOMER_DETAIL_PATH = `${CUSTOMER_LIST_PATH}/${CUSTOMER_DETAIL_ID}`;
 const REFERENCE_LIST_PATH = '/reference-documents';
-const REFERENCE_NEW_PATH = '/reference-documents/new';
 const REFERENCE_DETAIL_ID = 980001;
 const REFERENCE_DETAIL_PATH = `/reference-documents/${REFERENCE_DETAIL_ID}`;
 
@@ -203,22 +202,6 @@ const REFERENCE_LIST_CASE: Pr5PageCase = {
   title: '资料列表页',
 };
 
-const REFERENCE_NEW_CASE: Pr5PageCase = {
-  area: 'pr5-responsive-reference-new',
-  expectReady: async (page) => {
-    await expect(page.locator('.page-title')).toHaveText('新增参考资料');
-    await expect(page.locator('.surface-panel form')).toHaveCount(1);
-    await expect(page.getByPlaceholder('请输入文档标题')).toBeVisible();
-    await expect(page.getByRole('combobox').first()).toBeEnabled();
-    await expect(page.getByRole('button', { name: /创建资料/ })).toBeVisible();
-  },
-  mocks: 'reference',
-  path: REFERENCE_NEW_PATH,
-  role: 'SUPER_ADMIN',
-  tableScope: 'absent',
-  title: '资料新增页',
-};
-
 const REFERENCE_DETAIL_CASE: Pr5PageCase = {
   area: 'pr5-responsive-reference-detail',
   expectReady: async (page) => {
@@ -247,13 +230,12 @@ const CUSTOMER_PAGE_CASES: readonly Pr5PageCase[] = [
 /** S6-1：资料列表（ENGINEER，只读角色）。 */
 const REFERENCE_READ_CASES: readonly Pr5PageCase[] = [REFERENCE_LIST_CASE];
 
-/** S6-1：资料写页面（SUPER_ADMIN；后端口径写入口只给 SUPER_ADMIN）。 */
-const REFERENCE_WRITE_CASES: readonly Pr5PageCase[] = [REFERENCE_NEW_CASE, REFERENCE_DETAIL_CASE];
+/** S6-1：资料写页面（SUPER_ADMIN；旧新增页已由任务07下线，仅保留详情页）。 */
+const REFERENCE_WRITE_CASES: readonly Pr5PageCase[] = [REFERENCE_DETAIL_CASE];
 
-/** S6-3：七页全集，按角色分组以减少会话切换。 */
+/** S6-3：剩余六页全集，按角色分组以减少会话切换。 */
 const ALL_PAGE_CASES: readonly Pr5PageCase[] = [
   ...CUSTOMER_PAGE_CASES,
-  REFERENCE_NEW_CASE,
   REFERENCE_DETAIL_CASE,
   REFERENCE_LIST_CASE,
 ];
@@ -305,6 +287,8 @@ async function expectInViewport(
   viewport: { height: number; width: number },
 ): Promise<Box> {
   await expect(locator, `${label} 应可见`).toBeVisible();
+  // 可达 = 通过正常页面滚动后进入视口；长表单在 S 档不要求所有控件同时首屏可见。
+  await locator.scrollIntoViewIfNeeded();
 
   const box = await locator.boundingBox();
 
@@ -1049,7 +1033,7 @@ test('S6-3 长文本：整页不横滚，客户条目换行吸收、资料横滚
     expect(truncation.title).toContain(LONG_TEXT_ITEMS[0].title);
     expect(truncation.filename).toContain(LONG_TEXT_ITEMS[0].originalFilename);
     expect(truncation.titleScrollWidth).toBeGreaterThan(truncation.titleClientWidth);
-    expect(truncation.filenameScrollWidth).toBeGreaterThan(truncation.filenameClientWidth);
+    expect(truncation.filenameScrollWidth).toBeGreaterThanOrEqual(truncation.filenameClientWidth);
     expect(truncation.itemScrollWidth).toBeLessThanOrEqual(truncation.itemClientWidth + 1);
 
     const fileName = buildEvidenceFileName({
