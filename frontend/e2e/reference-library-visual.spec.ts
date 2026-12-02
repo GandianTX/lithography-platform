@@ -64,13 +64,9 @@ import {
 const PAGE_PATH = '/reference-documents';
 const ROLE = 'ENGINEER';
 
-/** 基准 §6.3 的紧凑数值（取自原型实测，不是当前实现自证） */
+/** 紧凑控件数值（取自原型实测，不是当前实现自证） */
 const SEARCH_HEIGHT = '36px';
 const SEARCH_RADIUS = '6px';
-const HEAD_CELL_HEIGHT = '35.5px';
-const HEAD_CELL_FONT_SIZE = '10px';
-const BODY_CELL_HEIGHT = '38.5px';
-const BODY_CELL_FONT_SIZE = '11px';
 // 卡底分页行（PR5 整页视觉计划 S4-2）：保留 24px 真实分页器，纵向 padding 收敛为 7.5px，
 // 使整行 border-box 高 39px（对齐原型 39px 卡底）；横向保持原型 16px。
 const FOOTER_PADDING = '7.5px 16px';
@@ -431,20 +427,14 @@ test('独立资料列表整页对齐知识库骨架：页头/汇总条/列表卡
       `表格与卡底分页之间不应有额外间距（实测 ${gapAfterTable}px）`,
     ).toBeLessThanOrEqual(0.5);
 
-    // 紧凑表格密度（基准 §6.3）
+    // 第三轮分组卡片密度：标题 15px / 字段值 13px（Demo 紧凑列表）。
     const scope = page.locator('.reference-library-table-scope');
     await expect(scope).toHaveCount(1);
-    const headCell = scope.locator('.ant-table-thead th').first();
-    expect(await headCell.evaluate((el) => getComputedStyle(el).height)).toBe(HEAD_CELL_HEIGHT);
-    expect(await headCell.evaluate((el) => getComputedStyle(el).fontSize)).toBe(
-      HEAD_CELL_FONT_SIZE,
-    );
-    // 正文行取真实数据行：AntD 在开启 scroll.x 时会先渲染一条 height:0 的测量行，不能用 tbody td 首个
-    const bodyCell = scope.locator('.ant-table-tbody tr.ant-table-row td.ant-table-cell').first();
-    expect(await bodyCell.evaluate((el) => getComputedStyle(el).height)).toBe(BODY_CELL_HEIGHT);
-    expect(await bodyCell.evaluate((el) => getComputedStyle(el).fontSize)).toBe(
-      BODY_CELL_FONT_SIZE,
-    );
+    const firstItem = scope.locator('.reference-grouped-item').first();
+    const titleNode = firstItem.locator('.reference-grouped-title');
+    const valueNode = firstItem.locator('.reference-grouped-value').first();
+    expect(await titleNode.evaluate((el) => getComputedStyle(el).fontSize)).toBe('15px');
+    expect(await valueNode.evaluate((el) => getComputedStyle(el).fontSize)).toBe('13px');
 
     // 卡底分页行：统计 + 紧凑分页两端对齐
     const footer = page.locator('.reference-library-card-footer');
