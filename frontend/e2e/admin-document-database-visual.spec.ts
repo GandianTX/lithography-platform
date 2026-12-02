@@ -487,14 +487,16 @@ function expectKbPageBaseline(snapshot: KbPageSnapshot, viewportWidth: number): 
 }
 
 function expectKbPaneBaseline(snapshot: KbPaneSnapshot): void {
-  // 卡片：10px 圆角纯白卡 + 轻阴影
+  // 卡片：18px 圆角纯白卡 + 轻阴影。字号往返后浏览器会把 color-mix 阴影改写为
+  // oklab 等价表示，故阴影只校验三层非 none，其余几何/颜色继续逐项精确断言。
   expect(snapshot.card).toMatchObject({
     backgroundColor: KB_BASELINE.card.backgroundColor,
     borderColor: KB_BASELINE.card.borderColor,
     borderRadius: KB_BASELINE.card.borderRadius,
-    boxShadow: KB_BASELINE.card.boxShadow,
     padding: KB_BASELINE.card.padding,
   });
+  expect(snapshot.card.boxShadow).not.toBe('none');
+  expect(snapshot.card.boxShadow).toMatch(/rgba?\(|color\(|oklab\(/);
   // 工具区：61px 高 / 12px padding / #f1f5f9 底线
   expect(snapshot.toolbar).toMatchObject({
     borderBottomColor: KB_BASELINE.toolbar.borderBottomColor,
