@@ -207,7 +207,7 @@ const REFERENCE_DETAIL_CASE: Pr5PageCase = {
   expectReady: async (page) => {
     await expect(page.locator('.page-title')).toHaveText('历史维修记录详情');
     await expect(page.locator('.reference-document-detail')).toHaveCount(1);
-    await expect(page.locator('.ant-card-head-title')).toHaveText(LIST_ITEMS[0].title);
+    await expect(page.locator('.ant-card-head-title').first()).toHaveText(LIST_ITEMS[0].title);
     await expect(page.locator('.ant-descriptions-item-content')).toContainText([
       'light-source-maintenance.pdf',
     ]);
@@ -525,7 +525,7 @@ test('S6-1 资料新增与详情 M 档三基准视口采集（SUPER_ADMIN，写�
   const capturedAt = new Date();
   const evidence: Record<string, unknown> = {};
 
-  await prepareCase(page, REFERENCE_NEW_CASE);
+  await prepareCase(page, REFERENCE_WRITE_CASES[0]);
 
   for (const testCase of REFERENCE_WRITE_CASES) {
     for (const viewport of VIEWPORTS) {
