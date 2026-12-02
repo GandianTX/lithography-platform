@@ -1115,12 +1115,17 @@ test.describe('mocked admin document database - knowledge base visual baseline (
     await expectDefaultShell('login');
     expect(await page.locator('.app-sidebar').count()).toBe(0);
     await expect(page.locator('.login-shell .login-brand')).toBeVisible();
-    // 整页灰蓝底：登录壳层消费公共工作区背景变量（不新增第二套主题色）
+    // 2026-12-01 Demo 实测：登录壳层为 #f5f8fa 纯色底，无渐变与水印图。
     const loginShellBackground = await page.evaluate(() => {
       const shell = document.querySelector<HTMLElement>('.login-shell');
-      return shell === null ? null : getComputedStyle(shell).backgroundImage;
+      if (shell === null) return null;
+      const style = getComputedStyle(shell);
+      return { backgroundColor: style.backgroundColor, backgroundImage: style.backgroundImage };
     });
-    expect(loginShellBackground).toContain('linear-gradient');
+    expect(loginShellBackground).toEqual({
+      backgroundColor: 'rgb(245, 248, 250)',
+      backgroundImage: 'none',
+    });
     evidence['login-shell-background'] = loginShellBackground;
     // 品牌结构：LF 标记 + 细竖分隔线 + 项目名，不出现英文副标题（PR6 本轮）
     await expect(page.locator('.login-brand .brand-mark')).toHaveText('LF');
@@ -1131,14 +1136,15 @@ test.describe('mocked admin document database - knowledge base visual baseline (
     await expect(page.locator('.login-intro').getByText('使用账号或邮箱进入工作台')).toBeVisible();
     await expect(page.locator('.login-layout').getByText('欢迎登录')).toHaveCount(1);
     await expect(page.locator('.login-panel .data-card').getByText('欢迎登录')).toHaveCount(0);
-    // 整体略偏页面左侧：双栏主体盒子中心在视口中心左侧
+    // 2026-12-01 Demo 实测：双栏主体盒子水平居中（x=195、width=1050、center=720）。
     const loginLayoutBox = await page.locator('.login-layout').boundingBox();
-    expect((loginLayoutBox?.x ?? 0) + (loginLayoutBox?.width ?? 0) / 2).toBeLessThan(1440 / 2);
+    expect((loginLayoutBox?.x ?? 0) + (loginLayoutBox?.width ?? 0) / 2).toBeCloseTo(720, 1);
     await expectSharedCardLook('login-card', '.login-panel .data-card', {
-      backgroundColor: 'rgba(255, 255, 255, 0.92)',
-      borderRadius: '14px',
-      boxShadow: 'rgba(15, 23, 42, 0.06) 0px 10px 30px 0px',
-      padding: '16px',
+      backgroundColor: 'color(srgb 0.981647 0.980706 1)',
+      borderRadius: '18px',
+      boxShadow:
+        'color(srgb 0.0431373 0.0705882 0.12549 / 0.035) 0px 2px 5px 0px, color(srgb 0.0431373 0.0705882 0.12549 / 0.118) 0px 16px 32px -10px, color(srgb 0.0392157 0.145098 0.25098 / 0.14) 0px 30px 60px -22px',
+      padding: '24px',
     });
     await shoot('kb-shared-login-1440x900.png');
 
@@ -1259,9 +1265,10 @@ test.describe('mocked admin document database - knowledge base visual baseline (
     await expect(page.getByRole('heading', { name: '用户管理' })).toBeVisible();
     await expectDefaultShell('admin-users');
     await expectSharedCardLook('admin-users-table', '.table-container', {
-      backgroundColor: 'rgba(255, 255, 255, 0.92)',
-      borderRadius: '14px',
-      boxShadow: 'rgba(15, 23, 42, 0.06) 0px 10px 30px 0px',
+      backgroundColor: 'color(srgb 0.981647 0.980706 1)',
+      borderRadius: '18px',
+      boxShadow:
+        'color(srgb 0.0431373 0.0705882 0.12549 / 0.035) 0px 2px 5px 0px, color(srgb 0.0431373 0.0705882 0.12549 / 0.118) 0px 16px 32px -10px, color(srgb 0.0392157 0.145098 0.25098 / 0.14) 0px 30px 60px -22px',
       padding: '16px',
     });
     await expectSharedCardLook('admin-users-filter', '.filter-bar', {

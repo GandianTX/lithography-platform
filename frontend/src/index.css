@@ -3694,7 +3694,7 @@ body {
   --demo-border: color-mix(in srgb, var(--demo-accent) 22%, white);
   --demo-surface: color-mix(in srgb, var(--demo-accent) 3%, white);
   --demo-surface-alt: color-mix(in srgb, var(--demo-accent) 7%, white);
-  --demo-page: color-mix(in srgb, var(--demo-accent) 8%, white);
+  --demo-page: #f5f8fa;
   --demo-brand-text: #4334a9;
   --demo-brand-subtext: #43576f;
   --kdm-accent: var(--demo-accent);
@@ -3757,7 +3757,7 @@ body {
   --panel-bg: var(--demo-surface);
   --panel-border: var(--demo-border);
   --panel-radius: 18px;
-  --panel-shadow: var(--polish-shadow-card);
+  --panel-shadow: var(--kb-card-shadow);
   --radius-action: 10px;
   --radius-control: 10px;
   --app-workspace-pad-top: 32px;
@@ -4482,8 +4482,8 @@ body {
 .login-panel .data-card,
 .login-panel .ant-card {
   border-radius: var(--panel-radius);
-  box-shadow: var(--polish-shadow-hover);
-  padding: 30px 28px;
+  box-shadow: var(--panel-shadow);
+  padding: 24px;
 }
 
 .ai-panel {
