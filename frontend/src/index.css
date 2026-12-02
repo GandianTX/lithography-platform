@@ -4622,6 +4622,9 @@ body {
   font-size: 0.9375rem;
   font-weight: 700;
   line-height: 1.45;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .reference-grouped-field {
@@ -4641,7 +4644,9 @@ body {
 .reference-grouped-value {
   color: var(--demo-text);
   font-size: 0.8125rem;
-  overflow-wrap: anywhere;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .kb-tabs .ant-tabs-nav-list {
