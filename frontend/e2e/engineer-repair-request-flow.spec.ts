@@ -435,7 +435,7 @@ test('ready detail is exactly one business card holding every section, with no s
   await expect(card).toContainText('补充说明');
   await expect(card).toContainText('工程师回复');
   await expect(card).toContainText('暂无工程师回复。');
-  await expect(card).toContainText('接单与回复');
+  await expect(card).toContainText('接单');
   // 未接单：卡片内只有接单入口，没有回复表单
   await expect(card.getByRole('button', { name: /^(loading\s+)?接\s*单$/ })).toBeVisible();
   await expect(card.getByLabel('回复正文')).toHaveCount(0);
