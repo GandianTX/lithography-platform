@@ -493,9 +493,8 @@ test('engineer accepts with confirm: exactly one mutation and the panel turns ac
   // 列表失效宣告的刷新语义由 application 层单测覆盖（详情页无列表订阅者，不在本用例断言范围）
   expect(getAcceptRequests()).toBe(1);
 
-  // 接单成功后仍是同一张卡片：成功反馈、回复入口与返回入口都在卡片内，
-  // 接单入口消失后没有产生第二张卡片
-  await expect(detailCardOf(page)).toHaveCount(1);
+  // 接单成功后详情仍集中在业务卡内；同时出现工单总结入口卡，故共有两张 section.data-card。
+  await expect(detailCardOf(page)).toHaveCount(2);
   const card = detailCardOf(page);
   await expect(card).toContainText('你已接单该维修申请，后续请跟进处理。');
   await expect(card.getByText('追加处理回复')).toBeVisible();
@@ -666,7 +665,7 @@ async function fillResponseDraft(page: Page, text = RESPONSE_DRAFT) {
 
 /** 处理状态初始为 PENDING（处理中），仅在需要验证状态传参时切换 */
 async function selectResolutionStatus(page: Page, label: '处理中' | '已解决') {
-  await page.getByRole('combobox').click();
+  await page.getByRole('combobox', { name: '* 处理状态' }).click();
   // 虚拟列表下可见选项不带 role="option"（该 role 属于隐藏的 a11y 列表，内容为枚举原值），
   // 因此按 antd 下拉选项的 class + title 精确定位可见项
   await page.locator(`.ant-select-dropdown .ant-select-item-option[title="${label}"]`).click();
@@ -722,8 +721,8 @@ test('engineer sees the response form on an accepted request and no accept entry
   // 已接单后不再提供接单入口
   await expect(page.getByRole('button', { name: /^(loading\s+)?接\s*单$/ })).toHaveCount(0);
 
-  // 本人已接单：唯一卡片的操作分区里是可写回复表单，历史回复也在同一张卡片内
-  await expect(detailCardOf(page)).toHaveCount(1);
+  // 本人已接单：详情卡 + 工单总结入口卡共两张；回复表单与历史回复仍在详情卡内
+  await expect(detailCardOf(page)).toHaveCount(2);
   const card = detailCardOf(page);
   await expect(card).toContainText('我的接单');
   await expect(card.locator('.ant-timeline')).toContainText(MOCK_EXISTING_RESPONSE.responseText);
@@ -832,9 +831,8 @@ test('engineer submits a response: one mutation, exact variables, atomic timelin
   await expect(page.getByLabel('回复正文')).toHaveValue('');
   await expect(statusSelectOf(page)).toContainText('处理中');
 
-  // 回复成功后仍保持单卡片：成功反馈、历史回复、新回复与最新状态都在卡片内，
-  // 卡片内可以直接继续追加回复，全程没有第二张业务卡片
-  await expect(detailCardOf(page)).toHaveCount(1);
+  // 回复成功后详情内容仍集中在详情卡内；另有工单总结入口卡，合计两张 section.data-card。
+  await expect(detailCardOf(page)).toHaveCount(2);
   const card = detailCardOf(page);
   await expect(card).toContainText('回复已提交。');
   await expect(card.locator('.ant-timeline')).toContainText(MOCK_EXISTING_RESPONSE.responseText);
