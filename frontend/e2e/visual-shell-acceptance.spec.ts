@@ -265,15 +265,15 @@ test('导航 hover/active、三种状态底色和 S/M/L 往返均在真实浏览
   await page.goto('/dev/shared-ui');
   await expect(page.locator('.status-pill--ok').first()).toHaveCSS(
     'background-color',
-    'rgb(220, 252, 231)',
+    'color(srgb 0.926588 0.922823 1)',
   );
   await expect(page.locator('.status-pill--warn').first()).toHaveCSS(
     'background-color',
-    'rgb(254, 243, 199)',
+    'color(srgb 0.913725 0.945098 0.984314)',
   );
   await expect(page.locator('.status-pill--critical').first()).toHaveCSS(
     'background-color',
-    'rgb(254, 226, 226)',
+    'color(srgb 0.972549 0.898039 0.898039)',
   );
 
   const measure = () =>

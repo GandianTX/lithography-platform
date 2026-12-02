@@ -318,7 +318,6 @@ body {
   align-items: center;
   display: flex;
   gap: 8px;
-  margin-right: 12px;
   min-width: 0;
   /* 与 Demo 一致：文字允许伸入品牌区右侧预留带，最终裁切由品牌区本身负责；
      若在这里再裁一次，英文长名称会只显示到 "Lithography S"。 */
@@ -3892,9 +3891,16 @@ body {
   overflow: hidden;
 }
 
-.app-sidebar-brand-link,
-.app-sidebar-collapse-button {
+.app-sidebar-brand-link {
   position: relative;
+  z-index: var(--z-polish-content-layer);
+}
+
+.app-sidebar-brand .app-sidebar-collapse-button {
+  position: absolute;
+  right: 8px;
+  top: 50%;
+  transform: translateY(-50%);
   z-index: var(--z-polish-content-layer);
 }
 
