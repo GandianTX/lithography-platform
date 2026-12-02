@@ -3764,7 +3764,7 @@ body {
     linear-gradient(145deg, var(--demo-surface), var(--demo-page)), var(--polish-wafer-image);
   --panel-bg: var(--demo-surface);
   --panel-border: var(--demo-border);
-  --panel-radius: 18px;
+  --panel-radius: 14px;
   --panel-shadow: var(--kb-card-shadow);
   --radius-action: 10px;
   --radius-control: 10px;
@@ -3838,7 +3838,15 @@ body {
   padding: 7px 0 16px;
 }
 
-.page-title {
+/* 2026-12-01 Demo 卡片圆角仅覆盖带眉题的交付页；任务 09 V44 页面仍保持 14px。 */
+.app-workspace:has(.page-header .page-eyebrow) {
+  --panel-radius: 18px;
+}
+
+/* 2026-12-01 Demo 页头仅覆盖带眉题的交付页；任务 09 V44 页面仍保持 24px/32px。 */
+.page-header:has(.page-eyebrow) .page-title,
+.page-header--kb .page-title,
+.page-header--reference-library .page-title {
   color: var(--kdm-ink);
   font-size: 2.125rem;
   font-weight: 780;
