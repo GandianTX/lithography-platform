@@ -1300,9 +1300,8 @@ test.describe('mocked admin document database - knowledge base visual baseline (
     }
     // 行内方形头像（12px 圆角，禁止圆形）
     expect(await readAvatarRadius('.table-container .user-avatar')).toBe('12px');
-    // SUPER_ADMIN 行继续只读：三个写入口全部禁用
+    // SUPER_ADMIN 行继续只读：当前行写入口只有启停与重置密码，均禁用
     const superAdminRow = page.getByRole('row', { name: /系统管理员/ });
-    await expect(superAdminRow.getByRole('button', { name: '编辑资料' })).toBeDisabled();
     await expect(superAdminRow.getByRole('button', { name: '启停' })).toBeDisabled();
     await expect(superAdminRow.getByRole('button', { name: '重置密码' })).toBeDisabled();
 
