@@ -1436,7 +1436,7 @@ body {
    AntD v6 的 Select 已不再渲染 `.ant-select-selector`：视觉盒就是 `.ant-select` 根元素，
    故高度与圆角直接落在根上（与 e2e 注释「单选值落在 .ant-select-content」同一版口径）。 */
 .reference-library-filter-panel .ant-select {
-  border-radius: var(--radius-control);
+  border-radius: 6px;
   height: 2.25rem;
 }
 
