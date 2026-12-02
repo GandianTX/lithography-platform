@@ -180,7 +180,9 @@ test.describe('创建页：型号三态与表单统一（S2-1 / S2-2）', () => 
     await openPage(page, { models: 'empty' }, { path: CREATE_PATH });
 
     await expect(page.getByText('暂无已登记的设备型号，请手填本次报修的设备型号。')).toBeVisible();
-    await expect(page.getByRole('button', { name: '提交申请' })).toBeDisabled();
+    // 当前产品允许在型号库为空时手填「新机型」，因此提交保持可用。
+    await expect(page.getByRole('button', { name: '提交申请' })).toBeEnabled();
+    await expect(page.locator('.ant-select-disabled')).toHaveCount(0);
     await capture(page, testInfo, 'customer-create-models-empty', WIDE, capturedAt, evidence);
 
     // 恢复：型号由管理员维护，重试即重新拉取，无需刷新整页
