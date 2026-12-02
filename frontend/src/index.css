@@ -4207,6 +4207,13 @@ body {
   font-size: 0.9375rem !important;
 }
 
+/* 知识库/资料库紧凑表头保留 Demo 实测 15.04px，不被通用表格 15px 覆盖。 */
+.kb-table-scope .ant-table-thead > tr > th.ant-table-cell,
+.reference-library-table-scope .ant-table-thead > tr > th.ant-table-cell {
+  font-size: 0.94rem !important;
+  line-height: 1.55;
+}
+
 .ant-table-tbody > tr > td {
   border-bottom-color: var(--demo-border);
   color: var(--demo-text);
