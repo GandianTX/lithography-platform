@@ -269,7 +269,7 @@ test('导航 hover/active、三种状态底色和 S/M/L 往返均在真实浏览
   );
   await expect(page.locator('.status-pill--warn').first()).toHaveCSS(
     'background-color',
-    'color(srgb 0.913725 0.945098 0.984314)',
+    'color(srgb 0.982118 0.936 0.882824)',
   );
   await expect(page.locator('.status-pill--critical').first()).toHaveCSS(
     'background-color',
