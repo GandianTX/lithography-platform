@@ -4639,6 +4639,14 @@ body {
   gap: 8px;
 }
 
+/* 窄屏四页签必须可横向滚动，否则后续页签会落在视口外无法点击。 */
+@media (max-width: 767px) {
+  .kb-tabs .ant-tabs-nav-wrap {
+    overflow-x: auto;
+    scrollbar-width: thin;
+  }
+}
+
 .kb-tabs .ant-tabs-tab {
   border-radius: 10px 10px 0 0;
   margin: 0;
