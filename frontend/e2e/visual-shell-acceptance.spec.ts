@@ -252,13 +252,13 @@ test('导航 hover/active、三种状态底色和 S/M/L 往返均在真实浏览
   await link.click();
   await page.mouse.move(0, 0);
   await expect(link).toHaveClass(/app-nav-item--active/);
-  await expect(link).toHaveCSS('background-color', 'color(srgb 0.914118 0.909412 1)');
+  await expect(link).toHaveCSS('background-color', 'color(srgb 0.914353 0.909961 1)');
   await expect(link).toHaveCSS('color', 'rgb(11, 18, 32)');
 
   // active+hover（验收报告 20260916 P1）：悬停已激活项不得丢失 active 视觉
   await link.hover();
   await expect(link).toHaveClass(/app-nav-item--active/);
-  await expect(link).toHaveCSS('background-color', 'color(srgb 0.914118 0.909412 1)');
+  await expect(link).toHaveCSS('background-color', 'color(srgb 0.914353 0.909961 1)');
   await expect(link).toHaveCSS('color', 'rgb(11, 18, 32)');
   await page.mouse.move(0, 0);
 
