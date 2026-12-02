@@ -1313,10 +1313,26 @@ body {
 .kb-table-scope .ant-table .ant-table-tbody > tr > td.ant-table-cell,
 .reference-library-table-scope .ant-table .ant-table-tbody > tr > td.ant-table-cell {
   border-bottom: 1px solid var(--kb-divider);
+  color: var(--kb-text-body);
   height: 38.5px;
   line-height: 1.5;
+  max-height: 38.5px;
+  overflow: hidden;
   padding: 0 0.5625rem;
+  text-overflow: ellipsis;
   vertical-align: middle;
+  white-space: nowrap;
+}
+
+.kb-table-scope .ant-table .ant-table-tbody > tr > td.ant-table-cell > .flex,
+.reference-library-table-scope .ant-table .ant-table-tbody > tr > td.ant-table-cell > .flex,
+.kb-table-scope .ant-table .ant-table-tbody > tr > td.ant-table-cell > .flex > *,
+.reference-library-table-scope .ant-table .ant-table-tbody > tr > td.ant-table-cell > .flex > * {
+  flex-wrap: nowrap;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .kb-table-scope .ant-table .ant-table-tbody > tr.ant-table-row:hover > td.ant-table-cell,
