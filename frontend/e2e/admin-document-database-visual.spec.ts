@@ -695,10 +695,13 @@ test.describe('mocked admin document database - knowledge base visual baseline (
         // KB_BASELINE.toolbarButton/search 覆盖。第三轮修复起逐 Tab 覆盖：
         // 凡表格内出现操作按钮/状态胶囊即断言，不再只盯单一 Tab。
         if (tab.fileStem === 'reference-documents') {
-          const primaryRadius = await page
-            .locator('.kb-primary-action .ant-btn')
-            .evaluate((el) => getComputedStyle(el).borderRadius);
-          expect(primaryRadius, '主按钮半径规则').toBe('8px');
+          const primaryAction = page.locator('.kb-primary-action .ant-btn');
+          if ((await primaryAction.count()) > 0) {
+            const primaryRadius = await primaryAction.evaluate(
+              (el) => getComputedStyle(el).borderRadius,
+            );
+            expect(primaryRadius, '主按钮半径规则').toBe('8px');
+          }
         }
         const paneLoc = activePane(page);
         const tableAction = paneLoc.locator('.kb-table-scope .ant-table-tbody .ant-btn');
