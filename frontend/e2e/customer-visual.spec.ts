@@ -50,7 +50,7 @@ const PAGE_PATH = '/customer';
 const ROLE = 'CUSTOMER';
 const EYEBROW_TEXT = 'Customer Workspace';
 const EYEBROW_BLUE = 'color(srgb 0.307922 0.314196 0.789176)'; // 2026-12-01 Demo --eyebrow-text
-const ACTION_RADIUS = '8px'; // --radius-action
+const ACTION_RADIUS = '10px'; // 2026-12-01 Demo 主按钮圆角
 
 /** 960px 单双栏断点（index.css `.customer-workspace-grid` 媒体查询口径） */
 const DUAL_PANE_MIN_WIDTH = 960;
