@@ -280,10 +280,10 @@ test.describe('创建页：型号三态与表单统一（S2-1 / S2-2）', () => 
       `表单应使用卡片有效宽度：${JSON.stringify(formGeometry)}`,
     ).toBeLessThanOrEqual(1);
 
-    // 主按钮按 --radius-action（8px）；提交按钮非 small 档
+    // 2026-12-01 Demo「新建报修」实测：主按钮圆角 10px、高度 44px。
     const submit = page.getByRole('button', { name: '提交申请' });
-    expect(await submit.evaluate((el) => getComputedStyle(el).borderRadius)).toBe('8px');
-    expect(await submit.evaluate((el) => getComputedStyle(el).height)).toBe('32px');
+    expect(await submit.evaluate((el) => getComputedStyle(el).borderRadius)).toBe('10px');
+    expect(await submit.evaluate((el) => getComputedStyle(el).height)).toBe('44px');
 
     await capture(page, testInfo, 'customer-create-ready', WIDE, capturedAt, evidence, {
       controlWidths: widths,
