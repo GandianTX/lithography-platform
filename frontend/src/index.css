@@ -3982,7 +3982,10 @@ body {
 .kb-search,
 .kb-toolbar-button,
 .reference-library-search,
-.reference-library-toolbar-button,
+.reference-library-toolbar-button {
+  border-radius: 6px;
+}
+
 .app-main .kb-card-state .ant-btn,
 .app-main .reference-library-card-state .ant-btn,
 .app-main .kb-card .ant-alert-actions .ant-btn,
