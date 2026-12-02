@@ -1339,6 +1339,7 @@ body {
 /* 表格内链接按钮按紧凑行高收敛，避免 44px 链接按钮把 38.5px 行撑高。 */
 .kb-table-scope .ant-table .ant-table-tbody > tr > td.ant-table-cell .ant-btn-link,
 .reference-library-table-scope .ant-table .ant-table-tbody > tr > td.ant-table-cell .ant-btn-link {
+  border-radius: 6px;
   height: 24px;
   line-height: 24px;
   min-height: 24px;
