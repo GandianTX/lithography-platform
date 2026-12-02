@@ -95,8 +95,8 @@ type Pr5PageCase = {
   referenceItems?: ListItem[];
   path: string;
   role: SeededAuthSessionRole;
-  /** 该页是否应存在紧凑表格容器（S6-3 的表格内横滚断言只对 required 页生效，避免空转） */
-  tableScope: 'absent' | 'required';
+  /** 该页的列表容器形态：旧表格 / Demo 分组卡片 / 无列表 */
+  tableScope: 'absent' | 'required' | 'grouped';
   title: string;
   expectReady: (page: Page) => Promise<void>;
 };
@@ -198,7 +198,7 @@ const REFERENCE_LIST_CASE: Pr5PageCase = {
   mocks: 'reference',
   path: REFERENCE_LIST_PATH,
   role: 'ENGINEER',
-  tableScope: 'required',
+  tableScope: 'grouped',
   title: '资料列表页',
 };
 
@@ -863,6 +863,17 @@ test('S6-3 七页在三基准视口均无整页横向滚动（1366×768 / 1440×
           ['auto', 'scroll'],
           `${testCase.title} ${viewport.label} 表格容器 overflow-x 应为 auto/scroll`,
         ).toContain(table.overflowX);
+      } else if (testCase.tableScope === 'grouped') {
+        const groupedList = page.locator('.reference-grouped-list');
+        await expect(groupedList, `${testCase.title} 应渲染分组卡片列表`).toHaveCount(1);
+        const grouped = await groupedList.evaluate((el) => ({
+          clientWidth: el.clientWidth,
+          scrollWidth: el.scrollWidth,
+        }));
+        expect(
+          grouped.scrollWidth,
+          `${testCase.title} ${viewport.label} 分组列表不应出现内容横溢`,
+        ).toBeLessThanOrEqual(grouped.clientWidth);
       } else {
         expect(
           await page.locator('.ant-table-content').count(),
