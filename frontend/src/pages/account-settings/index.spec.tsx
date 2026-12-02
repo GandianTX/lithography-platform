@@ -542,18 +542,20 @@ describe('AccountSettingsPage 页面装配：改密失败时序（真实面板 +
         vi.fn().mockResolvedValue({ isUpdated: true, ok: true, settings: SAVED_SETTINGS }),
       );
 
-      // 面板 ready：真实 hook 初始加载完成
+      // 面板 ready：真实 hook 初始加载完成；基础资料在独立弹窗中编辑
       await screen.findByText('账号信息');
+      fireEvent.click(screen.getByRole('button', { name: '修改基础资料' }));
       expect(screen.getByLabelText('昵称')).toHaveValue('用户A');
 
-      // 同一会话内先发起改密（会失败）：切到改密标签，填三个密码字段并提交
-      fireEvent.click(screen.getByRole('tab', { name: '修改密码' }));
+      // 同一会话内先发起改密（会失败）：打开改密弹窗，填三个密码字段并提交
+      fireEvent.click(screen.getByRole('button', { name: '修改密码' }));
       fireEvent.change(screen.getByLabelText('当前密码'), { target: { value: 'Old#Pass2026' } });
       fireEvent.change(screen.getByLabelText('新密码'), { target: { value: 'Str0ng#Pass2026' } });
       fireEvent.change(screen.getByLabelText('确认新密码'), {
         target: { value: 'Str0ng#Pass2026' },
       });
-      fireEvent.click(screen.getByRole('button', { name: /修\s*改\s*密\s*码/ }));
+      const passwordDialog = screen.getByLabelText('当前密码').closest('.ant-modal') as HTMLElement;
+      fireEvent.click(within(passwordDialog).getByRole('button', { name: /修\s*改\s*密\s*码/ }));
 
       // 失败文案原样展示；装配层零参与：条件登出未调用、无跳转、无改密成功提示
       expect(await screen.findByRole('alert')).toHaveTextContent(expectedAlert);
@@ -562,8 +564,8 @@ describe('AccountSettingsPage 页面装配：改密失败时序（真实面板 +
       expect(messageSuccessSpy).not.toHaveBeenCalledWith(expect.stringContaining('密码已更新'));
       expect(readStoredSession()).toMatchObject({ accountId: 900201 });
 
-      // 随后资料保存成功：切回个人资料标签，昵称经权威视图回写内存会话与 sessionStorage（侧栏数据源）
-      fireEvent.click(screen.getByRole('tab', { name: '个人资料' }));
+      // 随后资料保存成功：切回基础资料弹窗，昵称经权威视图回写内存会话与 sessionStorage（侧栏数据源）
+      fireEvent.click(screen.getByRole('button', { name: '修改基础资料' }));
       fireEvent.change(screen.getByLabelText('昵称'), { target: { value: '保存后的昵称' } });
       const profileForm = screen.getByLabelText('昵称').closest('form');
       fireEvent.click(within(profileForm as HTMLElement).getByRole('button', { name: /保\s*存/ }));
@@ -655,6 +657,7 @@ describe('AccountSettingsPage 装配：切换语言保持未保存表单', () =>
     render(<Harness />);
 
     await screen.findByText('账号信息');
+    fireEvent.click(screen.getByRole('button', { name: '修改基础资料' }));
     const nicknameInput = screen.getByLabelText('昵称');
     fireEvent.change(nicknameInput, { target: { value: '未保存的昵称' } });
     expect(nicknameInput).toHaveValue('未保存的昵称');

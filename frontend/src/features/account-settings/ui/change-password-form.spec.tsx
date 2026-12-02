@@ -47,7 +47,7 @@ function getSubmitButton() {
 }
 
 function getResetButton() {
-  return screen.getByRole('button', { name: /重\s*置/ });
+  return screen.getByRole('button', { name: /清\s*空\s*输\s*入\s*内\s*容/ });
 }
 
 function fillPasswords(current: string, next: string, confirm: string) {

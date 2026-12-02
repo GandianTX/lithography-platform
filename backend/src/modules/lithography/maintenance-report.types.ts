@@ -299,6 +299,8 @@ export type RepairRequestWriteContext = {
   isAccepted: boolean;
   deprecated: boolean;
   ownerOrganizationId: number | null;
+  /** 承接该工单的服务组织；跨公司接单场景以此作为总结可见性边界 */
+  serviceOrganizationId?: number | null;
   closureStatus: string | null;
   closedAt: Date | null;
   handlingResult: string | null;

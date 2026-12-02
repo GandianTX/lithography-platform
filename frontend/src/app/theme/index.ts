@@ -24,24 +24,25 @@ export function createAppThemeConfig({ fontSize }: AppThemeConfigInput): ThemeCo
       key: APP_THEME_CSS_VAR_KEY,
     },
     token: {
-      // 按钮半径规则（第三轮 Review S2，原型 rounded-lg/rounded-md 实测）：
-      // borderRadius = 页面主要动作 8px；borderRadiusSM = 紧凑控件（size=small）6px。
-      // 原生 CSS 侧镜像为 index.css 的 --radius-action/--radius-control（CSS 无法读取
-      // TS 常量），两处必须同步修改；状态胶囊 999px 走 --radius-pill。
-      borderRadius: 8,
-      borderRadiusLG: 14,
-      borderRadiusSM: 6,
-      colorBgLayout: '#f3f4f6',
-      colorBorderSecondary: '#e2e8f0',
+      // 2026-12-01 紫青成品基准：按钮 10px、卡片 18px、紧凑控件 10px。
+      // 原生 CSS 侧镜像为 index.css 的 --radius-action/--radius-control/--panel-radius
+      //（CSS 无法读取 TS 常量），三处必须同步修改；状态胶囊 999px 走 --radius-pill。
+      borderRadius: 10,
+      borderRadiusLG: 18,
+      borderRadiusSM: 10,
+      colorBgLayout: '#f5f8fa',
+      colorBorderSecondary: '#dfe6f1',
       colorError: '#dc2626',
-      colorErrorBg: '#fee2e2',
-      colorPrimary: '#2563eb',
-      colorPrimaryActive: '#1d4ed8',
-      colorPrimaryBg: '#dbeafe',
-      colorSuccess: '#16a34a',
-      colorSuccessBg: '#dcfce7',
+      colorErrorBg: '#fff1f0',
+      colorLink: '#635bff',
+      colorPrimary: '#635bff',
+      colorPrimaryActive: '#5046e5',
+      colorPrimaryBg: '#f0efff',
+      // 成功/启用等非危险状态使用蓝紫语义，保留文字或图标区分，不再使用绿色。
+      colorSuccess: '#635bff',
+      colorSuccessBg: '#f0efff',
       colorWarning: '#d97706',
-      colorWarningBg: '#fef3c7',
+      colorWarningBg: '#fff7e6',
       fontFamily: FONT_STACK_SANS,
       fontSize,
     },

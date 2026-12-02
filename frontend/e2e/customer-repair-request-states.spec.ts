@@ -137,7 +137,7 @@ function writeEvidence(
 
 /** 填写完整表单（型号取第一项） */
 async function fillCreateForm(page: Page): Promise<void> {
-  await page.getByRole('combobox').click();
+  await page.getByRole('combobox', { name: '设备型号' }).click();
   await page.locator('.ant-select-item-option').first().click();
   await page.getByPlaceholder('例如：E-2001').fill('E-2001');
   await page.getByPlaceholder('请描述设备故障现象与发生场景').fill('状态验收：提交中与错误反馈');
@@ -157,7 +157,8 @@ test.describe('创建页：型号三态与表单统一（S2-1 / S2-2）', () => 
     const evidence: Record<string, unknown> = {};
     await openPage(page, { models: 'pending' }, { path: CREATE_PATH });
 
-    await expect(page.getByRole('combobox')).toHaveCount(1);
+    await expect(page.getByRole('combobox', { name: '设备型号' })).toHaveCount(1);
+    await expect(page.getByRole('combobox', { name: '设备型号' })).toBeDisabled();
     await expect(page.locator('.ant-select-disabled')).toHaveCount(1);
     await expect(page.getByRole('button', { name: '提交申请' })).toBeDisabled();
     await expect(page.locator('.ant-alert')).toHaveCount(0);

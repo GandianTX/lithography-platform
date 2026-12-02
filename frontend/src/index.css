@@ -127,11 +127,14 @@
        复用（同一声明、两个选择器），不复制数值 —— 独立资料列表卡壳与知识库列表同语言，
        契约见基准 §6.1 / §6.5。
      组件不得散落 raw hex */
-  --kb-workspace-bg: #f3f4f6;
+  --kb-workspace-bg: #f5f8fa;
   --kb-card-bg: #ffffff;
-  --kb-card-border: #e5e7eb;
-  --kb-card-radius: 10px;
-  --kb-card-shadow: 0 1px 3px rgba(15, 23, 42, 0.05);
+  --kb-card-border: #e0e6ed;
+  --kb-card-radius: 18px;
+  --kb-card-shadow:
+    0 2px 5px color-mix(in srgb, var(--polish-ink) 3.5%, transparent),
+    0 16px 32px -10px color-mix(in srgb, var(--polish-ink) 11.8%, transparent),
+    0 30px 60px -22px color-mix(in srgb, var(--demo-ink) 14%, transparent);
   --kb-divider: #f1f5f9;
   --kb-primary: #2563eb;
   --kb-primary-hover: #3b82f6;
@@ -249,7 +252,7 @@ body {
   flex: 1;
   justify-content: center;
   min-width: 0;
-  padding: var(--app-workspace-pad-top) 26px var(--app-workspace-pad-bottom);
+  padding: var(--app-workspace-pad-top) 24px var(--app-workspace-pad-bottom);
 }
 
 .app-main {
@@ -315,7 +318,9 @@ body {
   display: flex;
   gap: 8px;
   min-width: 0;
-  overflow: hidden;
+  /* 与 Demo 一致：文字允许伸入品牌区右侧预留带，最终裁切由品牌区本身负责；
+     若在这里再裁一次，英文长名称会只显示到 "Lithography S"。 */
+  overflow: visible;
   width: 100%;
 }
 
@@ -447,14 +452,50 @@ body {
    本项目的 S/M/L 控件安置在用户区上方独立行，不占用 footer 几何（逐条复核报告 20260916
    修复建议 3），在 gkj-visual-baseline.md 中登记为声明式偏差 */
 .app-font-scale-area {
-  margin: 10px 14px 10px;
+  margin: 10px 8px;
+  padding: 3px 4px;
 }
 
-/* 语言切换：展开态侧栏字号区上方一行；双按钮组的原生焦点环由 AntD 主题承担 */
-.app-language-row {
+/* Demo 美化后基准：字号档位在左、语言在右，同处一个控件区（第二轮 R15）。 */
+.app-controls-row {
+  align-items: center;
   display: flex;
-  justify-content: center;
-  margin-bottom: 8px;
+  gap: 4px;
+  justify-content: space-between;
+  min-width: 0;
+}
+
+.app-font-scale-area .app-font-scale-control {
+  flex: 1 1 auto;
+  min-width: 0;
+  order: 0;
+}
+
+.app-font-scale-area .ant-segmented-item-label {
+  line-height: 24px;
+  min-height: 24px;
+  padding: 0 5px;
+}
+
+/* 语言切换：展开态位于控件行右侧；双按钮组的原生焦点环由 AntD 主题承担 */
+.app-font-scale-area .app-language-row {
+  display: flex;
+  flex: 0 0 auto;
+  justify-content: flex-end;
+  margin: 0;
+  min-width: 0;
+  order: 1;
+  padding: 0;
+}
+
+.app-font-scale-area .language-switch {
+  gap: 2px;
+}
+
+.app-font-scale-area .language-switch .ant-btn {
+  font-size: 11px;
+  height: 24px;
+  padding-inline: 4px;
 }
 
 .language-switch {
@@ -894,11 +935,77 @@ body {
   gap: 8px 12px;
 }
 
+/* R18 独立说明提示：浅底 + 主题色左线 + 留白，仅用于规则/范围/附件说明，
+   不套用到字段数据、必填标记、校验错误、风险警告或空状态。 */
+.polish-scope-note {
+  background: var(--polish-scope-note-bg);
+  border-left: 3px solid var(--demo-accent);
+  border-radius: 0 8px 8px 0;
+  color: var(--polish-rule-text);
+  font-size: 1rem;
+  line-height: 1.4;
+  margin: 8px 0;
+  padding: 8px 12px;
+}
+
+.repair-request-field-rule {
+  background: var(--polish-scope-note-bg);
+  border-left: 2px solid var(--demo-accent);
+  border-radius: 0 6px 6px 0;
+  color: var(--polish-rule-text);
+  font-size: 0.8rem;
+  line-height: 1.2;
+  padding: 4px 8px;
+}
+
 .repair-request-form-rule {
-  color: var(--ant-color-text-tertiary);
-  font-size: 0.75rem;
-  line-height: 1rem;
+  background: var(--polish-scope-note-bg);
+  border-left: 3px solid var(--demo-accent);
+  border-radius: 0 8px 8px 0;
+  color: var(--polish-rule-text);
+  font-size: 0.875rem;
+  line-height: 1.4;
   margin: 0 auto 0 0;
+  padding: 8px 12px;
+}
+
+.polish-scope-note > .ant-alert {
+  background: transparent;
+  border: 0;
+  padding: 0;
+}
+
+/* 历史维修记录基本信息：Demo 实测宽屏双列、列间距 28px、行间距 24px；
+   规则说明单独成块，不拉伸字段输入，也不影响校验错误与警告。 */
+.maintenance-report-basic-grid {
+  display: grid;
+  gap: 24px 28px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.maintenance-report-basic-note,
+.maintenance-report-attachment-note {
+  background: var(--polish-scope-note-bg);
+  color: var(--polish-ink);
+  font-size: 1rem;
+  margin: 8px 0 0;
+  padding: 12px;
+}
+
+.maintenance-report-attachment-note .ant-typography {
+  color: var(--polish-ink);
+  font-size: 1rem;
+}
+
+.maintenance-report-submit-note,
+.maintenance-report-submit-note .ant-typography {
+  color: var(--polish-ink);
+}
+
+@media (max-width: 991px) {
+  .maintenance-report-basic-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 
 .repair-request-form-buttons {
@@ -1004,21 +1111,23 @@ body {
 
 .page-header--kb .page-eyebrow,
 .page-header--reference-library .page-eyebrow {
-  font-weight: 700;
-  letter-spacing: 0.18em;
+  font-weight: 750;
+  letter-spacing: 0.13em;
   line-height: 1.5;
 }
 
 .page-header--kb .page-title,
 .page-header--reference-library .page-title {
-  font-size: 1.25rem;
-  line-height: 1.75rem;
+  font-size: 2.125rem;
+  font-weight: 780;
+  letter-spacing: -0.025em;
+  line-height: 1.18;
 }
 
 .page-header--kb .page-description,
 .page-header--reference-library .page-description {
-  font-size: 0.75rem;
-  line-height: 1rem;
+  font-size: 0.9375rem;
+  line-height: 1.75;
   max-width: none;
 }
 
@@ -3129,7 +3238,7 @@ body {
 
 /* 工单说明与标签同排（原型该行只放标签与下拉，说明以单行省略 + title 兜底） */
 .ai-work-order-hint {
-  font-size: 11px;
+  font-size: 0.6875rem;
   grid-column: 2;
   grid-row: 1;
   overflow: hidden;
@@ -3541,4 +3650,1118 @@ body {
 
 .ai-scene-stage-tag {
   display: inline-flex;
+}
+
+/* ==========================================================================
+   2026-12-01 紫青成品视觉基准（KnowDesk 细化 / 分组列表）
+   来源：《12月1日最新main紫青成品演示.html》计算样式与最终生效 CSS。
+   色值统一登记在此处；页面与组件只消费变量，不散落 raw color。
+   ========================================================================== */
+:root {
+  --demo-accent: #635bff;
+  --demo-on-accent: #ffffff;
+  --demo-ink: #0a2540;
+  --demo-text: #0a2540;
+  --demo-muted: color-mix(in srgb, var(--demo-ink) 70%, white);
+  --demo-border: color-mix(in srgb, var(--demo-accent) 22%, white);
+  --demo-surface: color-mix(in srgb, var(--demo-accent) 3%, white);
+  --demo-surface-alt: color-mix(in srgb, var(--demo-accent) 7%, white);
+  --demo-page: color-mix(in srgb, var(--demo-accent) 8%, white);
+  --demo-brand-text: #4334a9;
+  --demo-brand-subtext: #43576f;
+  --kdm-accent: var(--demo-accent);
+  --kdm-ink: #0b1220;
+  --kdm-ease: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --z-polish-background-layer: -1;
+  --z-polish-brand-layer: 0;
+  --z-polish-content-layer: 1;
+  --z-polish-highlight-layer: 2;
+  --ref-button-text: #ffffff;
+  --polish-navy: #0a2540;
+  --polish-cyan: #00d4ff;
+  --polish-surface: #ffffff;
+  --polish-surface-soft: #f5f8fa;
+  --polish-ink: #0b1220;
+  --polish-text: #3b4757;
+  --polish-muted: #52657b;
+  --polish-line: #e3e8ee;
+  --polish-line-strong: #cfd7e1;
+  --polish-warning: #d97706;
+  --polish-error: #dc2626;
+  --polish-success: #635bff;
+  --polish-ai-compose-base: #f5fafb;
+  --polish-ai-thread-start: #f9fcfd;
+  --polish-ai-thread-end: #f0f7f8;
+  --polish-ai-line: #d9e7eb;
+  --polish-ai-input-line: #c7dce0;
+  --polish-alert-bg: #f1f6f8;
+  --polish-scope-note-bg: #eef4f6;
+  --polish-rule-text: #4a6373;
+  --polish-alert-line: var(--polish-line-strong);
+  --polish-shadow-card:
+    0 2px 5px color-mix(in srgb, var(--polish-ink) 3.5%, transparent),
+    0 16px 32px -10px color-mix(in srgb, var(--polish-ink) 12%, transparent),
+    0 30px 60px -22px color-mix(in srgb, var(--polish-navy) 14%, transparent);
+  --polish-shadow-hover:
+    0 28px 56px -20px color-mix(in srgb, var(--polish-ink) 26%, transparent),
+    0 0 0 1px color-mix(in srgb, var(--polish-ink) 4%, transparent);
+  --polish-shadow-button:
+    inset 0 1px 0 color-mix(in srgb, var(--demo-on-accent) 40%, transparent),
+    0 5px 13px -6px color-mix(in srgb, var(--polish-ink) 33%, transparent);
+  --polish-shadow-input: 0 3px 12px color-mix(in srgb, var(--polish-text) 6%, transparent);
+  --polish-wafer-image: url('/brand/lithography-wafer.webp');
+  --polish-brand-image: url('/brand/lithography-brand.webp');
+  --nav-bg: var(--polish-surface);
+  --nav-text: var(--polish-text);
+  --nav-hover-bg: color-mix(in srgb, var(--demo-accent) 10%, white);
+  --nav-hover-text: var(--polish-ink);
+  --nav-shadow: 4px 0 22px rgba(15, 23, 42, 0.04);
+  --text-strong: var(--demo-ink);
+  --text-muted: var(--polish-muted);
+  --eyebrow-text: color-mix(in srgb, var(--demo-accent) 68%, #233957);
+  --workspace-bg:
+    radial-gradient(
+      ellipse at 65% 0%,
+      color-mix(in srgb, var(--demo-accent) 8%, transparent),
+      transparent 48%
+    ),
+    linear-gradient(145deg, var(--demo-surface), var(--demo-page)), var(--polish-wafer-image);
+  --panel-bg: var(--demo-surface);
+  --panel-border: var(--demo-border);
+  --panel-radius: 18px;
+  --panel-shadow: var(--polish-shadow-card);
+  --radius-action: 10px;
+  --radius-control: 10px;
+  --app-workspace-pad-top: 32px;
+  --app-workspace-pad-bottom: 104px;
+  --status-ok-bg: color-mix(in srgb, var(--demo-accent) 12%, white);
+  --status-ok-text: color-mix(in srgb, var(--demo-accent) 72%, var(--demo-ink));
+  --status-warn-bg: color-mix(in srgb, var(--polish-warning) 12%, white);
+  --status-warn-text: var(--polish-warning);
+  --status-critical-bg: color-mix(in srgb, var(--polish-error) 10%, white);
+  --status-critical-text: var(--polish-error);
+  --color-ai-accent: var(--demo-accent);
+  --activity-item-bg: var(--demo-surface-alt);
+  --activity-item-hover-bg: color-mix(in srgb, var(--demo-accent) 10%, white);
+  --activity-item-hover-border: color-mix(in srgb, var(--demo-accent) 45%, var(--polish-line));
+  --activity-item-active-bg: color-mix(in srgb, var(--demo-accent) 17%, var(--demo-surface));
+  --activity-item-active-border: var(--demo-accent);
+  --activity-item-active-ring: inset 3px 0 var(--demo-accent);
+}
+
+.app-shell {
+  font-family: var(--font-sans);
+}
+
+.app-workspace {
+  background-color: var(--demo-page);
+  background-image: var(--workspace-bg);
+  background-position:
+    center,
+    center,
+    right bottom;
+  background-repeat: no-repeat;
+  background-size:
+    cover,
+    cover,
+    1100px auto;
+  padding-bottom: var(--app-workspace-pad-bottom);
+  padding-top: var(--app-workspace-pad-top);
+}
+
+/* 紫青全局背景不得覆盖知识库/独立资料库的“纯色紧凑底”页面级变体。 */
+.app-workspace--knowledge-base,
+.app-workspace--reference-library {
+  background-color: var(--kb-workspace-bg);
+  background-image: none;
+}
+
+.app-workspace:has(> .app-main > .ai-shell--workspace) {
+  background-color: var(--demo-page);
+  background-image: none;
+}
+
+/* Demo 工作台主体从侧栏右侧 24px 起铺满余宽；产品取消旧 1280px 居中上限。 */
+.app-workspace {
+  justify-content: flex-start;
+}
+
+.app-main {
+  font-size: 15px;
+  line-height: 1.6;
+  max-width: none;
+}
+
+.page-stack {
+  gap: 24px;
+}
+
+.page-header {
+  align-items: flex-end;
+  gap: 16px;
+  padding: 7px 0 16px;
+}
+
+.page-title {
+  color: var(--kdm-ink);
+  font-size: 2.125rem;
+  font-weight: 780;
+  letter-spacing: -0.025em;
+  line-height: 1.18;
+}
+
+.page-eyebrow {
+  align-items: center;
+  color: var(--eyebrow-text);
+  display: inline-flex;
+  font-size: 0.65rem;
+  font-weight: 750;
+  gap: 8px;
+  letter-spacing: 0.13em;
+}
+
+.page-eyebrow::before {
+  background: var(--demo-accent);
+  border-radius: 50%;
+  box-shadow: 0 0 0 4px color-mix(in srgb, var(--demo-accent) 11%, transparent);
+  content: '';
+  flex: none;
+  height: 7px;
+  width: 7px;
+}
+
+.page-description {
+  color: var(--polish-muted);
+  font-size: 0.9375rem;
+  line-height: 1.75;
+  margin-top: 9px;
+}
+
+.app-sidebar {
+  background: var(--polish-surface);
+  border-color: var(--polish-line);
+  box-shadow: var(--nav-shadow);
+  overflow: hidden;
+  transition:
+    width 0.32s var(--kdm-ease),
+    box-shadow 0.32s;
+}
+
+.app-sidebar-brand {
+  background: var(--polish-surface) var(--polish-brand-image) center / 100% 100% no-repeat;
+  border-color: var(--polish-line);
+  isolation: isolate;
+  overflow: hidden;
+}
+
+.app-sidebar-brand-link,
+.app-sidebar-collapse-button {
+  position: relative;
+  z-index: var(--z-polish-content-layer);
+}
+
+.app-sidebar-brand .brand-mark {
+  background: linear-gradient(
+    145deg,
+    color-mix(in srgb, var(--polish-navy) 100%, transparent),
+    color-mix(in srgb, var(--demo-accent) 38%, var(--polish-navy))
+  );
+  border: 1px solid color-mix(in srgb, var(--demo-accent) 50%, var(--polish-line));
+  border-radius: 10px;
+  box-shadow:
+    var(--polish-shadow-button),
+    0 0 0 3px color-mix(in srgb, var(--demo-accent) 12%, transparent);
+  color: var(--demo-on-accent);
+  font-weight: 800;
+}
+
+.app-sidebar-brand-name {
+  color: var(--demo-brand-text);
+  font-size: 0.8125rem;
+  font-weight: 800;
+  letter-spacing: normal;
+  line-height: 1.35;
+}
+
+.app-sidebar-brand-subname {
+  color: var(--demo-brand-subtext);
+  font-size: 0.5rem;
+  font-weight: 650;
+  letter-spacing: 0.1em;
+  line-height: 1.15;
+}
+
+.app-nav-item {
+  border-radius: 11px;
+  color: var(--polish-text);
+  font-size: 14px;
+  min-height: 44px;
+  transition:
+    background 0.25s,
+    color 0.25s,
+    transform 0.3s var(--kdm-ease),
+    box-shadow 0.3s;
+}
+
+.app-nav-item:hover {
+  background: var(--nav-hover-bg);
+  color: var(--polish-ink);
+  transform: translateX(3px);
+}
+
+.app-nav-item--active,
+.app-nav-item--active:hover {
+  background: color-mix(in srgb, var(--demo-accent) 14%, white);
+  box-shadow: inset 3px 0 var(--demo-accent);
+  color: var(--polish-ink);
+}
+
+.app-font-scale-area,
+.app-sidebar-footer {
+  background: var(--polish-surface);
+  border-color: var(--polish-line);
+}
+
+.app-font-scale-area .ant-segmented-item-selected {
+  background: var(--demo-accent);
+  color: var(--demo-on-accent);
+}
+
+.data-card,
+.table-container,
+.ant-card,
+.surface-panel,
+.kb-card {
+  background: var(--demo-surface);
+  border-color: var(--demo-border);
+  border-radius: var(--panel-radius);
+  box-shadow: var(--polish-shadow-card);
+  color: var(--demo-text);
+}
+
+/* 知识库/独立资料库是 opt-in 紧凑变体：紫青通用卡样式不得覆盖其 Demo 实测卡壳。 */
+.kb-card,
+.kb-summary,
+.reference-library-card .ant-card,
+.reference-library-summary {
+  background: var(--kb-card-bg);
+  border-color: var(--kb-card-border);
+  border-radius: var(--kb-card-radius);
+  box-shadow: var(--kb-card-shadow);
+}
+
+/* 紧凑知识库控件沿用 Demo 6px 圆角，不跟随全局 10px 控件半径。 */
+.kb-search,
+.kb-toolbar-button,
+.reference-library-search,
+.reference-library-toolbar-button {
+  border-radius: 6px;
+}
+
+.data-card,
+.ant-card,
+.surface-panel,
+.kb-card,
+.quick-entry,
+.activity-item {
+  position: relative;
+  transition:
+    transform 0.45s var(--kdm-ease),
+    box-shadow 0.45s,
+    border-color 0.3s;
+}
+
+.data-card::after,
+.ant-card::after,
+.surface-panel::after,
+.kb-card::after,
+.quick-entry::after,
+.activity-item::after {
+  background: radial-gradient(
+    460px circle at var(--kdm-x, 50%) var(--kdm-y, 0%),
+    color-mix(in srgb, var(--demo-accent) 14%, transparent),
+    transparent 45%
+  );
+  border-radius: inherit;
+  content: '';
+  inset: 0;
+  opacity: 0;
+  pointer-events: none;
+  position: absolute;
+  transition: opacity 0.35s;
+  z-index: var(--z-polish-highlight-layer);
+}
+
+.data-card:hover,
+.ant-card:hover,
+.surface-panel:hover,
+.kb-card:hover,
+.quick-entry:hover,
+.activity-item:hover {
+  border-color: color-mix(in srgb, var(--demo-accent) 45%, var(--polish-line));
+  box-shadow: var(--polish-shadow-hover);
+  transform: translateY(-4px);
+}
+
+.data-card:hover::after,
+.ant-card:hover::after,
+.surface-panel:hover::after,
+.kb-card:hover::after,
+.quick-entry:hover::after,
+.activity-item:hover::after {
+  opacity: 1;
+}
+
+/* 主表单、表格容器与维修记录编辑器保持静止；只有可操作卡片上浮。 */
+.customer-workspace-detail-pane .data-card,
+.table-container,
+.ant-card:has(.ant-form),
+.maintenance-record-editor .data-card,
+.maintenance-record-editor .ant-card {
+  box-shadow: var(--polish-shadow-card);
+  transform: none;
+}
+
+.customer-workspace-detail-pane .data-card::after,
+.table-container::after,
+.ant-card:has(.ant-form)::after,
+.maintenance-record-editor .data-card::after,
+.maintenance-record-editor .ant-card::after {
+  display: none;
+}
+
+.maintenance-report-top-actions,
+.maintenance-report-bottom-actions {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px 16px;
+  justify-content: space-between;
+  width: 100%;
+}
+
+.maintenance-report-top-actions > .ant-alert {
+  flex: 1 1 360px;
+}
+
+.maintenance-report-attachment-actions {
+  align-items: center;
+  display: flex;
+  flex: 1 1 320px;
+  gap: 12px;
+}
+
+.maintenance-report-actions {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+
+@media (max-width: 767px) {
+  .maintenance-report-actions {
+    flex: 1 1 100%;
+    justify-content: flex-start;
+  }
+
+  .maintenance-report-actions .ant-space {
+    flex-wrap: wrap;
+    justify-content: flex-start;
+    width: 100%;
+  }
+}
+
+/* 我的资料记录操作列：导出、查看、续填、正式资料同排等高，窄屏自然换行。 */
+.my-records-row-actions {
+  align-items: center;
+  justify-content: flex-start;
+}
+
+.my-records-row-actions .ant-btn {
+  min-height: 24px;
+}
+
+/* 工单维修总结底部：提交说明靠左、正式提交靠右，窄屏自然换行。 */
+.work-order-summary-submit-actions {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px 16px;
+  justify-content: space-between;
+  width: 100%;
+}
+
+.data-card-header {
+  align-items: center;
+  border-bottom: 1px solid var(--demo-border);
+  gap: 12px;
+  margin-bottom: 16px;
+  padding-bottom: 14px;
+}
+
+.data-card-title,
+.ant-card-head-title,
+.ai-panel-title {
+  color: var(--demo-text);
+  font-size: 17px;
+  font-weight: 700;
+  letter-spacing: -0.012em;
+}
+
+:is(.app-main, .ant-modal) .ant-btn:not(.ant-btn-icon-only) {
+  border-radius: var(--radius-action);
+  font-size: 1rem;
+  height: auto;
+  min-height: 44px;
+  padding: 9px 18px;
+  white-space: nowrap;
+}
+
+.ant-btn-primary:not(:disabled) {
+  background: var(--demo-accent);
+  border-color: var(--demo-accent);
+  box-shadow: var(--polish-shadow-button);
+  color: var(--demo-on-accent);
+  isolation: isolate;
+  overflow: hidden;
+  position: relative;
+}
+
+.app-main .ant-btn-primary:not(:disabled)::after {
+  background: linear-gradient(
+    110deg,
+    transparent 25%,
+    color-mix(in srgb, var(--demo-on-accent) 66%, transparent) 50%,
+    transparent 75%
+  );
+  content: '';
+  inset: 0;
+  pointer-events: none;
+  position: absolute;
+  transform: translateX(-135%);
+  transition: transform 0.75s;
+  z-index: var(--z-polish-content-layer);
+}
+
+.app-main .ant-btn-primary:not(:disabled):is(:hover, :focus-visible)::after {
+  transform: translateX(135%);
+}
+
+.ant-btn-default {
+  background: var(--demo-surface);
+  border-color: var(--demo-border);
+  box-shadow: inset 0 1px var(--polish-surface);
+  color: var(--polish-text);
+}
+
+.ant-input,
+.ant-input-affix-wrapper,
+.ant-select-selector,
+.ant-picker {
+  background: var(--demo-surface-alt);
+  border-color: var(--demo-border);
+  border-radius: var(--radius-control);
+  color: var(--demo-text);
+}
+
+.app-main :is(.ant-input:not(textarea), .ant-picker, .ant-select-selector) {
+  min-height: 42px;
+}
+
+.ant-input-affix-wrapper > .ant-input,
+.ant-input-affix-wrapper-focused > .ant-input {
+  background: transparent;
+  border: 0;
+  box-shadow: none;
+}
+
+.ant-input::placeholder,
+.ant-select-selection-placeholder {
+  color: var(--polish-muted);
+  opacity: 0.75;
+}
+
+.ant-form-item-label > label {
+  color: var(--demo-text);
+  font-size: 1rem;
+}
+
+.ant-form-item-extra,
+.ant-form-item-explain,
+.ant-typography-secondary {
+  color: var(--polish-muted);
+  font-size: 0.9rem;
+  line-height: 1.6;
+}
+
+.ant-table-thead > tr > th {
+  background: var(--demo-surface-alt);
+  border-color: var(--demo-border);
+  color: var(--demo-text);
+  font-weight: 650;
+  letter-spacing: 0.01em;
+}
+
+.app-main .ant-table-thead > tr > th.ant-table-cell {
+  font-size: 0.9375rem !important;
+}
+
+.ant-table-tbody > tr > td {
+  border-bottom-color: var(--demo-border);
+  color: var(--demo-text);
+}
+
+.ant-table-tbody > tr:hover > td {
+  background: var(--demo-surface-alt);
+}
+
+.status-pill {
+  font-size: 0.875rem;
+  letter-spacing: normal;
+  line-height: 1.5;
+}
+
+.status-pill--ok,
+.status-pill--neutral {
+  background: var(--status-ok-bg);
+  color: var(--status-ok-text);
+}
+
+.status-pill--warn {
+  background: var(--status-warn-bg);
+  color: var(--status-warn-text);
+}
+
+.status-pill--critical {
+  background: var(--status-critical-bg);
+  color: var(--status-critical-text);
+}
+
+.ant-alert-success,
+.ant-tag-success,
+.ant-tag-green {
+  background: var(--status-ok-bg);
+  border-color: var(--status-ok-text);
+  color: var(--status-ok-text);
+  font-size: 0.9375rem;
+}
+
+.activity-item {
+  background: var(--activity-item-bg);
+  border-color: var(--demo-border);
+  color: var(--demo-text);
+  line-height: 1.5;
+}
+
+.activity-item:hover {
+  background: var(--activity-item-hover-bg);
+  border-color: var(--activity-item-hover-border);
+}
+
+.activity-item[aria-current='true'] {
+  background: var(--activity-item-active-bg);
+  border-color: var(--activity-item-active-border);
+  box-shadow: var(--activity-item-active-ring);
+}
+
+.activity-item-code {
+  color: var(--demo-accent);
+  font-size: 12px;
+}
+
+.login-shell {
+  background: var(--demo-page);
+}
+
+.login-workspace {
+  background: var(--demo-page);
+  isolation: isolate;
+  overflow: hidden;
+  position: relative;
+}
+
+.login-workspace::before {
+  background-image: var(--polish-wafer-image);
+  background-position: right bottom;
+  background-size: cover;
+  content: '';
+  height: 100%;
+  mask-composite: intersect;
+  mask-image:
+    linear-gradient(to bottom, transparent, var(--polish-surface) 48%),
+    linear-gradient(to right, transparent, var(--polish-surface) 46%);
+  opacity: 0.42;
+  pointer-events: none;
+  position: absolute;
+  right: 0;
+  width: min(74vw, 1100px);
+  z-index: var(--z-polish-background-layer);
+}
+
+.login-brand-name,
+.login-intro-title {
+  color: var(--demo-ink);
+}
+
+.login-intro-title {
+  font-size: clamp(28px, 2.4vw, 40px);
+  font-weight: 800;
+  line-height: 1.15;
+}
+
+.login-intro-subtitle {
+  color: var(--polish-muted);
+  font-size: 15px;
+}
+
+.login-intro-rule {
+  background: var(--demo-accent);
+}
+
+/* Demo 注册页实测：宽屏卡片 x580/w760，表单一列字段两两并排，操作右对齐。 */
+.login-workspace:has(.register-layout) {
+  align-items: center;
+  justify-content: center;
+  padding-left: 24px;
+  padding-top: 24px;
+}
+
+.register-layout {
+  gap: 20px;
+  max-width: 760px;
+}
+
+.register-title {
+  font-size: clamp(27px, 2vw, 34px);
+  font-weight: 780;
+  line-height: 1.18;
+}
+
+.register-subtitle {
+  font-size: 15px;
+  line-height: 1.75;
+}
+
+.register-form--two-column .ant-form {
+  column-gap: 24px;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.register-form--two-column .ant-form > .mb-4,
+.register-form--two-column .register-actions {
+  grid-column: 1 / -1;
+}
+
+.register-layout .data-card {
+  padding: 36px;
+}
+
+.register-form--two-column .ant-form-item {
+  margin-bottom: 28px;
+}
+
+.register-form--two-column .register-actions {
+  gap: 12px;
+  justify-content: flex-end;
+  margin-top: 8px;
+}
+
+/* Demo 账号设置页实测：主容器 x234 / width1050，两张卡片上下排列、间距 20px、
+   白底 32px 内边距；主页面不铺开修改表单，只保留只读事实与两个弹窗入口。 */
+.app-workspace:has(> .app-main > .page-stack--account-settings) {
+  justify-content: flex-start;
+  padding-left: 24px;
+}
+
+.app-main:has(> .page-stack--account-settings) {
+  max-width: 1050px;
+}
+
+.account-settings-layout {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+.page-stack--account-settings .account-settings-layout .data-card {
+  --panel-bg: var(--polish-surface);
+  --panel-padding: 32px;
+  background: var(--polish-surface) !important;
+  border-color: var(--polish-line) !important;
+}
+
+.page-stack--account-settings .account-settings-layout .ant-typography {
+  font-size: 1rem;
+}
+
+.page-stack--account-settings .account-settings-layout .ant-typography-secondary {
+  color: var(--polish-text);
+}
+
+.page-stack--account-settings .account-settings-readonly-label .ant-typography,
+.page-stack--account-settings .account-settings-readonly-value .ant-typography {
+  color: var(--polish-ink);
+}
+
+.account-settings-card-actions {
+  display: flex;
+  gap: 12px;
+  justify-content: flex-end;
+  margin-top: 24px;
+}
+
+.account-settings-company-value {
+  font-size: 17px;
+  font-weight: 700;
+  margin: 10px 0 18px;
+}
+
+/* Demo 实测双栏：1050px 宽、96px 间距，右栏 540px；整体水平居中。 */
+.login-layout {
+  gap: 96px;
+  margin-right: 0;
+  max-width: 1050px;
+}
+
+.login-panel {
+  flex-basis: 540px;
+}
+
+.login-layout .ant-form-item {
+  margin-bottom: 24px;
+}
+
+.login-panel .data-card,
+.login-panel .ant-card {
+  border-radius: var(--panel-radius);
+  box-shadow: var(--polish-shadow-hover);
+  padding: 30px 28px;
+}
+
+.ai-panel {
+  background: var(--polish-surface);
+  border: 1px solid var(--polish-ai-line);
+  border-radius: 20px;
+  box-shadow: var(--polish-shadow-card);
+}
+
+.ai-panel-top {
+  background: linear-gradient(140deg, var(--polish-surface) 35%, var(--demo-surface));
+  border-bottom: 1px solid var(--polish-ai-line);
+  padding: 22px 24px;
+}
+
+.ai-panel-header {
+  align-items: center;
+  border-bottom: 1px solid var(--polish-ai-line);
+  gap: 14px;
+  margin-bottom: 17px;
+  padding-bottom: 17px;
+}
+
+.ai-thread-shell {
+  background: linear-gradient(180deg, var(--polish-ai-thread-start), var(--polish-ai-thread-end));
+}
+
+.ai-thread-empty {
+  color: var(--polish-muted);
+  font-size: 0;
+}
+
+.ai-thread-empty::before {
+  background: var(--polish-surface);
+  border-radius: 18px;
+  box-shadow: var(--polish-shadow-card);
+  color: var(--demo-accent);
+  content: '✦';
+  display: block;
+  font-size: 28px;
+  line-height: 54px;
+  width: 54px;
+}
+
+.ai-thread-empty::after {
+  color: var(--polish-muted);
+  content: 'AI DIAGNOSIS';
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.16em;
+  margin-top: 13px;
+}
+
+.ai-compose {
+  background: color-mix(in srgb, var(--demo-accent) 12%, var(--polish-ai-compose-base));
+  border-radius: 18px 18px 0 0;
+  border-top: 1px solid var(--polish-ai-line);
+  box-shadow: var(--polish-shadow-card);
+  color: var(--polish-ink);
+  padding: 18px 20px 20px;
+}
+
+.ai-compose .ant-input-textarea-affix-wrapper {
+  background: var(--polish-surface);
+  border: 1px solid var(--polish-ai-input-line);
+  border-radius: 10px;
+  box-shadow: var(--polish-shadow-input);
+}
+
+.ai-compose-actions {
+  gap: 12px;
+  padding-top: 12px;
+}
+
+.reference-grouped-list {
+  display: grid;
+  gap: 18px;
+}
+
+.reference-grouped-item {
+  background: var(--polish-surface);
+  border: 1px solid var(--demo-border);
+  border-radius: 12px;
+  cursor: pointer;
+  display: grid;
+  gap: 18px;
+  grid-template-columns: minmax(220px, 1.3fr) minmax(200px, 1fr) minmax(160px, 0.7fr);
+  overflow: hidden;
+  padding: 16px 18px;
+  position: relative;
+  transition:
+    background 0.25s,
+    border-color 0.25s,
+    transform 0.3s var(--kdm-ease);
+}
+
+.reference-grouped-item::after {
+  background: radial-gradient(
+    360px circle at var(--kdm-x, 50%) var(--kdm-y, 50%),
+    color-mix(in srgb, var(--demo-accent) 14%, transparent),
+    transparent 45%
+  );
+  border-radius: inherit;
+  content: '';
+  inset: 0;
+  opacity: 0;
+  pointer-events: none;
+  position: absolute;
+  transition: opacity 0.25s;
+  z-index: var(--z-polish-highlight-layer);
+}
+
+.reference-grouped-item:hover,
+.reference-grouped-item:focus-within {
+  background: var(--demo-surface-alt);
+  border-color: color-mix(in srgb, var(--demo-accent) 45%, var(--polish-line));
+  transform: translateY(-2px);
+}
+
+.reference-grouped-item:hover::after,
+.reference-grouped-item:focus-within::after {
+  opacity: 1;
+}
+
+.reference-grouped-title {
+  color: var(--demo-ink);
+  font-size: 0.9375rem;
+  font-weight: 700;
+  line-height: 1.45;
+}
+
+.reference-grouped-field {
+  align-items: baseline;
+  display: flex;
+  gap: 0.5rem;
+  line-height: 1.7;
+}
+
+.reference-grouped-label {
+  color: var(--polish-muted);
+  flex: none;
+  font-size: 0.75rem;
+  min-width: 3.25rem;
+}
+
+.reference-grouped-value {
+  color: var(--demo-text);
+  font-size: 0.8125rem;
+  overflow-wrap: anywhere;
+}
+
+.kb-tabs .ant-tabs-nav-list {
+  gap: 8px;
+}
+
+.kb-tabs .ant-tabs-tab {
+  border-radius: 10px 10px 0 0;
+  margin: 0;
+  padding: 10px 18px;
+  white-space: nowrap;
+}
+
+.kb-tabs .ant-tabs-tab .ant-tabs-tab-btn {
+  font-size: 0.9375rem;
+  font-weight: 650;
+}
+
+.kb-tabs .ant-tabs-tab.ant-tabs-tab-active {
+  background: var(--demo-surface-alt);
+  border-color: var(--demo-border);
+  color: var(--polish-ink);
+}
+
+.kb-tabs .ant-tabs-tab .ant-badge,
+.kb-tabs .ant-tabs-tab .ant-tag {
+  margin-left: 8px;
+}
+
+/* Demo AI 入口：默认贴右缘只露图标，悬停/聚焦展开完整按钮。 */
+.entry-trigger-shell {
+  bottom: 24px;
+  max-width: 52px;
+  overflow: hidden;
+  right: 0;
+  transition: max-width 0.3s var(--kdm-ease);
+}
+
+.entry-trigger-shell:hover,
+.entry-trigger-shell:focus-within,
+.entry-trigger-shell[data-entry-expanded='true'] {
+  max-width: 240px;
+}
+
+.entry-trigger-shell .ant-btn {
+  border-radius: 999px 0 0 999px;
+}
+
+.entry-trigger-shell:not(:hover):not(:focus-within) .entry-trigger-shortcut {
+  display: none;
+}
+
+.app-main[data-route-transition='leaving'] {
+  animation: polish-page-out 0.18s var(--kdm-ease) both;
+}
+
+.app-main[data-route-transition='entering'] {
+  animation: none;
+}
+
+.app-main[data-route-transition='entering'] > * {
+  animation: polish-block-in 0.52s var(--kdm-ease) both;
+}
+
+.app-main[data-route-transition='entering'] > *:nth-child(1) {
+  animation-delay: 80ms;
+}
+
+.app-main[data-route-transition='entering'] > *:nth-child(2) {
+  animation-delay: 120ms;
+}
+
+.app-main[data-route-transition='entering'] > *:nth-child(3) {
+  animation-delay: 160ms;
+}
+
+@keyframes polish-page-out {
+  0% {
+    opacity: 1;
+    transform: none;
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(-8px);
+  }
+}
+
+@keyframes polish-block-in {
+  0% {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+  100% {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .app-main[data-route-transition='leaving'],
+  .app-main[data-route-transition='entering'] > * {
+    animation: none;
+  }
+
+  .data-card,
+  .ant-card,
+  .surface-panel,
+  .kb-card,
+  .quick-entry,
+  .activity-item,
+  .app-nav-item,
+  .reference-grouped-item,
+  .entry-trigger-shell {
+    transition: none;
+  }
+
+  .ant-btn-primary:not(:disabled)::after,
+  .data-card::after,
+  .ant-card::after,
+  .surface-panel::after,
+  .kb-card::after,
+  .quick-entry::after,
+  .activity-item::after,
+  .reference-grouped-item::after {
+    display: none;
+  }
+}
+
+@media (max-width: 1024px) {
+  .app-workspace {
+    padding-bottom: 40px;
+    padding-top: 24px;
+  }
+
+  .login-layout {
+    gap: 28px;
+    width: min(100% - 40px, 900px);
+  }
+
+  .login-workspace:has(.register-layout) {
+    padding-left: 24px;
+  }
+
+  .account-settings-layout {
+    grid-template-columns: 1fr;
+  }
+
+  .register-layout {
+    max-width: min(100%, 760px);
+  }
+
+  .register-form--two-column .ant-form {
+    grid-template-columns: 1fr;
+  }
+
+  .reference-grouped-item {
+    grid-template-columns: 1fr 1fr;
+  }
+}
+
+@media (max-width: 640px) {
+  .login-panel .data-card,
+  .login-panel .ant-card {
+    padding: 20px;
+  }
+
+  .login-workspace:has(.register-layout) {
+    padding-left: 20px;
+    padding-top: 16px;
+  }
+
+  .reference-grouped-item {
+    grid-template-columns: 1fr;
+  }
+
+  .ant-btn:not(.ant-btn-icon-only) {
+    white-space: normal;
+  }
 }

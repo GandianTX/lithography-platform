@@ -49,9 +49,11 @@ const MODEL_WARNING_TEXT = '设备型号选项加载失败';
 const KB_BASELINE = {
   card: {
     backgroundColor: 'rgb(255, 255, 255)',
-    borderColor: 'rgb(229, 231, 235)', // #e5e7eb
-    borderRadius: '10px',
-    boxShadow: 'rgba(15, 23, 42, 0.05) 0px 1px 3px 0px',
+    borderColor: 'rgb(224, 230, 237)', // 2026-12-01 Demo 实测 #e0e6ed
+    borderRadius: '18px',
+    // 与 Demo rgba(15,23,42,.035/.118)、rgba(16,24,40,.14) 同色同透明度；CSS 用 color-mix token 表达。
+    boxShadow:
+      'color(srgb 0.0431373 0.0705882 0.12549 / 0.035) 0px 2px 5px 0px, color(srgb 0.0431373 0.0705882 0.12549 / 0.118) 0px 16px 32px -10px, color(srgb 0.0392157 0.145098 0.25098 / 0.14) 0px 30px 60px -22px',
     padding: '0px',
   },
   footer: {
@@ -61,26 +63,26 @@ const KB_BASELINE = {
   },
   header: {
     description: {
-      color: 'rgb(100, 116, 139)', // #64748b
-      fontSize: '12px',
-      lineHeight: '16px',
-      marginTop: '4px',
+      color: 'rgb(82, 101, 123)', // 2026-12-01 Demo 实测 --polish-muted
+      fontSize: '15px',
+      lineHeight: '26.25px',
+      marginTop: '9px',
     },
     eyebrow: {
-      color: 'rgb(37, 99, 235)', // #2563eb
-      fontSize: '10px',
-      fontWeight: '700',
-      letterSpacing: '1.8px', // 0.18em
-      lineHeight: '15px',
+      color: 'color(srgb 0.307922 0.314196 0.789176)', // 2026-12-01 Demo 实测 --eyebrow-text
+      fontSize: '10.4px',
+      fontWeight: '750',
+      letterSpacing: '1.352px', // 0.13em
+      lineHeight: '15.6px',
       marginBottom: '4px',
       textTransform: 'uppercase',
     },
     marginBottom: '20px',
     title: {
-      color: 'rgb(30, 41, 59)', // #1e293b
-      fontSize: '20px',
-      fontWeight: '700',
-      lineHeight: '28px',
+      color: 'rgb(11, 18, 32)', // 2026-12-01 Demo 实测 --kdm-ink
+      fontSize: '34px',
+      fontWeight: '780',
+      lineHeight: '40.12px',
     },
   },
   search: {
@@ -149,14 +151,24 @@ const KB_BASELINE = {
     padding: '0px 12px',
   },
   workspace: {
-    backgroundColor: 'rgb(243, 244, 246)', // #f3f4f6 纯色
-    padding: '22px 26px 32px',
+    backgroundColor: 'rgb(245, 248, 250)', // 2026-12-01 Demo 紫青成品实测 #f5f8fa 纯色
+    padding: '32px 24px 104px', // 2026-12-01 Demo 紫青成品实测
   },
 } as const;
 
-/** 原型侧栏宽 210 + 工作区左 padding 26 = 内容左缘 236；右缘 = 视口 - 26。 */
-const KB_CONTENT_LEFT = 236;
-const KB_CONTENT_RIGHT_GAP = 26;
+/**
+ * 历史维修记录库已按第三轮 T09 改为 Demo 首选分组卡片；
+ * 该 Tab 的机械基准来自 real-t09/compare.json 与 real-t11/typography.json。
+ */
+const GROUPED_BASELINE = {
+  gap: '18px',
+  itemPadding: '16px 18px',
+  itemRadius: '12px',
+} as const;
+
+/** 2026-12-01 Demo：侧栏 210 + 工作区左 padding 24 = 内容左缘 234；右缘 = 视口 - 24。 */
+const KB_CONTENT_LEFT = 234;
+const KB_CONTENT_RIGHT_GAP = 24;
 
 const TABS = [
   { fileStem: 'reference-documents', name: '历史维修记录库' },
@@ -188,7 +200,7 @@ async function focusTab(page: Page, name: string): Promise<void> {
   await expect(
     pane
       .locator(
-        '.ant-table-tbody tr.ant-table-row, .kb-card-state .ant-empty, .kb-card-state .ant-alert-error',
+        '.ant-table-tbody tr.ant-table-row, .reference-grouped-item, .kb-card-state .ant-empty, .kb-card-state .ant-alert-error',
       )
       .first(),
   ).toBeVisible({ timeout: 15_000 });
@@ -335,18 +347,8 @@ async function measureKbPane(page: Page) {
     const searchInput = requireElement<HTMLElement>('.kb-search input');
     const searchIcon = requireElement<Element>('.kb-search svg');
     const toolbarButton = requireElement<HTMLElement>('.kb-toolbar-button');
-    const th = requireElement<HTMLElement>('.kb-table-scope .ant-table-thead th');
-    const firstRow = requireElement<HTMLElement>(
-      '.kb-table-scope .ant-table-tbody tr.ant-table-row',
-    );
-    const td = firstRow.querySelector<HTMLElement>('td');
-    if (td === null) throw new Error('表格首行缺少单元格');
     const footer = requireElement<HTMLElement>('.kb-card-footer');
-    // AntD 在设置 scroll.x 后以 .ant-table-content（或 .ant-table-body）为唯一横滚容器
-    const scrollOwner =
-      pane.querySelector<HTMLElement>('.kb-table-scope .ant-table-content') ??
-      pane.querySelector<HTMLElement>('.kb-table-scope .ant-table-body');
-    return {
+    const common = {
       card: {
         backgroundColor: g(card).backgroundColor,
         borderColor: g(card).borderColor,
@@ -355,7 +357,6 @@ async function measureKbPane(page: Page) {
         padding: g(card).padding,
         rect: rect(card),
       },
-      firstRowHeight: +firstRow.getBoundingClientRect().height.toFixed(2),
       footer: {
         color: g(footer).color,
         fontSize: g(footer).fontSize,
@@ -378,6 +379,55 @@ async function measureKbPane(page: Page) {
         fontSize: g(searchInput).fontSize,
         lineHeight: g(searchInput).lineHeight,
       },
+      toolbar: {
+        borderBottomColor: g(toolbar).borderBottomColor,
+        borderBottomWidth: g(toolbar).borderBottomWidth,
+        gap: g(toolbar).gap,
+        height: g(toolbar).height,
+        padding: g(toolbar).padding,
+        rect: rect(toolbar),
+      },
+      toolbarButton: {
+        backgroundColor: g(toolbarButton).backgroundColor,
+        borderColor: g(toolbarButton).borderColor,
+        borderRadius: g(toolbarButton).borderRadius,
+        color: g(toolbarButton).color,
+        fontSize: g(toolbarButton).fontSize,
+        height: g(toolbarButton).height,
+        padding: g(toolbarButton).padding,
+      },
+    };
+
+    const groupedItem = pane.querySelector<HTMLElement>('.reference-grouped-item');
+    const groupedList = pane.querySelector<HTMLElement>('.reference-grouped-list');
+    if (groupedItem !== null && groupedList !== null) {
+      return {
+        ...common,
+        layout: 'grouped' as const,
+        grouped: {
+          gap: g(groupedList).gap,
+          itemPadding: g(groupedItem).padding,
+          itemRadius: g(groupedItem).borderRadius,
+          rect: rect(groupedItem),
+        },
+        tableScroll: null,
+      };
+    }
+
+    const th = requireElement<HTMLElement>('.kb-table-scope .ant-table-thead th');
+    const firstRow = requireElement<HTMLElement>(
+      '.kb-table-scope .ant-table-tbody tr.ant-table-row',
+    );
+    const td = firstRow.querySelector<HTMLElement>('td');
+    if (td === null) throw new Error('表格首行缺少单元格');
+    // AntD 在设置 scroll.x 后以 .ant-table-content（或 .ant-table-body）为唯一横滚容器
+    const scrollOwner =
+      pane.querySelector<HTMLElement>('.kb-table-scope .ant-table-content') ??
+      pane.querySelector<HTMLElement>('.kb-table-scope .ant-table-body');
+    return {
+      ...common,
+      layout: 'table' as const,
+      firstRowHeight: +firstRow.getBoundingClientRect().height.toFixed(2),
       tableScroll:
         scrollOwner === null
           ? null
@@ -404,23 +454,6 @@ async function measureKbPane(page: Page) {
         lineHeight: g(th).lineHeight,
         padding: g(th).padding,
         rectHeight: +th.getBoundingClientRect().height.toFixed(2),
-      },
-      toolbar: {
-        borderBottomColor: g(toolbar).borderBottomColor,
-        borderBottomWidth: g(toolbar).borderBottomWidth,
-        gap: g(toolbar).gap,
-        height: g(toolbar).height,
-        padding: g(toolbar).padding,
-        rect: rect(toolbar),
-      },
-      toolbarButton: {
-        backgroundColor: g(toolbarButton).backgroundColor,
-        borderColor: g(toolbarButton).borderColor,
-        borderRadius: g(toolbarButton).borderRadius,
-        color: g(toolbarButton).color,
-        fontSize: g(toolbarButton).fontSize,
-        height: g(toolbarButton).height,
-        padding: g(toolbarButton).padding,
       },
     };
   });
@@ -475,6 +508,11 @@ function expectKbPaneBaseline(snapshot: KbPaneSnapshot): void {
   expect(snapshot.searchInput).toMatchObject(KB_BASELINE.searchInput);
   expect(snapshot.searchIcon).toMatchObject({ height: '16px', width: '16px' });
   expect(snapshot.toolbarButton).toMatchObject(KB_BASELINE.toolbarButton);
+  // 历史维修记录库第三轮已切为 Demo 首选分组卡片：按 real-t09/compare.json 实测断言。
+  if (snapshot.layout === 'grouped') {
+    expect(snapshot.grouped).toMatchObject(GROUPED_BASELINE);
+    return;
+  }
   // 表头 10px / #64748b / #f8fafc / 水平 padding 9px；表头高精确命中原型 35.5px（±0.5px
   // 浏览器渲染容差，负责人裁定不再使用宽容差）
   expect(snapshot.th).toMatchObject(KB_BASELINE.table.th);
@@ -574,13 +612,22 @@ async function captureImplementationLocals(
     evidence,
     'toolbar',
   );
-  await shootTheadFirstRow(
-    page,
-    pane,
-    path.join(outputDir, `kb-local-${tag}-thead-first-row.png`),
-    evidence,
-    'theadFirstRow',
-  );
+  if ((await pane.locator('.reference-grouped-item').count()) > 0) {
+    await shootLocal(
+      pane.locator('.reference-grouped-item').first(),
+      path.join(outputDir, `kb-local-${tag}-first-grouped-item.png`),
+      evidence,
+      'firstGroupedItem',
+    );
+  } else {
+    await shootTheadFirstRow(
+      page,
+      pane,
+      path.join(outputDir, `kb-local-${tag}-thead-first-row.png`),
+      evidence,
+      'theadFirstRow',
+    );
+  }
   return evidence;
 }
 

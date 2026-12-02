@@ -320,6 +320,22 @@ describe('GetMyWorkOrderSummaryUsecase 服务端归属与结单复核', () => {
     ).rejects.toMatchObject({ code: MAINTENANCE_REPORT_ERROR.NOT_FOUND });
   });
 
+  it('跨公司已接单工单按服务组织进入总结入口', async () => {
+    const { usecase } = makeUsecase({
+      workOrder: {
+        ...acceptedClosedWorkOrder,
+        ownerOrganizationId: 929999,
+        serviceOrganizationId: 920001,
+      },
+    });
+
+    await expect(
+      usecase.execute({ session: ENGINEER_SESSION, repairRequestId: 955001 }),
+    ).resolves.toEqual(
+      expect.objectContaining({ repairRequestId: 955001, requestNo: 'RR-2026-1001' }),
+    );
+  });
+
   it('未结单工单拒绝进入总结入口', async () => {
     const { usecase } = makeUsecase({
       workOrder: { ...acceptedClosedWorkOrder, closureStatus: 'OPEN' },

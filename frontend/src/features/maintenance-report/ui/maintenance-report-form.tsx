@@ -13,7 +13,7 @@
 // 纯受控组件：不发请求、不自动保存；打开页面、滚动、跳转与预览都不创建或修改报告。
 // 窄屏（<lg）目录收起，不遮挡表单。
 
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Alert,
   Button,
@@ -86,6 +86,8 @@ const ISSUE_FIELD_LABEL_KEYS: Record<ReportFormIssue['field'], MessageKey> = {
 };
 
 export type MaintenanceReportFormViewProps = {
+  /** 底部左侧附件操作区，由编辑器注入真实上传入口与说明 */
+  attachmentActions?: ReactNode;
   form: MaintenanceReportForm;
   onChange: (next: MaintenanceReportForm) => void;
   onSaveDraft: () => void;
@@ -103,6 +105,7 @@ export type MaintenanceReportFormViewProps = {
 };
 
 export function MaintenanceReportFormView({
+  attachmentActions,
   form,
   onChange,
   onSaveDraft,
@@ -185,26 +188,33 @@ export function MaintenanceReportFormView({
   };
 
   const actionButtons = (
-    <Space wrap>
-      {canEdit ? (
-        <Button loading={saving} type="primary" onClick={onSaveDraft}>
-          {saving ? t('maintenanceReport.saving') : t('maintenanceReport.saveDraft')}
-        </Button>
-      ) : null}
-      {canEdit && onSubmitFormal ? (
-        <Button danger loading={submitting} onClick={() => setConfirmingSubmit(true)}>
-          {submitting ? t('maintenanceReport.submitting') : t('maintenanceReport.submitFormal')}
-        </Button>
-      ) : null}
-      <Button onClick={() => setPreviewOpen(true)}>{t('maintenanceReport.preview.view')}</Button>
-    </Space>
+    <div className="maintenance-report-actions">
+      <Space wrap>
+        {canEdit ? (
+          <Button loading={saving} onClick={onSaveDraft}>
+            {saving ? t('maintenanceReport.saving') : t('maintenanceReport.saveDraft')}
+          </Button>
+        ) : null}
+        <Button onClick={() => setPreviewOpen(true)}>{t('maintenanceReport.preview.view')}</Button>
+        {canEdit && onSubmitFormal ? (
+          <Button loading={submitting} type="primary" onClick={() => setConfirmingSubmit(true)}>
+            {submitting ? t('maintenanceReport.submitting') : t('maintenanceReport.submitFormal')}
+          </Button>
+        ) : null}
+      </Space>
+    </div>
   );
 
   return (
     <Row gutter={[24, 24]}>
       <Col lg={19} xs={24}>
         <Space orientation="vertical" size="large" style={{ width: '100%' }}>
-          <Alert type="info" showIcon title={t('maintenanceReport.currentStepHint')} />
+          <div className="maintenance-report-top-actions">
+            <div className="polish-scope-note">
+              <Alert type="info" showIcon title={t('maintenanceReport.currentStepHint')} />
+            </div>
+            {actionButtons}
+          </div>
 
           {canEdit ? null : (
             <Alert
@@ -234,8 +244,6 @@ export function MaintenanceReportFormView({
             />
           )}
 
-          {actionButtons}
-
           <div
             id={SECTION_DOM_IDS.basic}
             ref={(element) => {
@@ -243,7 +251,7 @@ export function MaintenanceReportFormView({
             }}
           >
             <Card title={t('maintenanceReport.step.basic')}>
-              <Space orientation="vertical" size="middle" style={{ width: '100%' }}>
+              <div className="maintenance-report-basic-grid">
                 <Field label={t('maintenanceReport.field.customerFactory')}>
                   <Input
                     aria-label={t('maintenanceReport.field.customerFactory')}
@@ -290,9 +298,9 @@ export function MaintenanceReportFormView({
                         });
                       }}
                     />
-                    <Typography.Text type="secondary">
+                    <div className="polish-scope-note maintenance-report-basic-note">
                       {t('maintenanceReport.field.equipmentModelManualHint')}
-                    </Typography.Text>
+                    </div>
                   </Space>
                 </Field>
                 <Field label={t('maintenanceReport.field.maintenanceDate')}>
@@ -311,9 +319,9 @@ export function MaintenanceReportFormView({
                         })
                       }
                     />
-                    <Typography.Text type="secondary">
+                    <div className="polish-scope-note maintenance-report-basic-note">
                       {t('maintenanceReport.dateHint')}
-                    </Typography.Text>
+                    </div>
                   </Space>
                 </Field>
                 <Field label={t('maintenanceReport.field.engineer')}>
@@ -323,7 +331,7 @@ export function MaintenanceReportFormView({
                     value={form.editor.engineerName}
                   />
                 </Field>
-              </Space>
+              </div>
             </Card>
           </div>
 
@@ -445,7 +453,10 @@ export function MaintenanceReportFormView({
             </Card>
           </div>
 
-          {actionButtons}
+          <div className="maintenance-report-bottom-actions">
+            <div className="maintenance-report-attachment-actions">{attachmentActions}</div>
+            {actionButtons}
+          </div>
         </Space>
       </Col>
       <Col lg={5} xs={0}>

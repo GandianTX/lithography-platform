@@ -9,7 +9,7 @@
 // 未保存离开时提示；切换故障分支前提示并保留原内容供切回。
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Alert, Button, Modal, Space, Spin, Tag, Typography } from 'antd';
+import { Alert, Button, Dropdown, Modal, Space, Spin, Tag, Tooltip, Typography } from 'antd';
 import { useBlocker, useNavigate } from 'react-router';
 
 import { isGraphQLIngressError, readGraphQLErrorDetail } from '@/shared/graphql';
@@ -296,6 +296,7 @@ function EditorBody({
   const [exportingFormat, setExportingFormat] = useState<MaintenanceReportExportFormat | null>(
     null,
   );
+  const exportingFormatRef = useRef<MaintenanceReportExportFormat | null>(null);
   const [exportError, setExportError] = useState<string | null>(null);
 
   const sourceType: MaintenanceReportSourceType =
@@ -333,6 +334,14 @@ function EditorBody({
       [isDirty],
     ),
   );
+
+  useEffect(() => {
+    if (isDirty) document.body.dataset.unsavedChanges = 'true';
+    else delete document.body.dataset.unsavedChanges;
+    return () => {
+      delete document.body.dataset.unsavedChanges;
+    };
+  }, [isDirty]);
 
   useEffect(() => {
     if (!isDirty) return undefined;
@@ -449,9 +458,10 @@ function EditorBody({
    */
   const handleExport = useCallback(
     (format: MaintenanceReportExportFormat) => {
-      if (exportingFormat !== null) return;
+      if (exportingFormatRef.current !== null) return;
       if (loaded.reportId === null && !loaded.canEdit) return;
       setExportError(null);
+      exportingFormatRef.current = format;
       setExportingFormat(format);
       void (async () => {
         try {
@@ -478,19 +488,12 @@ function EditorBody({
               : t('maintenanceReport.export.failed'),
           );
         } finally {
+          exportingFormatRef.current = null;
           setExportingFormat(null);
         }
       })();
     },
-    [
-      exportingFormat,
-      loaded.canEdit,
-      loaded.reportId,
-      repairRequestId,
-      session.form,
-      sourceType,
-      t,
-    ],
+    [loaded.canEdit, loaded.reportId, repairRequestId, session.form, sourceType, t],
   );
 
   const summary = useMemo(() => {
@@ -590,6 +593,43 @@ function EditorBody({
     [t],
   );
 
+  const attachmentActions = (
+    <Space wrap>
+      <Typography.Text strong>{t('maintenanceReport.attachments.title')}</Typography.Text>
+      {loaded.canEdit ? (
+        <>
+          <input
+            hidden
+            multiple={false}
+            ref={fileInputRef}
+            type="file"
+            onChange={(event) => {
+              const file = event.target.files?.[0];
+              if (file !== undefined) void handleAttachmentUpload(file);
+            }}
+          />
+          <Button
+            disabled={attachmentBusy}
+            loading={attachmentBusy}
+            onClick={() => fileInputRef.current?.click()}
+          >
+            {t('maintenanceReport.attachments.add')}
+          </Button>
+          <div className="polish-scope-note maintenance-report-attachment-note">
+            <Typography.Text type="secondary">
+              {t('maintenanceReport.attachments.hint')}
+            </Typography.Text>
+          </div>
+        </>
+      ) : null}
+    </Space>
+  );
+
+  const exportDisabled = exportingFormat !== null || (loaded.reportId === null && !loaded.canEdit);
+  const exportHint = loaded.canEdit
+    ? t('maintenanceReport.export.currentFormHint')
+    : t('maintenanceReport.export.frozenHint');
+
   return (
     <Space orientation="vertical" size="large" style={{ width: '100%' }}>
       <PageHeader
@@ -605,6 +645,32 @@ function EditorBody({
         }
         extra={
           <Space>
+            <Tooltip title={exportHint}>
+              <Dropdown
+                menu={{
+                  items: [
+                    {
+                      disabled: exportDisabled,
+                      key: 'DOCX',
+                      label: t('maintenanceReport.export.word'),
+                    },
+                    {
+                      disabled: exportDisabled,
+                      key: 'PDF',
+                      label: t('maintenanceReport.export.pdf'),
+                    },
+                  ],
+                  onClick: ({ key }) => {
+                    void handleExport(key as MaintenanceReportExportFormat);
+                  },
+                }}
+                trigger={['click']}
+              >
+                <Button disabled={exportDisabled} loading={exportingFormat !== null}>
+                  {t('maintenanceReport.export.label')}
+                </Button>
+              </Dropdown>
+            </Tooltip>
             <Button
               onClick={() =>
                 void navigate(
@@ -627,27 +693,6 @@ function EditorBody({
 
       {summary === null ? null : <Typography.Text type="secondary">{summary}</Typography.Text>}
       <Space orientation="vertical" size="small" style={{ width: '100%' }}>
-        <Space wrap>
-          <Button
-            disabled={exportingFormat !== null}
-            loading={exportingFormat === 'DOCX'}
-            onClick={() => handleExport('DOCX')}
-          >
-            {t('maintenanceReport.export.word')}
-          </Button>
-          <Button
-            disabled={exportingFormat !== null}
-            loading={exportingFormat === 'PDF'}
-            onClick={() => handleExport('PDF')}
-          >
-            {t('maintenanceReport.export.pdf')}
-          </Button>
-          <Typography.Text type="secondary">
-            {loaded.canEdit
-              ? t('maintenanceReport.export.currentFormHint')
-              : t('maintenanceReport.export.frozenHint')}
-          </Typography.Text>
-        </Space>
         {exportError === null ? null : <Alert showIcon title={exportError} type="error" />}
       </Space>
       {modelsFailed ? (
@@ -655,6 +700,7 @@ function EditorBody({
       ) : null}
 
       <MaintenanceReportFormView
+        attachmentActions={attachmentActions}
         canEdit={loaded.canEdit}
         form={session.form}
         issues={session.issues}
@@ -669,37 +715,8 @@ function EditorBody({
         submitting={session.saving}
       />
 
-      {/* R062/R050 附件（可选，单份报告最多 1 份有效原件）：未保存表单先暂存待绑，
-          首存/提交随请求绑定；已保存无原件走挂接接口，已有原件走同事务更换；
-          本人可随时授权下载 */}
+      {/* R062/R050 附件状态与原件列表；上传入口已由表单底部操作区同排渲染。 */}
       <Space orientation="vertical" size="small" style={{ width: '100%' }}>
-        <Space wrap>
-          <Typography.Text strong>{t('maintenanceReport.attachments.title')}</Typography.Text>
-          {loaded.canEdit ? (
-            <>
-              <input
-                hidden
-                multiple={false}
-                ref={fileInputRef}
-                type="file"
-                onChange={(event) => {
-                  const file = event.target.files?.[0];
-                  if (file !== undefined) void handleAttachmentUpload(file);
-                }}
-              />
-              <Button
-                disabled={attachmentBusy}
-                loading={attachmentBusy}
-                onClick={() => fileInputRef.current?.click()}
-              >
-                {t('maintenanceReport.attachments.add')}
-              </Button>
-              <Typography.Text type="secondary">
-                {t('maintenanceReport.attachments.hint')}
-              </Typography.Text>
-            </>
-          ) : null}
-        </Space>
         {attachmentError === null ? null : <Alert showIcon title={attachmentError} type="error" />}
         {/* 待绑/更换附件：仅本地暂存事实展示，随保存/提交由服务端同事务绑定或更换 */}
         {pendingAttachment === null ? null : (

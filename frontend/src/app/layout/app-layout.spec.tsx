@@ -30,7 +30,9 @@ vi.mock('./engineer-approval-gate', () => ({
 
 // sidecar 是重量级组件（会话/GraphQL 依赖），壳层测试中置空。
 vi.mock('@/widgets/aigc-sidecar', () => ({
-  AigcSidecar: () => null,
+  AigcSidecar: ({ open }: { open: boolean }) => (
+    <div data-testid="aigc-sidecar" data-open={open ? 'true' : 'false'} />
+  ),
 }));
 
 // setup.ts 的 matchMedia 是静态 shim；S4 自动折叠用例需要可控的 matches 状态，
@@ -437,7 +439,7 @@ describe('AppLayout（S3 壳层）', () => {
 
   // 第六轮 P2：覆盖式导航中从侧栏进入另一页面，真实路由落地后覆盖层自动收起，
   // 目标工作区解除 inert（缺陷表现为 URL 已更新但工作区仍被挡住）。
-  it('覆盖式导航中点击侧栏链接跳转后自动收起，目标工作区解除 inert', () => {
+  it('覆盖式导航中点击侧栏链接跳转后自动收起，目标工作区解除 inert', async () => {
     useAuthSessionMock.mockReturnValue(sessionFor('CUSTOMER'));
     stubOverlayViewport(true);
     renderLayoutWithLocationProbe('/customer');
@@ -448,9 +450,13 @@ describe('AppLayout（S3 壳层）', () => {
 
     fireEvent.click(screen.getByRole('link', { name: '我的申请' }));
 
-    expect(screen.getByTestId('current-pathname')).toHaveTextContent('/customer/repair-requests');
-    expect(screen.getByRole('button', { name: '展开导航' })).toBeInTheDocument();
-    expect(workspace).not.toHaveAttribute('inert');
+    await waitFor(() =>
+      expect(screen.getByTestId('current-pathname')).toHaveTextContent('/customer/repair-requests'),
+    );
+    await waitFor(() =>
+      expect(screen.getByRole('button', { name: '展开导航' })).toBeInTheDocument(),
+    );
+    await waitFor(() => expect(workspace).not.toHaveAttribute('inert'));
   });
 
   it('跨越 768px 断点后工作区退出受限，桌面展开态保持不被改写', () => {
@@ -537,5 +543,63 @@ describe('AppLayout（S3 壳层）', () => {
     expect(screen.getByText('Lithography Service Platform')).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Home' })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'New request' })).toBeInTheDocument();
+  });
+
+  // T15：贴边 AI 入口必须是两段式点击，首次点击只展开，第二次点击才打开侧栏。
+  it('AI 入口首次点击只展开，焦点保持时移出仍保留，第二次点击打开侧栏', () => {
+    useAuthSessionMock.mockReturnValue(sessionFor('CUSTOMER'));
+    renderLayout('/customer');
+
+    const shell = document.querySelector('.entry-trigger-shell') as HTMLElement;
+    const trigger = shell.querySelector('.ant-btn') as HTMLElement;
+
+    expect(shell).toHaveAttribute('data-entry-expanded', 'false');
+    expect(screen.getByTestId('aigc-sidecar')).toHaveAttribute('data-open', 'false');
+
+    fireEvent.click(trigger);
+
+    expect(shell).toHaveAttribute('data-entry-expanded', 'true');
+    expect(screen.getByTestId('aigc-sidecar')).toHaveAttribute('data-open', 'false');
+
+    fireEvent.mouseLeave(shell);
+
+    expect(shell).toHaveAttribute('data-entry-expanded', 'true');
+
+    fireEvent.click(trigger);
+
+    expect(screen.getByTestId('aigc-sidecar')).toHaveAttribute('data-open', 'true');
+  });
+
+  it('AI 入口仅由悬停展开时，移出后收回且不会打开侧栏', () => {
+    useAuthSessionMock.mockReturnValue(sessionFor('ENGINEER'));
+    renderLayout('/engineer');
+
+    const shell = document.querySelector('.entry-trigger-shell') as HTMLElement;
+
+    fireEvent.mouseEnter(shell);
+    fireEvent.mouseLeave(shell);
+
+    expect(shell).toHaveAttribute('data-entry-expanded', 'false');
+    expect(screen.getByTestId('aigc-sidecar')).toHaveAttribute('data-open', 'false');
+  });
+
+  it('AI 入口点击展开后焦点离开会收回，Alt+K 仍可直接切换侧栏', () => {
+    useAuthSessionMock.mockReturnValue(sessionFor('SUPER_ADMIN'));
+    renderLayout('/admin');
+
+    const shell = document.querySelector('.entry-trigger-shell') as HTMLElement;
+    const trigger = shell.querySelector('.ant-btn') as HTMLElement;
+
+    fireEvent.click(trigger);
+    expect(shell).toHaveAttribute('data-entry-expanded', 'true');
+
+    fireEvent.blur(shell, { relatedTarget: document.body });
+    expect(shell).toHaveAttribute('data-entry-expanded', 'false');
+
+    fireEvent.keyDown(window, { key: 'k', altKey: true });
+    expect(screen.getByTestId('aigc-sidecar')).toHaveAttribute('data-open', 'true');
+
+    fireEvent.keyDown(window, { key: 'k', altKey: true });
+    expect(screen.getByTestId('aigc-sidecar')).toHaveAttribute('data-open', 'false');
   });
 });

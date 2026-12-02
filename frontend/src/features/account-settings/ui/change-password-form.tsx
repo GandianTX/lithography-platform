@@ -182,7 +182,7 @@ export function ChangePasswordForm({ onSucceeded, onSubmit, submitting }: Change
             setSubmitError(null);
           }}
         >
-          {t('account.reset')}
+          {t('account.clearFields')}
         </SecondaryButton>
       </div>
     </Form>

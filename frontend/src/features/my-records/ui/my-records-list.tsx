@@ -170,40 +170,27 @@ export function MyRecordsList({
     {
       key: 'actions',
       title: t('myRecords.column.actions'),
-      width: 220,
+      width: 280,
       render: (_value, record) => {
-        const draft = isDraftRecordStatus(record.status);
-        const editor = resolveTask06DraftEditorEntry({
-          reportId: record.id,
-          sourceType: record.sourceType,
-          repairRequestId: record.repairRequestId,
-          activeRole,
-        });
+        const draftEntry =
+          isDraftRecordStatus(record.status) && activeRole === 'ENGINEER'
+            ? resolveTask06DraftEditorEntry({
+                activeRole,
+                repairRequestId: record.repairRequestId,
+                reportId: record.id,
+                sourceType: record.sourceType,
+              })
+            : null;
         const resumeLabel =
           record.sourceType === 'WORK_ORDER_SUMMARY'
             ? t('myRecords.action.resumeSummary')
             : t('myRecords.action.resume');
+
         return (
-          <div className="flex flex-wrap gap-2" onClick={(event) => event.stopPropagation()}>
-            {draft ? (
-              <Button
-                disabled={!editor.available}
-                onClick={() => {
-                  if (editor.available && editor.path !== null) {
-                    void navigate(editor.path);
-                  }
-                }}
-                size="small"
-                title={
-                  editor.reasonKey === 'workOrderMissing'
-                    ? t('myRecords.workOrderMissing')
-                    : undefined
-                }
-                type="primary"
-              >
-                {resumeLabel}
-              </Button>
-            ) : null}
+          <div
+            className="my-records-row-actions flex flex-wrap gap-2"
+            onClick={(event) => event.stopPropagation()}
+          >
             {renderExportAction === undefined ? null : renderExportAction(record)}
             <Button
               onClick={() => void navigate(buildMyRecordDetailPath(record.id))}
@@ -212,6 +199,15 @@ export function MyRecordsList({
             >
               {t('myRecords.action.view')}
             </Button>
+            {draftEntry?.available === true && draftEntry.path !== null ? (
+              <Button
+                onClick={() => void navigate(draftEntry.path as string)}
+                size="small"
+                type="link"
+              >
+                {resumeLabel}
+              </Button>
+            ) : null}
             {record.publishedDocumentId !== null ? (
               <Button
                 onClick={() =>

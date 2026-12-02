@@ -270,7 +270,7 @@ export function ReferenceDocumentRevisePanel({
             : t('refDocRevise.title.flat', { title: editState.content.title })
         }
       >
-        <div className="text-text-secondary text-sm">{t('refDocRevise.note.preamble')}</div>
+        <div className="polish-scope-note">{t('refDocRevise.note.preamble')}</div>
       </Card>
 
       {editState.faultCaseProtected ? (
@@ -326,9 +326,7 @@ export function ReferenceDocumentRevisePanel({
                   style={{ maxWidth: 480 }}
                   value={form.equipmentModelId === null ? undefined : form.equipmentModelId}
                 />
-                <div className="text-text-secondary text-sm">
-                  {t('refDocRevise.note.modelRules')}
-                </div>
+                <div className="polish-scope-note">{t('refDocRevise.note.modelRules')}</div>
               </div>
             </div>
           </Card>

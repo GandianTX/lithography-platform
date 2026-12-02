@@ -682,9 +682,7 @@ function ReferenceDocumentManagementSection({
         {isAuthor ? (
           <div className="flex flex-col gap-2">
             {isLevelOneAdmin ? null : (
-              <div className="text-text-secondary text-sm">
-                {t('refDocDetail.note.readonlyForAuthor')}
-              </div>
+              <div className="polish-scope-note">{t('refDocDetail.note.readonlyForAuthor')}</div>
             )}
             <Button danger onClick={() => setConfirmAction('author-delete')} type="primary">
               {t('refDocDetail.action.delete')}

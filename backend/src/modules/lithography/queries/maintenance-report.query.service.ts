@@ -538,7 +538,7 @@ export class MaintenanceReportQueryService {
       .where('request.accepted_by_engineer_account_id = :engineerAccountId', {
         engineerAccountId: params.engineerAccountId,
       })
-      .andWhere('request.owner_organization_id = :ownerOrganizationId', {
+      .andWhere('request.service_organization_id = :ownerOrganizationId', {
         ownerOrganizationId: params.ownerOrganizationId,
       })
       .andWhere('request.deprecated = :deprecated', { deprecated: false })

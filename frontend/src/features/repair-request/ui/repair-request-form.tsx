@@ -37,7 +37,7 @@ function FieldLabel({ hint, title }: { hint: string; title: string }) {
   return (
     <span className="repair-request-field-label">
       <span>{title}</span>
-      <span className="repair-request-field-hint">{hint}</span>
+      <span className="repair-request-field-hint repair-request-field-rule">{hint}</span>
     </span>
   );
 }
@@ -286,6 +286,7 @@ export function RepairRequestForm({ onCreated, onViewCreated }: RepairRequestFor
             rules={[{ message: t('repairForm.modelRequired'), required: true }]}
           >
             <Select
+              aria-label={t('repairForm.modelLabel')}
               disabled={!modelsLoaded}
               loading={modelsState.status === 'loading'}
               options={
@@ -400,6 +401,7 @@ export function RepairRequestForm({ onCreated, onViewCreated }: RepairRequestFor
           rules={[{ message: t('repairForm.serviceOrgRequired'), required: true }]}
         >
           <Select
+            aria-label={t('repairForm.serviceOrgLabel')}
             disabled={!serviceOrgsReady}
             filterOption={false}
             loading={serviceOrgsState.status === 'loading'}

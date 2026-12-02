@@ -88,3 +88,21 @@ AI 区域的小号说明文字仍使用 `--ant-color-text`、`--ant-color-text-s
 - `scripts/lint-z-index.mjs` 中的层级检查
 
 如果确实需要新增全局颜色 token，先更新本文件，再把色值放到 `src/app/theme/index.ts` 或 `src/index.css` 的受控 token 区域。
+
+## 2026-12-01 紫青成品基准
+
+本次美化目标由用户指定的《12月1日最新main紫青成品演示.html》（SHA-256 `6cc556ae…c830ac6`）确定，最终生效选项为「美化后 / 参考 03 · KnowDesk 细化 / 首选 · 分组列表 / 紫青 / 页面与界面动效开启」。基准色为深海军蓝 `#0A2540`、紫 `#635BFF`、青 `#00D4FF`、浅背景 `#F6F9FC`；实际取值以计算样式为准，不机械铺满四色。
+
+新增受控 token 集中在 `src/index.css` 的「2026-12-01 紫青成品视觉基准」段：
+
+- `--demo-*`：Demo 根样式中的紫青语义变量；`--kdm-*`：KnowDesk 细化动效与文字变量；`--polish-*`：本项目补充的中性色、阴影与状态变量。
+- `--status-ok-*`、`colorSuccess`、`colorSuccessBg` 改为蓝紫语义，不再用绿色表达成功/启用；警告仍为琥珀色，错误仍为红色，并同时保留文字或图标。
+- 主按钮 10px、卡片 18px、紧凑控件 10px，对应 AntD `theme.token.borderRadius*`，旧 8px/6px 规则仅保留在历史 V44 基线文档中，不作为本次验收值。
+- 背景图来自用户提供的 Demo，已本地化为 `public/brand/lithography-wafer.webp` 与 `public/brand/lithography-brand.webp`（WebP 压缩，43KB / 22KB）；不把 Demo 的 8.8MB 单文件、模拟数据或演示脚本带入产品。2026-12-02 第三轮进一步从品牌背景中移除素材自带的静态 LF 徽章，只保留 DOM 中的真实 `.brand-mark`，背景保留 Demo 波形/线路与右侧可操作折叠按钮空间。
+
+新增颜色必须先在本文档登记，再写入 `src/index.css` 的受控 token 区和 `scripts/lint-colors.mjs` 白名单；组件侧只消费变量与 `color-mix()`。
+
+2026-12-02 第三轮登记 `--demo-brand-text: #4334a9` 与 `--demo-brand-subtext: #43576f`：分别对应 Demo 品牌区主名称和英文辅行文字（1920/M 实测 `rgb(67,52,169)` / `rgb(67,87,111)`）；仅用于侧栏品牌文字，不替代主按钮紫色。
+2026-12-02 第三轮登记 `--polish-scope-note-bg: #eef4f6`：用于历史维修记录基本信息的规则说明提示（Demo 实测背景 `rgb(238,244,246)`、左侧 3px 主题紫线、16px 正文色 `--polish-ink`）。它只服务独立规则/范围说明，不用于字段值、必填标记、校验错误、警告或空态。
+
+同轮登记 `--polish-rule-text: #4a6373`：Demo 报修表单字段规则与整表规则提示文字色；仅用于规则说明，不用于错误、警告、空态或字段值。

@@ -1,93 +1,23 @@
 // src/features/reference-document/ui/reference-document-list.tsx
 
 import { useEffect, useMemo, useState } from 'react';
-import type { TableColumnsType } from 'antd';
-import { Alert, Button, Card, Empty, Pagination, Select, Skeleton, Table } from 'antd';
+import { Alert, Button, Card, Empty, Pagination, Select, Skeleton } from 'antd';
 import type { ReactNode } from 'react';
 import { useNavigate } from 'react-router';
 
+import { type MessageKey, useI18n } from '@/shared/i18n';
 import { formatDateTimeText } from '@/shared/ui/format-date-time';
 import { ToolbarButton, ToolbarSearchField } from '@/shared/ui/toolbar-controls';
 
 import { useReferenceDocumentList } from '../application/use-reference-document-list';
 import { useReferenceEquipmentModels } from '../application/use-reference-equipment-models';
-import type {
-  ReferenceDocumentListFilter,
-  ReferenceDocumentListItem,
-} from '../infrastructure/reference-document.types';
+import type { ReferenceDocumentListFilter } from '../infrastructure/reference-document.types';
 import { REFERENCE_DOCUMENT_TYPE_LABELS } from '../infrastructure/reference-document.types';
 
 import { buildReferenceDocumentDetailPath } from './reference-document-paths';
 
 /** 标题搜索防抖间隔（ms） */
 const SEARCH_DEBOUNCE_MS = 300;
-
-/** 来源类型展示（任务 07）：服务端只返回 ONLINE + CONFIRMED 的正式资料 */
-const SOURCE_KIND_LABELS: Record<string, string> = {
-  INDEPENDENT_REPORT: '独立报告',
-  WORK_ORDER_SUMMARY: '工单总结',
-  MATERIAL: '普通资料',
-};
-
-/**
- * 列定义即「只展示后端真实字段」的唯一真源（PR5 S3-4）：七列一一对应后端
- * ReferenceDocumentItem 的字段，不引入向量化、分块数、参与检索等派生/伪造列。
- * 长文本列（标题 / 说明 / 原始文件名）统一走 AntD `ellipsis`（PR5 S3-5）：
- * 单行截断 + 原生 title 提示，行高保持在紧凑密度内；行点击进入详情不受影响。
- */
-const columns: TableColumnsType<ReferenceDocumentListItem> = [
-  { dataIndex: 'title', key: 'title', ellipsis: true, title: '文档标题', width: 260 },
-  {
-    dataIndex: 'documentType',
-    key: 'documentType',
-    render: (value: string) => REFERENCE_DOCUMENT_TYPE_LABELS[value] ?? value,
-    title: '文档类型',
-    width: 130,
-  },
-  {
-    key: 'sourceKind',
-    render: (_value, record) => SOURCE_KIND_LABELS[record.sourceKind] ?? record.sourceKind,
-    title: '来源',
-    width: 130,
-  },
-  {
-    key: 'effectiveRevisionNo',
-    render: (_value, record) =>
-      record.effectiveRevisionNo > 0 ? `v${record.effectiveRevisionNo}` : '原始版本',
-    title: '生效版本',
-    width: 110,
-  },
-  {
-    key: 'equipmentModel',
-    render: (_value, record) =>
-      record.equipmentModelId === null ? '通用资料' : record.equipmentModelName,
-    title: '适用设备型号',
-    width: 200,
-  },
-  {
-    dataIndex: 'description',
-    key: 'description',
-    ellipsis: true,
-    render: (value: string | null) => value ?? '—',
-    title: '文档说明',
-  },
-  {
-    dataIndex: 'originalFilename',
-    key: 'originalFilename',
-    ellipsis: true,
-    render: (value: string | null) => value ?? '纯文本',
-    title: '原始文件名',
-    width: 180,
-  },
-  { dataIndex: 'creatorNickname', key: 'creatorNickname', title: '创建人', width: 110 },
-  {
-    dataIndex: 'createdAt',
-    key: 'createdAt',
-    render: (value: string) => formatDateTimeText(value),
-    title: '创建时间',
-    width: 180,
-  },
-];
 
 /**
  * 历史维修记录列表面板（2026-11-27 更名，原「参考资料列表」）。
@@ -113,6 +43,7 @@ type ReferenceDocumentListProps = {
 };
 
 export function ReferenceDocumentList({ variant = 'default' }: ReferenceDocumentListProps) {
+  const { t } = useI18n();
   const navigate = useNavigate();
   const [searchText, setSearchText] = useState('');
   const [debouncedKeyword, setDebouncedKeyword] = useState('');
@@ -165,6 +96,15 @@ export function ReferenceDocumentList({ variant = 'default' }: ReferenceDocument
   };
 
   const isKnowledgeBase = variant === 'knowledge-base';
+  const documentTypeLabel = (value: string) => {
+    const label = t(`referenceDocuments.documentType.${value}` as MessageKey);
+    return label?.startsWith('referenceDocuments.') ? value : (label ?? value);
+  };
+  const sourceKindLabel = (value: string) => {
+    const label = t(`referenceDocuments.sourceKind.${value}` as MessageKey);
+    return label?.startsWith('referenceDocuments.') ? value : (label ?? value);
+  };
+
   /** 局部作用域类前缀：知识库变体沿用 PR3 的 kb-*；独立资料页使用 reference-library-*。 */
   const scope = isKnowledgeBase ? 'kb' : 'reference-library';
 
@@ -177,17 +117,19 @@ export function ReferenceDocumentList({ variant = 'default' }: ReferenceDocument
    */
   const referenceTotalText =
     state.status === 'ready'
-      ? `共 ${state.total} 条`
+      ? t('referenceDocuments.total', { count: state.total })
       : state.status === 'loading'
-        ? '加载中…'
-        : '加载失败';
-  const documentTypesText = Object.values(REFERENCE_DOCUMENT_TYPE_LABELS).join(' · ');
+        ? t('referenceDocuments.loading')
+        : t('referenceDocuments.loadFailed');
+  const documentTypesText = Object.keys(REFERENCE_DOCUMENT_TYPE_LABELS)
+    .map(documentTypeLabel)
+    .join(' · ');
   const equipmentModelsText =
     models.state.status === 'ready'
-      ? `${models.state.models.length} 个型号`
+      ? t('referenceDocuments.models', { count: models.state.models.length })
       : models.state.status === 'loading'
-        ? '加载中…'
-        : '加载失败';
+        ? t('referenceDocuments.loading')
+        : t('referenceDocuments.loadFailed');
   /** 两个变体同构：筛选区默认收起（不渲染、占 0px），由工具区「筛选」按钮展开（PR5 R2）。
    *  收起不清值：`filterOpen` 只控制渲染，不参与 filter 计算。 */
   const filtersExpanded = filterOpen;
@@ -202,9 +144,9 @@ export function ReferenceDocumentList({ variant = 'default' }: ReferenceDocument
         <ToolbarSearchField
           className={`${scope}-search`}
           clearClassName={`${scope}-search-clear`}
-          clearLabel="清除标题搜索"
+          clearLabel={t('referenceDocuments.search.clear')}
           onChange={setSearchText}
-          placeholder="按文档标题搜索"
+          placeholder={t('referenceDocuments.search.placeholder')}
           value={searchText}
         />
         <ToolbarButton
@@ -214,7 +156,7 @@ export function ReferenceDocumentList({ variant = 'default' }: ReferenceDocument
           className={`${scope}-toolbar-button`}
           onClick={() => setFilterOpen((previous) => !previous)}
         >
-          筛选
+          {t('referenceDocuments.filter.button')}
         </ToolbarButton>
       </div>
 
@@ -222,19 +164,19 @@ export function ReferenceDocumentList({ variant = 'default' }: ReferenceDocument
         <div className={`${scope}-filter-panel`}>
           <Select
             allowClear
-            placeholder="文档类型"
+            placeholder={t('referenceDocuments.filter.documentType')}
             style={{ width: 160 }}
             value={documentType}
             onChange={(value) => setDocumentType(value)}
-            options={Object.entries(REFERENCE_DOCUMENT_TYPE_LABELS).map(([value, label]) => ({
-              label,
+            options={Object.keys(REFERENCE_DOCUMENT_TYPE_LABELS).map((value) => ({
+              label: documentTypeLabel(value),
               value,
             }))}
           />
           <Select
             allowClear
             loading={models.state.status === 'loading'}
-            placeholder="适用设备型号"
+            placeholder={t('referenceDocuments.filter.equipmentModel')}
             style={{ width: 240 }}
             value={equipmentModelId}
             onChange={(value) => setEquipmentModelId(value)}
@@ -249,7 +191,7 @@ export function ReferenceDocumentList({ variant = 'default' }: ReferenceDocument
           />
           {hasActiveFilter ? (
             <ToolbarButton className={`${scope}-toolbar-button`} onClick={resetFilters}>
-              重置
+              {t('referenceDocuments.filter.reset')}
             </ToolbarButton>
           ) : null}
         </div>
@@ -260,7 +202,7 @@ export function ReferenceDocumentList({ variant = 'default' }: ReferenceDocument
             <Alert
               action={
                 <Button onClick={models.reload} size="small">
-                  重试
+                  {t('referenceDocuments.retry')}
                 </Button>
               }
               title={models.state.message}
@@ -277,7 +219,7 @@ export function ReferenceDocumentList({ variant = 'default' }: ReferenceDocument
             <Alert
               action={
                 <Button onClick={reload} size="small">
-                  重试
+                  {t('referenceDocuments.retry')}
                 </Button>
               }
               title={state.message}
@@ -291,7 +233,9 @@ export function ReferenceDocumentList({ variant = 'default' }: ReferenceDocument
         ? inCardState(
             <Empty
               description={
-                hasActiveFilter ? '没有符合筛选条件的历史维修记录。' : '暂无历史维修记录。'
+                hasActiveFilter
+                  ? t('referenceDocuments.empty.filtered')
+                  : t('referenceDocuments.empty')
               }
             />,
           )
@@ -300,24 +244,104 @@ export function ReferenceDocumentList({ variant = 'default' }: ReferenceDocument
       {state.status === 'ready' && state.total > 0 ? (
         <>
           {state.items.length > 0 ? (
-            <div className={`${scope}-table-scope`}>
-              <Table<ReferenceDocumentListItem>
-                columns={columns}
-                dataSource={state.items}
-                onRow={(record) => ({
-                  onClick: () => navigate(buildReferenceDocumentDetailPath(record.id)),
-                  style: { cursor: 'pointer' },
-                })}
-                pagination={false}
-                rowKey="id"
-                scroll={{ x: 1400 }}
-              />
+            <div className={`${scope}-table-scope reference-grouped-list`}>
+              {state.items.map((item) => {
+                const openDetail = () => navigate(buildReferenceDocumentDetailPath(item.id));
+
+                return (
+                  <div
+                    className="reference-grouped-item"
+                    key={item.id}
+                    onClick={openDetail}
+                    onKeyDown={(event) => {
+                      if (event.key === 'Enter' || event.key === ' ') {
+                        event.preventDefault();
+                        openDetail();
+                      }
+                    }}
+                    role="button"
+                    tabIndex={0}
+                  >
+                    <div>
+                      <div className="reference-grouped-title">{item.title}</div>
+                      <div className="reference-grouped-field">
+                        <span className="reference-grouped-label">
+                          {t('referenceDocuments.grouped.version')}
+                        </span>
+                        <span className="reference-grouped-value">
+                          {item.effectiveRevisionNo > 0
+                            ? `v${item.effectiveRevisionNo}`
+                            : t('referenceDocuments.grouped.originalVersion')}
+                        </span>
+                      </div>
+                      <div className="reference-grouped-field">
+                        <span className="reference-grouped-label">
+                          {t('referenceDocuments.grouped.originalFilename')}
+                        </span>
+                        <span className="reference-grouped-value">
+                          {item.originalFilename ?? t('referenceDocuments.grouped.plainText')}
+                        </span>
+                      </div>
+                    </div>
+                    <div>
+                      <div className="reference-grouped-field">
+                        <span className="reference-grouped-label">
+                          {t('referenceDocuments.grouped.equipmentModel')}
+                        </span>
+                        <span className="reference-grouped-value">
+                          {item.equipmentModelId === null
+                            ? t('referenceDocuments.grouped.general')
+                            : item.equipmentModelName}
+                        </span>
+                      </div>
+                      <div className="reference-grouped-field">
+                        <span className="reference-grouped-label">
+                          {t('referenceDocuments.grouped.documentType')}
+                        </span>
+                        <span className="reference-grouped-value">
+                          {documentTypeLabel(item.documentType)}
+                        </span>
+                      </div>
+                      <div className="reference-grouped-field">
+                        <span className="reference-grouped-label">
+                          {t('referenceDocuments.grouped.description')}
+                        </span>
+                        <span className="reference-grouped-value">{item.description ?? '—'}</span>
+                      </div>
+                    </div>
+                    <div>
+                      <div className="reference-grouped-field">
+                        <span className="reference-grouped-label">
+                          {t('referenceDocuments.grouped.source')}
+                        </span>
+                        <span className="reference-grouped-value">
+                          {sourceKindLabel(item.sourceKind)}
+                        </span>
+                      </div>
+                      <div className="reference-grouped-field">
+                        <span className="reference-grouped-label">
+                          {t('referenceDocuments.grouped.creator')}
+                        </span>
+                        <span className="reference-grouped-value">{item.creatorNickname}</span>
+                      </div>
+                      <div className="reference-grouped-field">
+                        <span className="reference-grouped-label">
+                          {t('referenceDocuments.grouped.createdAt')}
+                        </span>
+                        <span className="reference-grouped-value">
+                          {formatDateTimeText(item.createdAt)}
+                        </span>
+                      </div>
+                    </div>
+                  </div>
+                );
+              })}
             </div>
           ) : (
-            inCardState(<Empty description="当前页暂无数据，请翻页返回。" />)
+            inCardState(<Empty description={t('referenceDocuments.currentPageEmpty')} />)
           )}
           <div className={`${scope}-card-footer`}>
-            <span>共 {state.total} 条</span>
+            <span>{t('referenceDocuments.total', { count: state.total })}</span>
             <Pagination
               current={state.page}
               onChange={goToPage}
@@ -343,15 +367,21 @@ export function ReferenceDocumentList({ variant = 'default' }: ReferenceDocument
     <>
       <div className="reference-library-summary">
         <div className="reference-library-summary-cell">
-          <div className="reference-library-summary-label">历史维修记录</div>
+          <div className="reference-library-summary-label">
+            {t('referenceDocuments.summary.records')}
+          </div>
           <div className="reference-library-summary-value">{referenceTotalText}</div>
         </div>
         <div className="reference-library-summary-cell">
-          <div className="reference-library-summary-label">支持类型</div>
+          <div className="reference-library-summary-label">
+            {t('referenceDocuments.summary.types')}
+          </div>
           <div className="reference-library-summary-value">{documentTypesText}</div>
         </div>
         <div className="reference-library-summary-cell">
-          <div className="reference-library-summary-label">适用型号</div>
+          <div className="reference-library-summary-label">
+            {t('referenceDocuments.summary.models')}
+          </div>
           <div className="reference-library-summary-value">{equipmentModelsText}</div>
         </div>
       </div>

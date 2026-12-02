@@ -4,13 +4,11 @@
 /**
  * 账号设置面板组合层单测。
  *
- * 只 mock application Hook，走真实两个标签 UI：验证「个人资料 / 修改密码」标签存在、
- * 资料读取三态只影响个人资料标签（改密标签始终可用）、只读事实展示（无编辑控件）、
- * 新字段（姓名 / 等级 / 归属公司）展示，以及 in-flight 键到按钮 loading 的接线、
- * 修改密码成功后把会话收口回调透传。
+ * 主页只呈现账号信息与公司信息两张只读卡；基础资料与密码分别通过独立弹窗编辑。
+ * 资料读取状态只影响账号信息卡与资料弹窗，修改密码弹窗在 loading / failed 下仍可用。
  */
 
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { message } from 'antd';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -67,8 +65,26 @@ function mockHook(overrides: Partial<HookValue> & { state: AccountSettingsState 
   });
 }
 
-function openPasswordTab() {
-  fireEvent.click(screen.getByRole('tab', { name: '修改密码' }));
+function openProfileDialog() {
+  fireEvent.click(screen.getByRole('button', { name: '修改基础资料' }));
+  return screen.getByRole('dialog');
+}
+
+function openPasswordDialog() {
+  fireEvent.click(screen.getByRole('button', { name: '修改密码' }));
+  return screen.getByRole('dialog');
+}
+
+function getProfileSaveButton(dialog: HTMLElement) {
+  return within(dialog).getByRole('button', { name: /保\s*存/ });
+}
+
+function getPasswordSubmitButton(dialog: HTMLElement) {
+  return within(dialog).getByRole('button', { name: /修\s*改\s*密\s*码/ });
+}
+
+function getClearFieldsButton(dialog: HTMLElement) {
+  return within(dialog).getByRole('button', { name: /清\s*空\s*输\s*入\s*内\s*容/ });
 }
 
 beforeEach(() => {
@@ -83,60 +99,61 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-describe('AccountSettingsPanel 标签与资料读取态', () => {
-  it('始终渲染「个人资料」与「修改密码」两个标签', () => {
+describe('AccountSettingsPanel 双卡与弹窗入口', () => {
+  it('主页提供修改基础资料与修改密码两个入口，不直接铺出完整表单', () => {
     mockHook({ state: { status: 'loading' } });
     render(<AccountSettingsPanel />);
 
-    expect(screen.getByRole('tab', { name: '个人资料' })).toBeInTheDocument();
-    expect(screen.getByRole('tab', { name: '修改密码' })).toBeInTheDocument();
-  });
-
-  it('loading 状态只在个人资料标签展示加载态，不渲染资料表单', () => {
-    mockHook({ state: { status: 'loading' } });
-    render(<AccountSettingsPanel />);
-
-    expect(screen.getByText('账号设置加载中…')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '修改基础资料' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: '修改密码' })).toBeEnabled();
     expect(screen.queryByLabelText('昵称')).not.toBeInTheDocument();
   });
 
-  it('loading 状态下改密标签仍渲染完整表单，不受资料读取影响', () => {
+  it('loading 状态在账号信息卡展示加载态，资料弹窗不可用', () => {
     mockHook({ state: { status: 'loading' } });
     render(<AccountSettingsPanel />);
 
-    openPasswordTab();
-
-    expect(screen.getByLabelText('当前密码')).toBeInTheDocument();
-    expect(screen.getByLabelText('新密码')).toBeInTheDocument();
-    expect(screen.getByLabelText('确认新密码')).toBeInTheDocument();
+    expect(screen.getAllByText('账号设置加载中…').length).toBeGreaterThan(0);
+    expect(screen.getByRole('button', { name: '修改基础资料' })).toBeDisabled();
   });
 
-  it('failed 状态在个人资料标签展示失败标题与收敛文案，点击重试触发 reload', () => {
+  it('loading 状态下修改密码入口仍可打开完整表单', () => {
+    mockHook({ state: { status: 'loading' } });
+    render(<AccountSettingsPanel />);
+
+    const dialog = openPasswordDialog();
+
+    expect(within(dialog).getByLabelText('当前密码')).toBeInTheDocument();
+    expect(within(dialog).getByLabelText('新密码')).toBeInTheDocument();
+    expect(within(dialog).getByLabelText('确认新密码')).toBeInTheDocument();
+  });
+
+  it('failed 状态展示失败标题与收敛文案，点击重试触发 reload', () => {
     const reload = vi.fn();
     mockHook({ reload, state: { message: '账号设置加载失败，请稍后重试。', status: 'failed' } });
     render(<AccountSettingsPanel />);
 
     expect(screen.getByText('账号设置加载失败')).toBeInTheDocument();
     expect(screen.getByText('账号设置加载失败，请稍后重试。')).toBeInTheDocument();
-    expect(screen.queryByLabelText('昵称')).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '修改基础资料' })).toBeDisabled();
 
     fireEvent.click(screen.getByRole('button', { name: /重\s*试/ }));
     expect(reload).toHaveBeenCalledTimes(1);
   });
 
-  it('failed 状态下改密标签仍渲染表单，不被资料失败态阻断', () => {
+  it('failed 状态下修改密码弹窗仍可用', () => {
     mockHook({ state: { message: '账号设置加载失败，请稍后重试。', status: 'failed' } });
     render(<AccountSettingsPanel />);
 
-    openPasswordTab();
+    const dialog = openPasswordDialog();
 
-    expect(screen.getByLabelText('当前密码')).toBeInTheDocument();
-    expect(screen.getByLabelText('新密码')).toBeInTheDocument();
+    expect(within(dialog).getByLabelText('当前密码')).toBeInTheDocument();
+    expect(within(dialog).getByLabelText('新密码')).toBeInTheDocument();
   });
 });
 
 describe('AccountSettingsPanel 只读事实展示', () => {
-  it('展示登录名、登录邮箱、归属公司、角色、等级、状态与最近变更时间', () => {
+  it('账号信息卡展示登录名、登录邮箱、公司、角色、等级、状态与最近变更时间', () => {
     mockHook({ state: { settings: SETTINGS, status: 'ready' } });
     render(<AccountSettingsPanel />);
 
@@ -179,13 +196,9 @@ describe('AccountSettingsPanel 只读事实展示', () => {
     expect(screen.queryByText('not-a-date')).not.toBeInTheDocument();
   });
 
-  it('登录凭据、公司与角色等事实均为只读：面板中不存在指向它们的编辑控件', () => {
+  it('主页上的登录凭据、公司与角色等事实均为只读', () => {
     mockHook({ state: { settings: SETTINGS, status: 'ready' } });
     render(<AccountSettingsPanel />);
-
-    for (const label of ['姓名', '昵称', '电话', '联系邮箱（非登录凭据）']) {
-      expect(screen.getByLabelText(label)).toBeInTheDocument();
-    }
 
     for (const label of ['登录名', '登录邮箱', '公司']) {
       expect(screen.queryByLabelText(label)).toBeNull();
@@ -194,12 +207,22 @@ describe('AccountSettingsPanel 只读事实展示', () => {
     expect(screen.queryByLabelText(/角色/)).not.toBeInTheDocument();
     expect(screen.queryByLabelText(/等级/)).not.toBeInTheDocument();
     expect(screen.queryByLabelText(/状态/)).not.toBeInTheDocument();
-    expect(screen.queryByRole('combobox')).not.toBeInTheDocument();
-    expect(screen.queryByRole('switch')).not.toBeInTheDocument();
     expect(screen.queryByRole('radio')).not.toBeInTheDocument();
-    const buttonNames = screen.queryAllByRole('button').map((button) => button.textContent ?? '');
+    expect(screen.queryByRole('switch')).not.toBeInTheDocument();
+  });
 
-    expect(buttonNames.some((name) => /角色|状态/.test(name))).toBe(false);
+  it('基础资料只在弹窗内可编辑，且不包含登录凭据字段', () => {
+    mockHook({ state: { settings: SETTINGS, status: 'ready' } });
+    render(<AccountSettingsPanel />);
+
+    const dialog = openProfileDialog();
+
+    for (const label of ['姓名', '昵称', '电话', '联系邮箱（非登录凭据）']) {
+      expect(within(dialog).getByLabelText(label)).toBeInTheDocument();
+    }
+
+    expect(within(dialog).queryByLabelText('登录名')).toBeNull();
+    expect(within(dialog).queryByLabelText('登录邮箱')).toBeNull();
   });
 
   it('不展示 accountId 等身份字段，视图事实只来自后端返回字段', () => {
@@ -216,52 +239,44 @@ describe('AccountSettingsPanel 只读事实展示', () => {
 });
 
 describe('AccountSettingsPanel 命令接线', () => {
-  it('update-profile 进行中时只锁个人资料的保存按钮，改密按钮不受影响', () => {
+  it('update-profile 进行中时只锁资料弹窗的保存按钮，密码入口不受影响', () => {
     mockHook({
       isPending: (key) => key === 'update-profile',
       state: { settings: SETTINGS, status: 'ready' },
     });
     render(<AccountSettingsPanel />);
 
-    const saveButtons = screen.getAllByRole('button', { name: /保\s*存/ });
+    const dialog = openProfileDialog();
 
-    expect(saveButtons).toHaveLength(1);
-    expect(saveButtons[0]).toHaveClass('ant-btn-loading');
-
-    openPasswordTab();
-    expect(screen.getByRole('button', { name: /修\s*改\s*密\s*码/ })).not.toHaveClass(
-      'ant-btn-loading',
-    );
+    expect(getProfileSaveButton(dialog)).toHaveClass('ant-btn-loading');
+    expect(screen.getByRole('button', { name: '修改密码' })).not.toHaveClass('ant-btn-loading');
   });
 
-  it('补录在途时资料保存按钮同样进入 loading（两类写动作共用互斥锁）', () => {
+  it('补录在途时资料保存按钮同样进入 loading', () => {
     mockHook({
       isPending: (key) => key === 'supplement-company',
       state: { settings: SETTINGS, status: 'ready' },
     });
     render(<AccountSettingsPanel />);
 
-    const saveButtons = screen.getAllByRole('button', { name: /保\s*存/ });
+    const dialog = openProfileDialog();
 
-    expect(saveButtons).toHaveLength(1);
-    expect(saveButtons[0]).toHaveClass('ant-btn-loading');
+    expect(getProfileSaveButton(dialog)).toHaveClass('ant-btn-loading');
   });
 
-  it('change-password 进行中时只有改密区块进入 loading，并禁用重置', () => {
+  it('change-password 进行中时只有密码弹窗进入 loading，并禁用清空', () => {
     mockHook({
       isPending: (key) => key === 'change-password',
       state: { settings: SETTINGS, status: 'ready' },
     });
     render(<AccountSettingsPanel />);
 
-    expect(screen.getByRole('button', { name: /保\s*存/ })).not.toHaveClass('ant-btn-loading');
+    expect(screen.getByRole('button', { name: '修改基础资料' })).toBeEnabled();
 
-    openPasswordTab();
+    const dialog = openPasswordDialog();
 
-    expect(screen.getByRole('button', { name: /修\s*改\s*密\s*码/ })).toHaveClass(
-      'ant-btn-loading',
-    );
-    expect(screen.getByRole('button', { name: /重\s*置/ })).toBeDisabled();
+    expect(getPasswordSubmitButton(dialog)).toHaveClass('ant-btn-loading');
+    expect(getClearFieldsButton(dialog)).toBeDisabled();
   });
 
   it('修改密码成功后把发起时采样的会话身份交给页面装配层的会话收口回调', async () => {
@@ -279,20 +294,24 @@ describe('AccountSettingsPanel 命令接线', () => {
     });
     render(<AccountSettingsPanel onPasswordChangeSucceeded={onPasswordChangeSucceeded} />);
 
-    openPasswordTab();
-    fireEvent.change(screen.getByLabelText('当前密码'), { target: { value: 'Old#Pass2026' } });
-    fireEvent.change(screen.getByLabelText('新密码'), { target: { value: 'Str0ng#Pass2026' } });
-    fireEvent.change(screen.getByLabelText('确认新密码'), {
+    const dialog = openPasswordDialog();
+
+    fireEvent.change(within(dialog).getByLabelText('当前密码'), {
+      target: { value: 'Old#Pass2026' },
+    });
+    fireEvent.change(within(dialog).getByLabelText('新密码'), {
       target: { value: 'Str0ng#Pass2026' },
     });
-    fireEvent.click(screen.getByRole('button', { name: /修\s*改\s*密\s*码/ }));
+    fireEvent.change(within(dialog).getByLabelText('确认新密码'), {
+      target: { value: 'Str0ng#Pass2026' },
+    });
+    fireEvent.click(getPasswordSubmitButton(dialog));
 
     await waitFor(() => expect(onPasswordChangeSucceeded).toHaveBeenCalledTimes(1));
-    // 迟到响应裁决依据：成功结果携带的发起时会话身份原样透传给装配层
     expect(onPasswordChangeSucceeded).toHaveBeenCalledWith({ accountId: 900201, epoch: 1 });
   });
 
-  it('资料更新成功不触发会话收口回调（只有改密会使既有会话失效）', async () => {
+  it('资料更新成功不触发会话收口回调', async () => {
     const onPasswordChangeSucceeded = vi.fn();
     mockHook({
       state: { settings: SETTINGS, status: 'ready' },
@@ -307,8 +326,10 @@ describe('AccountSettingsPanel 命令接线', () => {
     });
     render(<AccountSettingsPanel onPasswordChangeSucceeded={onPasswordChangeSucceeded} />);
 
-    fireEvent.change(screen.getByLabelText('昵称'), { target: { value: '新昵称' } });
-    fireEvent.click(screen.getByRole('button', { name: /保\s*存/ }));
+    const dialog = openProfileDialog();
+
+    fireEvent.change(within(dialog).getByLabelText('昵称'), { target: { value: '新昵称' } });
+    fireEvent.click(getProfileSaveButton(dialog));
 
     await waitFor(() => expect(message.success).toHaveBeenCalledWith('基础资料已保存。'));
     expect(onPasswordChangeSucceeded).not.toHaveBeenCalled();

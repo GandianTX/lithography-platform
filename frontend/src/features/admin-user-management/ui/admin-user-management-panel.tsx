@@ -579,7 +579,7 @@ export function AdminUserManagementPanel({
             ) : null}
           </FilterBar>
 
-          <p className="text-text-secondary text-sm">{resolveAdminUserScopeHint(adminLevel)}</p>
+          <p className="polish-scope-note">{resolveAdminUserScopeHint(adminLevel)}</p>
 
           {state.status === 'failed' && list.isCurrentQueryDomain ? (
             <ErrorState

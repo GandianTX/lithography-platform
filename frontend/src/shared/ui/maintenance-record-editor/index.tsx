@@ -240,7 +240,9 @@ function AttachmentArea({
             {t('maintenance.attachmentRemoveStaged')}
           </Button>
         </div>
-        <div className="text-text-secondary text-xs">{t('maintenance.attachmentHint')}</div>
+        <div className="polish-scope-note maintenance-report-attachment-note">
+          {t('maintenance.attachmentHint')}
+        </div>
       </div>
     );
   }
@@ -285,7 +287,9 @@ function AttachmentArea({
           </>
         )}
       </label>
-      <div className="text-text-secondary text-xs">{t('maintenance.attachmentHint')}</div>
+      <div className="polish-scope-note maintenance-report-attachment-note">
+        {t('maintenance.attachmentHint')}
+      </div>
     </div>
   );
 }

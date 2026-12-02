@@ -12,11 +12,11 @@
  * `onPasswordChangeSucceeded` 由页面装配层接线，避免 features 之间互相引用。
  */
 
-import { Space, Tabs, Typography } from 'antd';
-import type { ReactNode } from 'react';
+import { type ReactNode, useState } from 'react';
+import { Modal, Space, Typography } from 'antd';
 
 import { useI18n } from '@/shared/i18n';
-import { PrimaryButton } from '@/shared/ui/buttons';
+import { PrimaryButton, SecondaryButton } from '@/shared/ui/buttons';
 import { DataCard } from '@/shared/ui/data-card';
 import { ErrorState } from '@/shared/ui/error-state';
 import { formatDateTimeText } from '@/shared/ui/format-date-time';
@@ -48,14 +48,20 @@ const STATUS_PILL_TONES: Record<AccountSettingsStatus, StatusPillTone> = {
 function ReadonlyField({ children, label }: { children: ReactNode; label: string }) {
   return (
     <Space size={4}>
-      <Typography.Text type="secondary">{label}</Typography.Text>
+      <span className="account-settings-readonly-label">
+        <Typography.Text type="secondary">{label}</Typography.Text>
+      </span>
       {children}
     </Space>
   );
 }
 
 function ReadonlyValue({ value }: { value: string | null }) {
-  return <Typography.Text>{value ?? '—'}</Typography.Text>;
+  return (
+    <span className="account-settings-readonly-value">
+      <Typography.Text>{value ?? '—'}</Typography.Text>
+    </span>
+  );
 }
 
 /** 账号信息只读区：登录名 / 登录邮箱 / 公司 / 角色 / 等级 / 状态 / 最近变更 */
@@ -71,7 +77,9 @@ function AccountSettingsOverview({ settings }: { settings: AccountSettingsView }
         <ReadonlyValue value={settings.loginEmail} />
       </ReadonlyField>
       <ReadonlyField label={t('account.field.company')}>
-        <Typography.Text>{settings.trustedCompanyName ?? t('common.notLinked')}</Typography.Text>
+        <span className="account-settings-readonly-value">
+          <Typography.Text>{settings.trustedCompanyName ?? t('common.notLinked')}</Typography.Text>
+        </span>
       </ReadonlyField>
       <ReadonlyField label={t('account.field.role')}>
         <StatusPill tone="neutral">{t(`layout.role.${settings.role}`)}</StatusPill>
@@ -148,8 +156,10 @@ export function AccountSettingsPanel({
   // 资料更新与公司补录共用一把互斥锁（见 useAccountSettings）：任一在途时两个提交入口
   // 都按进行中展示，避免用户在交叠期点到被静默拒绝的第二条命令。
   const profileWritePending = isPending('update-profile') || isPending('supplement-company');
+  const [activeDialog, setActiveDialog] = useState<'profile' | 'password' | null>(null);
+  const closeDialog = () => setActiveDialog(null);
 
-  const profileTab =
+  const accountContent =
     state.status === 'loading' ? (
       <LoadingState label={t('account.loading')} />
     ) : state.status === 'failed' ? (
@@ -159,54 +169,78 @@ export function AccountSettingsPanel({
         title={t('account.loadFailed')}
       />
     ) : (
-      <div className="flex flex-col gap-5">
+      <AccountSettingsOverview settings={state.settings} />
+    );
+
+  const companyContent =
+    state.status === 'ready' ? (
+      <CustomerCompanySupplement
+        canSupplement={canSupplementCompany}
+        onRefresh={reload}
+        onSubmit={supplementCompany}
+        onSupplemented={onCompanySupplemented}
+        settings={state.settings}
+        submitting={profileWritePending}
+      />
+    ) : state.status === 'loading' ? (
+      <Typography.Text type="secondary">{t('account.loading')}</Typography.Text>
+    ) : (
+      <Typography.Text type="secondary">{t('account.companyReadonly')}</Typography.Text>
+    );
+
+  return (
+    <>
+      <div className="account-settings-layout">
         <DataCard title={t('account.infoCard')}>
-          <AccountSettingsOverview settings={state.settings} />
+          {accountContent}
+          <div className="account-settings-card-actions">
+            <PrimaryButton
+              disabled={state.status !== 'ready'}
+              onClick={() => setActiveDialog('profile')}
+            >
+              {t('account.editProfile')}
+            </PrimaryButton>
+            <SecondaryButton onClick={() => setActiveDialog('password')}>
+              {t('account.editPassword')}
+            </SecondaryButton>
+          </div>
         </DataCard>
 
-        <DataCard title={t('account.profileCard')}>
+        <DataCard className="account-settings-company-card" title={t('account.companyCard')}>
+          {companyContent}
+        </DataCard>
+      </div>
+
+      <Modal
+        footer={null}
+        onCancel={closeDialog}
+        open={activeDialog === 'profile'}
+        title={t('account.profileCard')}
+        width={640}
+      >
+        {state.status === 'ready' ? (
           <AccountProfileForm
             onSubmit={updateProfile}
             settings={state.settings}
             submitting={profileWritePending}
           />
-        </DataCard>
+        ) : null}
+      </Modal>
 
-        <CustomerCompanySupplement
-          canSupplement={canSupplementCompany}
-          onRefresh={reload}
-          onSubmit={supplementCompany}
-          onSupplemented={onCompanySupplemented}
-          settings={state.settings}
-          submitting={profileWritePending}
+      <Modal
+        footer={null}
+        forceRender
+        onCancel={closeDialog}
+        open={activeDialog === 'password'}
+        title={t('account.passwordCard')}
+        width={560}
+      >
+        <ChangePasswordForm
+          onSucceeded={onPasswordChangeSucceeded}
+          onSubmit={updatePassword}
+          submitting={isPending('change-password')}
         />
-      </div>
-    );
-
-  return (
-    <Tabs
-      items={[
-        {
-          children: profileTab,
-          key: 'profile',
-          label: t('account.tab.profile'),
-        },
-        {
-          children: (
-            <DataCard title={t('account.passwordCard')}>
-              <ChangePasswordForm
-                onSucceeded={onPasswordChangeSucceeded}
-                onSubmit={updatePassword}
-                submitting={isPending('change-password')}
-              />
-            </DataCard>
-          ),
-          // 改密不依赖资料读取：首屏即挂载，loading / failed 标签切换也不影响
-          forceRender: true,
-          key: 'password',
-          label: t('account.tab.password'),
-        },
-      ]}
-    />
+      </Modal>
+    </>
   );
 }

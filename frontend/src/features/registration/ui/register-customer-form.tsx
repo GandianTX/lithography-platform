@@ -115,97 +115,99 @@ export function RegisterCustomerForm() {
   }
 
   return (
-    <Form<RegisterCustomerFormValues>
-      form={form}
-      layout="vertical"
-      name="customer-registration"
-      requiredMark
-      onFinish={handleFinish}
-    >
-      {feedback ? (
-        <div className="mb-4">
-          <Alert showIcon title={feedback.message} type={feedback.type} />
-        </div>
-      ) : null}
-
-      <Form.Item
-        label={t('register.loginEmail')}
-        name="loginEmail"
-        rules={createLoginEmailRules(t)}
+    <div className="register-form register-form--two-column">
+      <Form<RegisterCustomerFormValues>
+        form={form}
+        layout="vertical"
+        name="customer-registration"
+        requiredMark
+        onFinish={handleFinish}
       >
-        <Input
-          autoCapitalize="none"
-          autoComplete="email"
-          disabled={isSubmitting}
-          placeholder={t('register.loginEmailPlaceholder')}
-        />
-      </Form.Item>
+        {feedback ? (
+          <div className="mb-4">
+            <Alert showIcon title={feedback.message} type={feedback.type} />
+          </div>
+        ) : null}
 
-      <Form.Item
-        label={t('register.password')}
-        name="loginPassword"
-        rules={createLoginPasswordRules(t)}
-      >
-        <Input.Password
-          autoComplete="new-password"
-          disabled={isSubmitting}
-          placeholder={t('register.passwordPlaceholder')}
-        />
-      </Form.Item>
-
-      <Form.Item
-        label={t('register.loginName')}
-        name="loginName"
-        rules={createOptionalLoginNameRules(t)}
-      >
-        <Input
-          autoCapitalize="none"
-          autoComplete="username"
-          disabled={isSubmitting}
-          placeholder={t('register.loginNamePlaceholder')}
-        />
-      </Form.Item>
-
-      <Form.Item
-        label={t('register.nickname')}
-        name="nickname"
-        rules={createOptionalNicknameRules(t)}
-      >
-        <Input disabled={isSubmitting} placeholder={t('register.nicknamePlaceholder')} />
-      </Form.Item>
-
-      <Form.Item label={t('register.company')}>
-        <RegistrationOrganizationSelect
-          ariaLabel={t('register.company')}
-          disabled={isSubmitting}
-          id="customer-registration-organization"
-          onChange={setOrganization}
-          value={organization}
-        />
-      </Form.Item>
-
-      {organization ? null : (
         <Form.Item
-          extra={hasSameNameCompany ? t('register.sameNameHint') : undefined}
-          label={t('register.companyOwn')}
-          name="organizationName"
-          rules={[
-            {
-              message: t('register.companyNameMax', { max: ORGANIZATION_NAME_MAX_LENGTH }),
-              max: ORGANIZATION_NAME_MAX_LENGTH,
-            },
-          ]}
+          label={t('register.loginEmail')}
+          name="loginEmail"
+          rules={createLoginEmailRules(t)}
         >
-          <Input disabled={isSubmitting} placeholder={t('register.companyOwnPlaceholder')} />
+          <Input
+            autoCapitalize="none"
+            autoComplete="email"
+            disabled={isSubmitting}
+            placeholder={t('register.loginEmailPlaceholder')}
+          />
         </Form.Item>
-      )}
 
-      <div className="register-actions">
-        <Button htmlType="submit" loading={isSubmitting} type="primary">
-          {t('register.submitCustomer')}
-        </Button>
-        <Button onClick={() => navigate('/login')}>{t('register.backLogin')}</Button>
-      </div>
-    </Form>
+        <Form.Item
+          label={t('register.password')}
+          name="loginPassword"
+          rules={createLoginPasswordRules(t)}
+        >
+          <Input.Password
+            autoComplete="new-password"
+            disabled={isSubmitting}
+            placeholder={t('register.passwordPlaceholder')}
+          />
+        </Form.Item>
+
+        <Form.Item
+          label={t('register.loginName')}
+          name="loginName"
+          rules={createOptionalLoginNameRules(t)}
+        >
+          <Input
+            autoCapitalize="none"
+            autoComplete="username"
+            disabled={isSubmitting}
+            placeholder={t('register.loginNamePlaceholder')}
+          />
+        </Form.Item>
+
+        <Form.Item
+          label={t('register.nickname')}
+          name="nickname"
+          rules={createOptionalNicknameRules(t)}
+        >
+          <Input disabled={isSubmitting} placeholder={t('register.nicknamePlaceholder')} />
+        </Form.Item>
+
+        <Form.Item label={t('register.company')}>
+          <RegistrationOrganizationSelect
+            ariaLabel={t('register.company')}
+            disabled={isSubmitting}
+            id="customer-registration-organization"
+            onChange={setOrganization}
+            value={organization}
+          />
+        </Form.Item>
+
+        {organization ? null : (
+          <Form.Item
+            extra={hasSameNameCompany ? t('register.sameNameHint') : undefined}
+            label={t('register.companyOwn')}
+            name="organizationName"
+            rules={[
+              {
+                message: t('register.companyNameMax', { max: ORGANIZATION_NAME_MAX_LENGTH }),
+                max: ORGANIZATION_NAME_MAX_LENGTH,
+              },
+            ]}
+          >
+            <Input disabled={isSubmitting} placeholder={t('register.companyOwnPlaceholder')} />
+          </Form.Item>
+        )}
+
+        <div className="register-actions">
+          <Button htmlType="submit" loading={isSubmitting} type="primary">
+            {t('register.submitCustomer')}
+          </Button>
+          <Button onClick={() => navigate('/login')}>{t('register.backLogin')}</Button>
+        </div>
+      </Form>
+    </div>
   );
 }
