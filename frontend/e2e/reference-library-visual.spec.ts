@@ -82,7 +82,7 @@ const HEADER_HEIGHT = 123.671875;
 const CARD_TOP = 331.671875;
 const SUMMARY_HEIGHT = 67.5;
 const SUMMARY_BOTTOM_GAP = 16;
-const SUMMARY_TOP = HEADER_TOP + HEADER_HEIGHT + 24; // 80.5 + 123.671875 + 24 = 228.171875
+const SUMMARY_TOP = HEADER_TOP + HEADER_HEIGHT + 44; // 80.5 + 123.671875 + 44 = 248.171875
 
 /** PR3 回归探针 kbVariantNodes 的同一集合：整页知识库 modifier，独立资料页必须为 0。 */
 const PAGE_LEVEL_KB_MODIFIERS = [
