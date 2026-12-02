@@ -125,12 +125,12 @@ const KB_BASELINE = {
     },
     th: {
       backgroundColor: 'rgb(248, 250, 252)',
-      borderBottomColor: 'rgb(229, 231, 235)',
-      color: 'rgb(100, 116, 139)',
-      fontSize: '10px',
-      fontWeight: '600',
-      height: '35.5px', // 原型表头实测；固定高度 + 垂直居中
-      lineHeight: '15px',
+      borderBottomColor: 'rgb(227, 232, 238)', // 2026-12-01 Demo 实测 #e3e8ee
+      color: 'rgb(91, 102, 120)', // 2026-12-01 Demo 实测 #5b6678
+      fontSize: '15.04px',
+      fontWeight: '650',
+      height: '35.5px', // Demo 实测；固定高度 + 垂直居中
+      lineHeight: '23.312px',
       padding: '0px 9px',
     },
   },

@@ -145,7 +145,8 @@
   --kb-text-faint: #94a3b8;
   --kb-text-tool: #475569;
   --kb-table-head-bg: #f8fafc;
-  --kb-table-head-border: #e5e7eb;
+  --kb-table-head-border: #e3e8ee;
+  --kb-table-head-text: #5b6678;
   --kb-table-row-hover: #f8fbff;
   --kb-search-bg: #f8fafc;
   --kb-search-border: #e2e8f0;
@@ -1299,11 +1300,11 @@ body {
 .reference-library-table-scope .ant-table .ant-table-thead > tr > th.ant-table-cell {
   background: var(--kb-table-head-bg);
   border-bottom: 1px solid var(--kb-table-head-border);
-  color: var(--kb-text-muted);
-  font-size: 0.625rem;
-  font-weight: 600;
+  color: var(--kb-table-head-text);
+  font-size: 0.94rem;
+  font-weight: 650;
   height: 35.5px;
-  line-height: 1.5;
+  line-height: 1.55;
   padding: 0 0.5625rem;
   vertical-align: middle;
   white-space: nowrap;

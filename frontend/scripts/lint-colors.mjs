@@ -143,6 +143,7 @@ const ALLOWED_INDEX_CSS_COLOR_TOKENS = new Set([
   '--kb-text-tool',
   '--kb-table-head-bg',
   '--kb-table-head-border',
+  '--kb-table-head-text',
   '--kb-table-row-hover',
   '--kb-search-bg',
   '--kb-search-border',
