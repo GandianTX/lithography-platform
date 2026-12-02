@@ -49,7 +49,7 @@ import {
 const PAGE_PATH = '/customer';
 const ROLE = 'CUSTOMER';
 const EYEBROW_TEXT = 'Customer Workspace';
-const EYEBROW_BLUE = 'rgb(37, 99, 235)'; // --eyebrow-text #2563eb
+const EYEBROW_BLUE = 'color(srgb 0.307922 0.314196 0.789176)'; // 2026-12-01 Demo --eyebrow-text
 const ACTION_RADIUS = '8px'; // --radius-action
 
 /** 960px 单双栏断点（index.css `.customer-workspace-grid` 媒体查询口径） */
@@ -79,6 +79,27 @@ const HOME_GRAPHQL_STUBS: Record<string, unknown> = {
     ],
   },
   MyRepairRequests: { myRepairRequests: { items: [], page: 1, pageSize: 10, total: 0 } },
+  MySessionIdentity: {
+    mySessionIdentity: {
+      accountId: 900201,
+      role: 'CUSTOMER',
+      adminLevel: null,
+      adminOrganizationId: null,
+      customerOrganizationId: 910002,
+      engineerOrganizationId: null,
+      registrationOrganizationId: null,
+      restriction: 'NONE',
+    },
+  },
+  TrustedCompanyName: { myAccountSettings: { trustedCompanyName: '示例精工有限公司' } },
+  RepairServiceOrganizationSearch: {
+    repairServiceOrganizationSearch: {
+      items: [{ id: 900777, name: 'E2E 维修服务公司', shortName: 'E2E 维修' }],
+      page: 1,
+      pageSize: 10,
+      total: 1,
+    },
+  },
 };
 
 const unregisteredOperations: string[] = [];
@@ -149,7 +170,7 @@ test('客户工作台首页视觉：四视口截图 + 固定页头与工作台�
   const evidenceDir = testInfo.outputPath();
   mkdirSync(evidenceDir, { recursive: true });
 
-  await seedAuthSession(page, ROLE);
+  await seedAuthSession(page, ROLE, { customerOrganizationId: 910002 });
   const capturedAt = new Date();
   const evidence: Record<string, unknown> = {};
 
@@ -172,7 +193,8 @@ test('客户工作台首页视觉：四视口截图 + 固定页头与工作台�
     await expect(
       page.locator('.page-header').getByRole('button', { name: '发起维修申请' }),
     ).toBeVisible();
-    await expect(page.getByRole('combobox')).toBeEnabled();
+    await expect(page.getByRole('combobox', { name: '设备型号' })).toBeEnabled();
+    await expect(page.getByRole('combobox', { name: '维修厂家' })).toBeEnabled();
     await expect(page.getByRole('button', { name: '提交申请' })).toBeEnabled();
     await expect(page.locator('.stat-card')).toHaveCount(0);
     // 左栏列表上下文 + 右栏表单各一张卡（窄屏左栏 display:none 但仍在 DOM，数量不变）
@@ -336,7 +358,7 @@ test('工作台布局实测：三模式左右等高、四宽度无横溢、切�
   // 先卸掉 beforeEach 的首页最小 stub，避免路由叠加
   await page.unroute(CUSTOMER_MOCK_ROUTES);
   await installCustomerRepairRequestMocks(page, {});
-  await seedAuthSession(page, ROLE);
+  await seedAuthSession(page, ROLE, { customerOrganizationId: 910002 });
 
   for (const viewport of VIEWPORTS) {
     for (const mode of LAYOUT_MODES) {
