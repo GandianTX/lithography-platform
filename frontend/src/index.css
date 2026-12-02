@@ -4627,10 +4627,15 @@ body {
   white-space: nowrap;
 }
 
+.reference-grouped-item > div {
+  min-width: 0;
+}
+
 .reference-grouped-field {
   align-items: baseline;
   display: flex;
   gap: 0.5rem;
+  min-width: 0;
   line-height: 1.7;
 }
 
