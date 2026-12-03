@@ -1017,8 +1017,8 @@ test('S6-3 长文本：整页不横滚，客户条目换行吸收、资料横滚
       `资料列表长文本 ${viewport.label} 不应出现整页横向滚动`,
     ).toBeLessThanOrEqual(0);
 
-    // 第三轮已将资料列表改为 Demo 分组卡片：长标题与原始文件名在卡片内单行截断，
-    // 整页不横滚，卡片本身也不得被内容撑破。
+    // 第四轮 F05 后长标题与原始文件名按 Demo 成品态完整换行显示，
+    // 不再单行截断；整页不横滚，内容本身也不得被横向裁切。
     const truncation = await firstItem.evaluate((item) => {
       const title = item.querySelector<HTMLElement>('.reference-grouped-title');
       const fields = Array.from(item.querySelectorAll<HTMLElement>('.reference-grouped-field'));
@@ -1043,8 +1043,8 @@ test('S6-3 长文本：整页不横滚，客户条目换行吸收、资料横滚
 
     expect(truncation.title).toContain(LONG_TEXT_ITEMS[0].title);
     expect(truncation.filename).toContain(LONG_TEXT_ITEMS[0].originalFilename);
-    expect(truncation.titleScrollWidth).toBeGreaterThan(truncation.titleClientWidth);
-    expect(truncation.filenameScrollWidth).toBeGreaterThanOrEqual(truncation.filenameClientWidth);
+    expect(truncation.titleScrollWidth).toBeLessThanOrEqual(truncation.titleClientWidth + 1);
+    expect(truncation.filenameScrollWidth).toBeLessThanOrEqual(truncation.filenameClientWidth + 1);
     expect(truncation.itemScrollWidth).toBeLessThanOrEqual(truncation.itemClientWidth + 1);
 
     const fileName = buildEvidenceFileName({
