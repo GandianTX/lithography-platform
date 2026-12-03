@@ -546,7 +546,7 @@ describe('AppLayout（S3 壳层）', () => {
   });
 
   // T15：贴边 AI 入口必须是两段式点击，首次点击只展开，第二次点击才打开侧栏。
-  it('AI 入口首次点击只展开，焦点保持时移出仍保留，第二次点击打开侧栏', () => {
+  it('AI 入口首次点击只展开，鼠标移出收回，重新展开后第二次点击打开侧栏', () => {
     useAuthSessionMock.mockReturnValue(sessionFor('CUSTOMER'));
     renderLayout('/customer');
 
@@ -563,8 +563,10 @@ describe('AppLayout（S3 壳层）', () => {
 
     fireEvent.mouseLeave(shell);
 
-    expect(shell).toHaveAttribute('data-entry-expanded', 'true');
+    expect(shell).toHaveAttribute('data-entry-expanded', 'false');
 
+    fireEvent.click(trigger);
+    expect(shell).toHaveAttribute('data-entry-expanded', 'true');
     fireEvent.click(trigger);
 
     expect(screen.getByTestId('aigc-sidecar')).toHaveAttribute('data-open', 'true');

@@ -4332,6 +4332,21 @@ body {
   font-size: 12px;
 }
 
+/* 2026-12-01 Demo「最终细节 refinement」：活动条目/数据卡内原型的 9px/11px 辅助文案
+   在成品态统一提升到 0.875rem，并随 S/M/L 字号档缩放；不保留固定 9px 小字。 */
+.app-main
+  :is(
+    .status-pill,
+    .activity-item [class*='text-[9px]'],
+    .activity-item [class*='text-[11px]'],
+    .data-card [class*='text-[9px]'],
+    .data-card [class*='text-[11px]']
+  ) {
+  font-size: 0.875rem !important;
+  letter-spacing: normal !important;
+  line-height: 1.5 !important;
+}
+
 .login-shell {
   background: var(--demo-page);
 }
@@ -4624,14 +4639,18 @@ body {
   opacity: 1;
 }
 
+/* 2026-12-04 F05：紫青 Demo 的 .ant-table-cell 使用 normal + overflow-wrap:anywhere，
+   长标题、说明与文件名按容器宽度完整换行；卡片内不做单行截断。 */
 .reference-grouped-title {
   color: var(--demo-ink);
   font-size: 0.9375rem;
   font-weight: 700;
   line-height: 1.45;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow: visible;
+  overflow-wrap: anywhere;
+  text-overflow: clip;
+  white-space: normal;
+  word-break: break-word;
 }
 
 .reference-grouped-item > div {
@@ -4656,9 +4675,11 @@ body {
 .reference-grouped-value {
   color: var(--demo-text);
   font-size: 0.8125rem;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow: visible;
+  overflow-wrap: anywhere;
+  text-overflow: clip;
+  white-space: normal;
+  word-break: break-word;
 }
 
 .kb-tabs .ant-tabs-nav-list {
@@ -4708,7 +4729,6 @@ body {
   transition: max-width 0.3s var(--kdm-ease);
 }
 
-.entry-trigger-shell:hover,
 .entry-trigger-shell:focus-within,
 .entry-trigger-shell[data-entry-expanded='true'] {
   max-width: 240px;
@@ -4731,20 +4751,25 @@ body {
   animation: none;
 }
 
-.app-main[data-route-transition='entering'] > * {
+/* 不让 .page-stack 这个唯一直接子级整体入场；只让其中真实页头/卡片分块错峰渐入。 */
+.app-main[data-route-transition='entering'] > * > * {
   animation: polish-block-in 0.52s var(--kdm-ease) both;
 }
 
-.app-main[data-route-transition='entering'] > *:nth-child(1) {
+.app-main[data-route-transition='entering'] > * > *:nth-child(1) {
   animation-delay: 80ms;
 }
 
-.app-main[data-route-transition='entering'] > *:nth-child(2) {
+.app-main[data-route-transition='entering'] > * > *:nth-child(2) {
   animation-delay: 120ms;
 }
 
-.app-main[data-route-transition='entering'] > *:nth-child(3) {
+.app-main[data-route-transition='entering'] > * > *:nth-child(3) {
   animation-delay: 160ms;
+}
+
+.app-main[data-route-transition='entering'] > * > *:nth-child(n + 4) {
+  animation-delay: 200ms;
 }
 
 @keyframes polish-page-out {
@@ -4771,7 +4796,7 @@ body {
 
 @media (prefers-reduced-motion: reduce) {
   .app-main[data-route-transition='leaving'],
-  .app-main[data-route-transition='entering'] > * {
+  .app-main[data-route-transition='entering'] > * > * {
     animation: none;
   }
 

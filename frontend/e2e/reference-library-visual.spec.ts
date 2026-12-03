@@ -28,8 +28,9 @@
 //   两端对齐，含「共 N 条」；24px 真实分页器点击目标不压缩；
 // - 1366×768 / 1440×900 / 1920×1080 与 375×667 均无整页横向滚动（横滚只允许发生在表格内部，
 //   基准 §6.4.4）；
-// - S3-5：标题 / 说明 / 原始文件名三列单行截断（ellipsis + 原生 title 全文），三列**分别**验证
-//   截断确实发生（scrollWidth > clientWidth）且不撑高行、不撑破页面，点击被截断单元格仍进入详情路由；
+// - F05：标题 / 说明 / 原始文件名按 Demo 完整换行显示（normal + overflow-wrap:anywhere），
+//   三列分别验证全文可见、无内容裁切、不撑破页面；原生 title 仍提供鼠标全文提示，卡片可键盘聚焦，
+//   点击标题仍进入详情路由；
 // - S3-7：本文件即 PR5「整页骨架对齐 + 类名互不借用」基准的可执行副本，
 //   数值取自 baseline §6.3 / §6.4.4 / §6.6，不改写 baseline §6 其他路由的既有断言。
 //
@@ -49,6 +50,7 @@ import {
   EQUIPMENT_MODELS,
   installReferenceLibraryMocks,
   LIST_ITEMS,
+  LONG_DESCRIPTION,
   LONG_FILENAME,
   LONG_TEXT_ITEMS,
   LONG_TITLE,
@@ -541,9 +543,7 @@ test('独立资料列表整页对齐知识库骨架：页头/汇总条/列表卡
   console.log(`[visual-evidence] ${evidenceJson}`);
 });
 
-test('长标题 / 说明 / 原始文件名单行截断且详情入口仍可操作（PR5 S3-5）', async ({
-  page,
-}, testInfo) => {
+test('长标题 / 说明 / 原始文件名完整可见且详情入口仍可操作（F05）', async ({ page }, testInfo) => {
   test.setTimeout(180_000);
 
   const evidenceDir = testInfo.outputPath();
@@ -563,61 +563,104 @@ test('长标题 / 说明 / 原始文件名单行截断且详情入口仍可操�
 
     const scope = page.locator('.reference-library-table-scope');
     await expect(scope).toHaveCount(1);
-    // 第三轮已将资料列表改为 Demo 分组卡片：长标题与原始文件名在卡片内单行截断。
+    // 2026-12-04 F05：Demo 分组列表按 normal + overflow-wrap:anywhere 展示完整字段。
     const item = scope.locator('.reference-grouped-item').first();
     const titleNode = item.locator('.reference-grouped-title');
     const filenameNode = item
       .locator('.reference-grouped-field')
       .filter({ hasText: '原始文件名' })
       .locator('.reference-grouped-value');
+    const descriptionNode = item
+      .locator('.reference-grouped-field')
+      .filter({ hasText: '文档说明' })
+      .locator('.reference-grouped-value');
 
-    await expect(titleNode).toContainText(LONG_TITLE);
-    await expect(filenameNode).toContainText(LONG_FILENAME);
+    await expect(titleNode).toHaveText(LONG_TITLE);
+    await expect(filenameNode).toHaveText(LONG_FILENAME);
+    await expect(descriptionNode).toHaveText(LONG_DESCRIPTION);
+    await expect(titleNode).toHaveAttribute('title', LONG_TITLE);
+    await expect(filenameNode).toHaveAttribute('title', LONG_FILENAME);
+    await expect(descriptionNode).toHaveAttribute('title', LONG_DESCRIPTION);
 
-    const cellStyles = await item.evaluate((card) => {
+    const textStyles = await item.evaluate((card) => {
       const title = card.querySelector<HTMLElement>('.reference-grouped-title');
-      const filenameField = Array.from(
-        card.querySelectorAll<HTMLElement>('.reference-grouped-field'),
-      ).find((field) => field.textContent?.includes('原始文件名'));
-      const filename = filenameField?.querySelector<HTMLElement>('.reference-grouped-value');
+      const fieldValue = (label: string) =>
+        Array.from(card.querySelectorAll<HTMLElement>('.reference-grouped-field'))
+          .find((field) => field.textContent?.includes(label))
+          ?.querySelector<HTMLElement>('.reference-grouped-value');
+      const filename = fieldValue('原始文件名');
+      const description = fieldValue('文档说明');
       const read = (element: HTMLElement) => {
         const style = getComputedStyle(element);
         return {
           overflow: style.overflow,
+          overflowWrap: style.overflowWrap,
           textOverflow: style.textOverflow,
           whiteSpace: style.whiteSpace,
+          wordBreak: style.wordBreak,
         };
       };
-      if (!title || !filename) throw new Error('分组卡片缺少长标题或原始文件名节点');
-      return { filename: read(filename), title: read(title) };
-    });
-
-    for (const [index, cell] of [cellStyles.title, cellStyles.filename].entries()) {
-      expect(cell.overflow, `第 ${index + 1} 个长文本字段 overflow`).toBe('hidden');
-      expect(cell.textOverflow, `第 ${index + 1} 个长文本字段 text-overflow`).toBe('ellipsis');
-      expect(cell.whiteSpace, `第 ${index + 1} 个长文本字段 white-space`).toBe('nowrap');
-    }
-
-    const truncation = await item.evaluate((card) => {
-      const title = card.querySelector<HTMLElement>('.reference-grouped-title');
-      const filenameField = Array.from(
-        card.querySelectorAll<HTMLElement>('.reference-grouped-field'),
-      ).find((field) => field.textContent?.includes('原始文件名'));
-      const filename = filenameField?.querySelector<HTMLElement>('.reference-grouped-value');
-      if (!title || !filename) throw new Error('分组卡片缺少长标题或原始文件名节点');
+      if (!title || !filename || !description) {
+        throw new Error('分组卡片缺少长标题、原始文件名或说明节点');
+      }
       return {
-        filename: { clientWidth: filename.clientWidth, scrollWidth: filename.scrollWidth },
-        item: { clientWidth: card.clientWidth, scrollWidth: card.scrollWidth },
-        title: { clientWidth: title.clientWidth, scrollWidth: title.scrollWidth },
+        description: read(description),
+        filename: read(filename),
+        title: read(title),
       };
     });
-    for (const [index, cell] of [truncation.title, truncation.filename].entries()) {
-      expect(
-        cell.scrollWidth,
-        `第 ${index + 1} 个长文本字段不应超出可见宽（宽视口可完整显示）`,
-      ).toBeGreaterThanOrEqual(cell.clientWidth);
+
+    const expectedTextStyle = {
+      overflow: 'visible',
+      overflowWrap: 'anywhere',
+      textOverflow: 'clip',
+      whiteSpace: 'normal',
+      wordBreak: 'break-word',
+    };
+    for (const [fieldName, style] of Object.entries(textStyles)) {
+      expect(style, `${fieldName} 应与 Demo 长文本换行样式一致`).toEqual(expectedTextStyle);
     }
-    expect(truncation.item.scrollWidth).toBeLessThanOrEqual(truncation.item.clientWidth + 1);
+
+    const geometry = await item.evaluate((card) => {
+      const fieldValue = (label: string) =>
+        Array.from(card.querySelectorAll<HTMLElement>('.reference-grouped-field'))
+          .find((field) => field.textContent?.includes(label))
+          ?.querySelector<HTMLElement>('.reference-grouped-value');
+      const title = card.querySelector<HTMLElement>('.reference-grouped-title');
+      const filename = fieldValue('原始文件名');
+      const description = fieldValue('文档说明');
+      const read = (element: HTMLElement) => ({
+        clientHeight: element.clientHeight,
+        clientWidth: element.clientWidth,
+        scrollHeight: element.scrollHeight,
+        scrollWidth: element.scrollWidth,
+        text: element.textContent ?? '',
+      });
+      if (!title || !filename || !description) {
+        throw new Error('分组卡片缺少长标题、原始文件名或说明节点');
+      }
+      return {
+        card: read(card as HTMLElement),
+        description: read(description),
+        filename: read(filename),
+        title: read(title),
+      };
+    });
+    for (const fieldName of ['title', 'filename', 'description'] as const) {
+      const field = geometry[fieldName];
+      expect(
+        field.scrollWidth,
+        `${viewport.label} ${fieldName} 不应出现横向内容裁切`,
+      ).toBeLessThanOrEqual(field.clientWidth + 1);
+      expect(
+        field.scrollHeight,
+        `${viewport.label} ${fieldName} 不应出现纵向内容裁切`,
+      ).toBeLessThanOrEqual(field.clientHeight + 1);
+    }
+    expect(geometry.card.scrollWidth).toBeLessThanOrEqual(geometry.card.clientWidth + 1);
+
+    await item.focus();
+    expect(await item.evaluate((element) => document.activeElement === element)).toBe(true);
 
     const overflow = await page.evaluate(
       () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
@@ -636,11 +679,11 @@ test('长标题 / 说明 / 原始文件名单行截断且详情入口仍可操�
     const png = readPngDimensions(pngPath);
     expect(png).toEqual({ height: viewport.height, width: viewport.width });
 
-    // 详情入口仍可操作：点击被截断的标题仍进入详情路由
+    // 详情入口仍可操作：点击完整标题仍进入详情路由
     await titleNode.click();
     await expect(page).toHaveURL(new RegExp(`/reference-documents/${LONG_TEXT_ITEMS[0].id}$`));
 
-    evidence[viewport.label] = { capture, fileName, overflow, png, truncation };
+    evidence[viewport.label] = { capture, fileName, geometry, overflow, png, textStyles };
   }
 
   expect(new Set(captureShas).size, '四视口长文本截图必须共享同一 SHA').toBe(1);

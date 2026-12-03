@@ -529,7 +529,7 @@ test('uncertain accept result re-verifies the detail without resending the mutat
 
   await openDetailFromList(page);
   await expect(page.getByRole('button', { name: /^(loading\s+)?接\s*单$/ })).toBeVisible();
-  // 详情请求数只作相对断言：接单失败后的重查恰为接单前基线 +1
+  // 详情请求数只作相对断言：接单失败后的收敛重查相对接单前基线计数
   const detailRequestsBeforeAccept = detailRequests;
 
   await page.getByRole('button', { name: /^(loading\s+)?接\s*单$/ }).click();
@@ -541,6 +541,8 @@ test('uncertain accept result re-verifies the detail without resending the mutat
   await expect(page.getByRole('button', { name: /^(loading\s+)?接\s*单$/ })).toHaveCount(0);
   expect(getAcceptRequests()).toBe(1);
   expect(detailRequests).toBeGreaterThanOrEqual(detailRequestsBeforeAccept + 1);
+  // 允许 StrictMode/remount 带来的额外只读查询，但不允许收敛循环叠加更多请求
+  expect(detailRequests).toBeLessThanOrEqual(detailRequestsBeforeAccept + 2);
 
   // 重查确认已接单后：展示成功反馈，不再保留矛盾的“接单失败”提示
   await expect(page.getByText('你已接单该维修申请，后续请跟进处理。')).toBeVisible();
@@ -971,10 +973,13 @@ test('uncertain result re-checks silently and converges without resending the mu
 
   gate.release();
 
-  // 重查匹配到本次回复：反馈收敛为成功，不确定引导消失，草稿清空
-  await expect(page.getByText('回复已提交。')).toBeVisible();
-  await expect(page.getByText(RESPONSE_UNCERTAIN_HINT)).toHaveCount(0);
-  await expect(page.getByLabel('回复正文')).toHaveValue('');
+  // 重查只更新详情，不能仅凭出现相同正文/状态的新回复断言本次提交成功；
+  // 不确定反馈与草稿按产品契约保留，由用户检查时间线后自行决定。
+  await expect(page.getByText('处理回复失败，请稍后重试')).toBeVisible();
+  await expect(page.getByText(RESPONSE_UNCERTAIN_HINT)).toBeVisible();
+  await expect(page.getByText('回复已提交。')).toHaveCount(0);
+  await expect(page.getByLabel('回复正文')).toHaveValue(RESPONSE_DRAFT);
+  await expect(statusSelectOf(page)).toContainText('已解决');
 
   // 时间线追加本次回复，最新处理状态同步更新（均来自同一次静默重查）
   await expect(timelineOf(page)).toContainText(MOCK_EXISTING_RESPONSE.responseText);

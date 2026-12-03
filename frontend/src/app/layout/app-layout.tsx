@@ -427,10 +427,11 @@ export function AppLayout({ children }: AppLayoutProps = {}) {
     setIsRouteLeaving(true);
     navLeaveTimerRef.current = window.setTimeout(() => {
       navigate(path);
-      setIsRouteLeaving(false);
       navLeaveTimerRef.current = null;
-      // 旧内容淡出后保留工作区背景 80ms，再让新页面各块依次入场。
+      // 路由已在“离场”态下落地：继续保持旧页透明度为 0，只露出工作区背景。
+      // 80ms 后再切到入场态，避免目标页在背景停留期提前完整闪现。
       navEnterTimerRef.current = window.setTimeout(() => {
+        setIsRouteLeaving(false);
         setIsRouteEntering(true);
         navEnterTimerRef.current = window.setTimeout(() => {
           setIsRouteEntering(false);
@@ -600,10 +601,14 @@ export function AppLayout({ children }: AppLayoutProps = {}) {
           className="entry-trigger-shell"
           data-entry-expanded={entryExpanded ? 'true' : 'false'}
           data-entry-open="false"
-          onMouseLeave={() => {
-            if (entryExpandedRef.current) {
-              return;
+          onMouseLeave={(event) => {
+            // 点击展开只是临时展开；鼠标离开应收回到贴边态，等待下一次点击再打开面板。
+            // 点击后按钮仍持有 focus-within，需一并解除指针造成的焦点展开。
+            const active = document.activeElement;
+            if (active instanceof HTMLElement && event.currentTarget.contains(active)) {
+              active.blur();
             }
+            entryExpandedRef.current = false;
             setEntryExpanded(false);
           }}
           onBlur={(event) => {

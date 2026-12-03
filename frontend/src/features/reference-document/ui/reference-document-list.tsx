@@ -263,7 +263,9 @@ export function ReferenceDocumentList({ variant = 'default' }: ReferenceDocument
                     tabIndex={0}
                   >
                     <div>
-                      <div className="reference-grouped-title">{item.title}</div>
+                      <div className="reference-grouped-title" title={item.title}>
+                        {item.title}
+                      </div>
                       <div className="reference-grouped-field">
                         <span className="reference-grouped-label">
                           {t('referenceDocuments.grouped.version')}
@@ -278,7 +280,10 @@ export function ReferenceDocumentList({ variant = 'default' }: ReferenceDocument
                         <span className="reference-grouped-label">
                           {t('referenceDocuments.grouped.originalFilename')}
                         </span>
-                        <span className="reference-grouped-value">
+                        <span
+                          className="reference-grouped-value"
+                          title={item.originalFilename ?? t('referenceDocuments.grouped.plainText')}
+                        >
                           {item.originalFilename ?? t('referenceDocuments.grouped.plainText')}
                         </span>
                       </div>
@@ -306,7 +311,9 @@ export function ReferenceDocumentList({ variant = 'default' }: ReferenceDocument
                         <span className="reference-grouped-label">
                           {t('referenceDocuments.grouped.description')}
                         </span>
-                        <span className="reference-grouped-value">{item.description ?? '—'}</span>
+                        <span className="reference-grouped-value" title={item.description ?? '—'}>
+                          {item.description ?? '—'}
+                        </span>
                       </div>
                     </div>
                     <div>
