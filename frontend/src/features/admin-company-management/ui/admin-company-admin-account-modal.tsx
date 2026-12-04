@@ -12,13 +12,14 @@
 
 import { Alert, Button, Descriptions, Modal, Tag } from 'antd';
 
+import { type Translate, useI18n } from '@/shared/i18n';
 import { ErrorState } from '@/shared/ui/error-state';
 import { LoadingState } from '@/shared/ui/loading-state';
 
 import {
   ADMIN_COMPANY_BINDING_STATUS_COLORS,
-  ADMIN_COMPANY_BINDING_STATUS_LABELS,
-  ADMIN_COMPANY_STATUS_LABELS,
+  adminCompanyBindingStatusLabel,
+  adminCompanyStatusLabel,
   canReissueCompanyAdminCredentialFromDetail,
 } from '../application/admin-company-management.policy';
 import type { AdminCompanyAdminAccountDetail } from '../application/admin-company-management.types';
@@ -37,14 +38,14 @@ function renderText(value: string | null): string {
 }
 
 /** 按绑定状态给出可执行的归属说明：不猜账号名，也不提供代建入口 */
-function renderStatusHint(detail: AdminCompanyAdminAccountDetail) {
+function renderStatusHint(detail: AdminCompanyAdminAccountDetail, t: Translate) {
   if (!detail.isManagedCompany) {
     return (
       <Alert
         showIcon
         type="info"
-        title="该公司不在受管名单内"
-        description="非受管公司不配置二级管理员账号，无需补发或核对。"
+        title={t('adminCompanies.account.unmanagedTitle')}
+        description={t('adminCompanies.account.unmanagedDesc')}
       />
     );
   }
@@ -55,8 +56,8 @@ function renderStatusHint(detail: AdminCompanyAdminAccountDetail) {
         <Alert
           showIcon
           type="warning"
-          title="尚未配置二级管理员账号"
-          description="请先在用户管理中核对开通情况；本页不提供代建或猜测账号。"
+          title={t('adminCompanies.account.notConfiguredTitle')}
+          description={t('adminCompanies.account.notConfiguredDesc')}
         />
       );
     case 'CONFLICT':
@@ -64,8 +65,8 @@ function renderStatusHint(detail: AdminCompanyAdminAccountDetail) {
         <Alert
           showIcon
           type="error"
-          title={`归属存在冲突（候选 ${detail.candidateCount} 个）`}
-          description="当前无法确定唯一的二级管理员账号，请先在用户管理核对归属；本页不展示任何具体账号。"
+          title={t('adminCompanies.account.conflictTitle', { count: detail.candidateCount })}
+          description={t('adminCompanies.account.conflictDesc')}
         />
       );
     case 'COMPANY_DISABLED':
@@ -73,8 +74,8 @@ function renderStatusHint(detail: AdminCompanyAdminAccountDetail) {
         <Alert
           showIcon
           type="warning"
-          title="公司已停用，不可补发"
-          description="停用公司下的管理员账号不能重置或补发凭据，请先启用公司。"
+          title={t('adminCompanies.account.companyDisabledTitle')}
+          description={t('adminCompanies.account.companyDisabledDesc')}
         />
       );
     case 'BOUND':
@@ -83,8 +84,8 @@ function renderStatusHint(detail: AdminCompanyAdminAccountDetail) {
           <Alert
             showIcon
             type="warning"
-            title="绑定账号已停用"
-            description="停用账号不可补发凭据，请先在用户管理确认账号状态。"
+            title={t('adminCompanies.account.accountDisabledTitle')}
+            description={t('adminCompanies.account.accountDisabledDesc')}
           />
         );
       }
@@ -93,8 +94,8 @@ function renderStatusHint(detail: AdminCompanyAdminAccountDetail) {
           <Alert
             showIcon
             type="info"
-            title="该账号已完成首次改密"
-            description="已改密账号不能补发临时密码；如确需重置，请走用户管理的二级管理员重置流程。"
+            title={t('adminCompanies.account.changedTitle')}
+            description={t('adminCompanies.account.changedDesc')}
           />
         );
       }
@@ -103,8 +104,8 @@ function renderStatusHint(detail: AdminCompanyAdminAccountDetail) {
           <Alert
             showIcon
             type="info"
-            title="无法读取开通状态"
-            description="账号记录缺失或暂不可读，请稍后重试；本页不展示补发入口。"
+            title={t('adminCompanies.account.unknownTitle')}
+            description={t('adminCompanies.account.unknownDesc')}
           />
         );
       }
@@ -120,6 +121,7 @@ export function AdminCompanyAdminAccountModal({
   onRetry,
   state,
 }: AdminCompanyAdminAccountModalProps) {
+  const { t } = useI18n();
   const detail = state.status === 'ready' ? state.detail : null;
   const showReissue =
     detail !== null &&
@@ -130,19 +132,25 @@ export function AdminCompanyAdminAccountModal({
     <Modal
       cancelButtonProps={{ style: { display: 'none' } }}
       destroyOnHidden
-      okText="关闭"
+      okText={t('adminCompanies.account.close')}
       open={state.status !== 'idle'}
-      title={detail ? `二级管理员账号：${detail.companyName}` : '二级管理员账号'}
+      title={
+        detail
+          ? t('adminCompanies.account.titleWithName', { name: detail.companyName })
+          : t('adminCompanies.account.title')
+      }
       onCancel={onClose}
       onOk={onClose}
     >
-      {state.status === 'loading' ? <LoadingState label="正在读取账号详情…" /> : null}
+      {state.status === 'loading' ? (
+        <LoadingState label={t('adminCompanies.account.loading')} />
+      ) : null}
 
       {state.status === 'failed' ? (
         <ErrorState
           action={
             <Button size="small" onClick={onRetry}>
-              重试
+              {t('adminCompanies.account.retry')}
             </Button>
           }
           title={state.message}
@@ -152,34 +160,44 @@ export function AdminCompanyAdminAccountModal({
       {detail ? (
         <div className="flex flex-col gap-3">
           <Descriptions bordered column={1} size="small">
-            <Descriptions.Item label="公司编号">{detail.organizationCode}</Descriptions.Item>
-            <Descriptions.Item label="公司全称">{detail.companyName}</Descriptions.Item>
-            <Descriptions.Item label="公司状态">
+            <Descriptions.Item label={t('adminCompanies.account.companyCode')}>
+              {detail.organizationCode}
+            </Descriptions.Item>
+            <Descriptions.Item label={t('adminCompanies.account.fullName')}>
+              {detail.companyName}
+            </Descriptions.Item>
+            <Descriptions.Item label={t('adminCompanies.account.companyStatus')}>
               <Tag color={detail.companyStatus === 'ACTIVE' ? 'success' : 'default'}>
-                {ADMIN_COMPANY_STATUS_LABELS[detail.companyStatus]}
+                {adminCompanyStatusLabel(detail.companyStatus, t)}
               </Tag>
             </Descriptions.Item>
-            <Descriptions.Item label="绑定状态">
+            <Descriptions.Item label={t('adminCompanies.account.bindingStatus')}>
               <Tag color={ADMIN_COMPANY_BINDING_STATUS_COLORS[detail.status]}>
-                {ADMIN_COMPANY_BINDING_STATUS_LABELS[detail.status]}
+                {adminCompanyBindingStatusLabel(detail.status, t)}
               </Tag>
             </Descriptions.Item>
-            <Descriptions.Item label="管理员账号">{renderText(detail.loginName)}</Descriptions.Item>
-            <Descriptions.Item label="昵称">{renderText(detail.nickname)}</Descriptions.Item>
-            <Descriptions.Item label="开通状态">
+            <Descriptions.Item label={t('adminCompanies.account.loginName')}>
+              {renderText(detail.loginName)}
+            </Descriptions.Item>
+            <Descriptions.Item label={t('adminCompanies.account.nickname')}>
+              {renderText(detail.nickname)}
+            </Descriptions.Item>
+            <Descriptions.Item label={t('adminCompanies.account.reissueStatus')}>
               {detail.mustChangePassword === null
                 ? '—'
                 : detail.mustChangePassword
-                  ? '待首次改密'
-                  : '已改密'}
+                  ? t('adminCompanies.binding.pending')
+                  : t('adminCompanies.binding.changed')}
             </Descriptions.Item>
           </Descriptions>
 
-          {renderStatusHint(detail)}
+          {renderStatusHint(detail, t)}
 
           {showReissue ? (
             <div className="flex justify-end">
-              <Button onClick={() => onReissue(detail)}>补发临时密码</Button>
+              <Button onClick={() => onReissue(detail)}>
+                {t('adminCompanies.account.reissue')}
+              </Button>
             </div>
           ) : null}
         </div>

@@ -12,15 +12,16 @@
 
 import { Button, Descriptions, Modal, Tag } from 'antd';
 
+import { type Translate, useI18n } from '@/shared/i18n';
 import { ErrorState } from '@/shared/ui/error-state';
 import { formatDateTimeText } from '@/shared/ui/format-date-time';
 import { LoadingState } from '@/shared/ui/loading-state';
 
 import {
   ADMIN_COMPANY_BINDING_STATUS_COLORS,
-  ADMIN_COMPANY_BINDING_STATUS_LABELS,
-  ADMIN_COMPANY_KIND_LABELS,
-  ADMIN_COMPANY_STATUS_LABELS,
+  adminCompanyBindingStatusLabel,
+  adminCompanyKindLabel,
+  adminCompanyStatusLabel,
 } from '../application/admin-company-management.policy';
 import type { AdminCompanyBindingEntry } from '../application/use-admin-company-admin-bindings';
 import type { AdminCompanyDetailState } from '../application/use-admin-company-detail';
@@ -43,13 +44,14 @@ function renderText(value: string | null): string {
 function renderBinding(
   isManagedCompany: boolean,
   binding: AdminCompanyBindingEntry | null | undefined,
+  t: Translate,
 ) {
   if (!isManagedCompany) {
-    return <span className="text-text-tertiary">不受管</span>;
+    return <span className="text-text-tertiary">{t('adminCompanies.unmanaged')}</span>;
   }
 
   if (!binding || binding.status === 'loading') {
-    return <span className="text-text-tertiary">正在读取绑定状态…</span>;
+    return <span className="text-text-tertiary">{t('adminCompanies.reading')}</span>;
   }
 
   if (binding.status === 'failed') {
@@ -61,10 +63,12 @@ function renderBinding(
   return (
     <div className="flex flex-wrap items-center gap-2">
       <Tag color={ADMIN_COMPANY_BINDING_STATUS_COLORS[fact.status]}>
-        {ADMIN_COMPANY_BINDING_STATUS_LABELS[fact.status]}
+        {adminCompanyBindingStatusLabel(fact.status, t)}
       </Tag>
       <span>{renderText(fact.boundLoginNameMasked)}</span>
-      {fact.accountDisabled ? <Tag color="default">账号停用</Tag> : null}
+      {fact.accountDisabled ? (
+        <Tag color="default">{t('adminCompanies.accountDisabled')}</Tag>
+      ) : null}
     </div>
   );
 }
@@ -75,24 +79,31 @@ export function AdminCompanyDetailModal({
   onRetry,
   state,
 }: AdminCompanyDetailModalProps) {
+  const { t } = useI18n();
   const company = state.status === 'ready' ? state.organization : null;
 
   return (
     <Modal
       cancelButtonProps={{ style: { display: 'none' } }}
-      okText="关闭"
+      okText={t('adminCompanies.detail.close')}
       open={state.status !== 'idle'}
-      title={company ? `公司详情：${company.name}` : '公司详情'}
+      title={
+        company
+          ? t('adminCompanies.detail.titleWithName', { name: company.name })
+          : t('adminCompanies.detail.title')
+      }
       onCancel={onClose}
       onOk={onClose}
     >
-      {state.status === 'loading' ? <LoadingState label="正在加载公司详情…" /> : null}
+      {state.status === 'loading' ? (
+        <LoadingState label={t('adminCompanies.detail.loading')} />
+      ) : null}
 
       {state.status === 'failed' ? (
         <ErrorState
           action={
             <Button size="small" onClick={onRetry}>
-              重试
+              {t('adminCompanies.retry')}
             </Button>
           }
           title={state.message}
@@ -101,39 +112,55 @@ export function AdminCompanyDetailModal({
 
       {company ? (
         <Descriptions bordered column={1} size="small">
-          <Descriptions.Item label="公司编号">{company.organizationCode}</Descriptions.Item>
-          <Descriptions.Item label="公司全称">{company.name}</Descriptions.Item>
-          <Descriptions.Item label="公司简称">{renderText(company.shortName)}</Descriptions.Item>
-          <Descriptions.Item label="联系人姓名">
+          <Descriptions.Item label={t('adminCompanies.detail.companyCode')}>
+            {company.organizationCode}
+          </Descriptions.Item>
+          <Descriptions.Item label={t('adminCompanies.detail.fullName')}>
+            {company.name}
+          </Descriptions.Item>
+          <Descriptions.Item label={t('adminCompanies.detail.shortName')}>
+            {renderText(company.shortName)}
+          </Descriptions.Item>
+          <Descriptions.Item label={t('adminCompanies.detail.contactName')}>
             {renderText(company.contactName)}
           </Descriptions.Item>
-          <Descriptions.Item label="联系电话">{renderText(company.contactPhone)}</Descriptions.Item>
-          <Descriptions.Item label="公司邮箱">{renderText(company.contactEmail)}</Descriptions.Item>
-          <Descriptions.Item label="地址">{renderText(company.address)}</Descriptions.Item>
-          <Descriptions.Item label="备注">{renderText(company.remark)}</Descriptions.Item>
-          <Descriptions.Item label="公司启用">
+          <Descriptions.Item label={t('adminCompanies.detail.contactPhone')}>
+            {renderText(company.contactPhone)}
+          </Descriptions.Item>
+          <Descriptions.Item label={t('adminCompanies.detail.email')}>
+            {renderText(company.contactEmail)}
+          </Descriptions.Item>
+          <Descriptions.Item label={t('adminCompanies.detail.address')}>
+            {renderText(company.address)}
+          </Descriptions.Item>
+          <Descriptions.Item label={t('adminCompanies.detail.remark')}>
+            {renderText(company.remark)}
+          </Descriptions.Item>
+          <Descriptions.Item label={t('adminCompanies.detail.enabled')}>
             <Tag color={company.status === 'ACTIVE' ? 'success' : 'default'}>
-              {ADMIN_COMPANY_STATUS_LABELS[company.status]}
+              {adminCompanyStatusLabel(company.status, t)}
             </Tag>
           </Descriptions.Item>
-          <Descriptions.Item label="提供维修服务">
+          <Descriptions.Item label={t('adminCompanies.detail.repairService')}>
             <Tag color={company.isServiceProvider ? 'blue' : 'default'}>
-              {company.isServiceProvider ? '是' : '否'}
+              {company.isServiceProvider ? t('adminCompanies.yes') : t('adminCompanies.no')}
             </Tag>
           </Descriptions.Item>
-          <Descriptions.Item label="公司类别">
-            {ADMIN_COMPANY_KIND_LABELS[company.kind]}
+          <Descriptions.Item label={t('adminCompanies.detail.kind')}>
+            {adminCompanyKindLabel(company.kind, t)}
           </Descriptions.Item>
-          <Descriptions.Item label="管理名单">
-            {company.isManagedCompany ? '受管公司' : '非受管（客户手填）'}
+          <Descriptions.Item label={t('adminCompanies.detail.managedList')}>
+            {company.isManagedCompany
+              ? t('adminCompanies.detail.managed')
+              : t('adminCompanies.detail.unmanaged')}
           </Descriptions.Item>
-          <Descriptions.Item label="二级管理员账号">
-            {renderBinding(company.isManagedCompany, binding)}
+          <Descriptions.Item label={t('adminCompanies.detail.levelTwo')}>
+            {renderBinding(company.isManagedCompany, binding, t)}
           </Descriptions.Item>
-          <Descriptions.Item label="创建时间">
+          <Descriptions.Item label={t('adminCompanies.detail.createdAt')}>
             {formatDateTimeText(company.createdAt)}
           </Descriptions.Item>
-          <Descriptions.Item label="最近更新">
+          <Descriptions.Item label={t('adminCompanies.detail.updatedAt')}>
             {formatDateTimeText(company.updatedAt)}
           </Descriptions.Item>
         </Descriptions>

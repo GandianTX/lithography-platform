@@ -3,6 +3,8 @@
 import { CombinedGraphQLErrors, ServerError, ServerParseError } from '@apollo/client/errors';
 import type { GraphQLFormattedError } from 'graphql';
 
+import { type MessageKey, translateNow } from '@/shared/i18n';
+
 export type GraphQLIngressErrorType = 'network' | 'http' | 'graphql' | 'auth' | 'malformed';
 
 type GraphQLIngressErrorContext = {
@@ -50,6 +52,26 @@ export class GraphQLIngressError extends Error {
 
 export function isGraphQLIngressError(error: unknown): error is GraphQLIngressError {
   return error instanceof GraphQLIngressError;
+}
+
+const INGRESS_MESSAGE_KEYS: Record<GraphQLIngressErrorType, MessageKey> = {
+  network: 'common.ingress.network',
+  http: 'common.ingress.http',
+  graphql: 'common.ingress.graphql',
+  auth: 'common.ingress.auth',
+  malformed: 'common.ingress.malformed',
+};
+
+/**
+ * 按当前界面语言输出入口错误文案。
+ *
+ * `GraphQLIngressError.userMessage` 保留原中文契约，避免改变既有消费方与测试；
+ * 需要展示给用户的固定界面文案统一走这里，保证中英文动态切换后的错误态无中文残留。
+ */
+export function localizedIngressUserMessage(error: unknown): string {
+  return isGraphQLIngressError(error)
+    ? translateNow(INGRESS_MESSAGE_KEYS[error.type])
+    : translateNow('common.ingress.unknown');
 }
 
 /**

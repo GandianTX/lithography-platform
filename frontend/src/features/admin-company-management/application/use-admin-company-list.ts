@@ -14,7 +14,8 @@
 
 import { useCallback, useEffect, useReducer, useRef, useState } from 'react';
 
-import { isGraphQLIngressError } from '@/shared/graphql';
+import { isGraphQLIngressError, localizedIngressUserMessage } from '@/shared/graphql';
+import { translateNow } from '@/shared/i18n';
 
 import {
   fetchAdminCompanies,
@@ -92,7 +93,9 @@ type AdminCompanyListAction =
   | { type: 'load-failed'; requestId: number; message: string };
 
 function toListUserMessage(error: unknown): string {
-  return isGraphQLIngressError(error) ? error.userMessage : '公司档案加载失败，请稍后重试。';
+  return isGraphQLIngressError(error)
+    ? localizedIngressUserMessage(error)
+    : translateNow('adminCompanies.error.listLoadFailed');
 }
 
 function adminCompanyListReducer(

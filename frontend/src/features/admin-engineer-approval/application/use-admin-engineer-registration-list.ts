@@ -13,7 +13,8 @@
 
 import { useCallback, useEffect, useReducer, useRef, useState } from 'react';
 
-import { isGraphQLIngressError } from '@/shared/graphql';
+import { isGraphQLIngressError, localizedIngressUserMessage } from '@/shared/graphql';
+import { translateNow } from '@/shared/i18n';
 
 import { fetchAdminEngineerRegistrations } from '../infrastructure/admin-engineer-approval-adapter';
 
@@ -74,7 +75,9 @@ type ListAction =
   | { type: 'load-failed'; requestId: number; message: string };
 
 function toListUserMessage(error: unknown): string {
-  return isGraphQLIngressError(error) ? error.userMessage : '注册审批队列加载失败，请稍后重试。';
+  return isGraphQLIngressError(error)
+    ? localizedIngressUserMessage(error)
+    : translateNow('adminEngineerApproval.error.listLoadFailed');
 }
 
 function listReducer(

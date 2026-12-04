@@ -3,6 +3,7 @@
 import { AdminEngineerApprovalPanel } from '@/features/admin-engineer-approval';
 import { useAuthSession } from '@/features/auth-session';
 
+import { useI18n } from '@/shared/i18n';
 import { PageHeader } from '@/shared/ui/page-header';
 
 /**
@@ -12,15 +13,16 @@ import { PageHeader } from '@/shared/ui/page-header';
  * 一级全范围、二级仅本公司均由服务端按请求期查库结果独立裁决。
  */
 export function AdminEngineerApprovalsPage() {
+  const { t } = useI18n();
   const sessionState = useAuthSession();
   const adminLevel = sessionState.session?.adminLevel ?? null;
 
   return (
     <div className="page-stack">
       <PageHeader
-        description="审核工程师注册申请：批准后开通账号与公司成员关系，拒绝时需填写原因。"
+        description={t('adminPage.approvals.description')}
         eyebrow="Engineer Approval"
-        title="工程师注册审批"
+        title={t('adminPage.approvals.title')}
       />
 
       <AdminEngineerApprovalPanel adminLevel={adminLevel} />

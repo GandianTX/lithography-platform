@@ -3,6 +3,7 @@
 import { AdminUserManagementPanel } from '@/features/admin-user-management';
 import { sampleCurrentAuthSessionIdentity, useAuthSession } from '@/features/auth-session';
 
+import { useI18n } from '@/shared/i18n';
 import { PageHeader } from '@/shared/ui/page-header';
 
 /**
@@ -13,6 +14,7 @@ import { PageHeader } from '@/shared/ui/page-header';
  * 一级全范围、二级仅本公司均由服务端按请求期查库结果独立裁决。
  */
 export function AdminUsersPage() {
+  const { t } = useI18n();
   const sessionState = useAuthSession();
   const adminLevel = sessionState.session?.adminLevel ?? null;
   const identity = sampleCurrentAuthSessionIdentity();
@@ -22,9 +24,9 @@ export function AdminUsersPage() {
   return (
     <div className="page-stack">
       <PageHeader
-        description="查看范围内普通用户账号，按需启用、停用或重置为默认密码。"
+        description={t('adminPage.users.description')}
         eyebrow="User Management"
-        title="用户管理"
+        title={t('adminPage.users.title')}
       />
 
       {/* 身份/等级变化即重挂载：在途请求与短生命周期凭据 state 一并丢弃 */}

@@ -13,7 +13,8 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
-import { isGraphQLIngressError } from '@/shared/graphql';
+import { isGraphQLIngressError, localizedIngressUserMessage } from '@/shared/graphql';
+import { translateNow } from '@/shared/i18n';
 
 import { fetchAdminCompanyAdminBinding } from '../infrastructure/admin-company-adapter';
 
@@ -31,7 +32,7 @@ type AdminCompanyBindingSnapshot = {
 };
 
 const MAX_CONCURRENT_BINDING_REQUESTS = 4;
-const FALLBACK_MESSAGE = '绑定状态加载失败，可重试。';
+const FALLBACK_MESSAGE_KEY = 'adminCompanies.error.bindingsLoadFailed' as const;
 const EMPTY_ENTRIES: Readonly<Record<number, AdminCompanyBindingEntry>> = {};
 const EMPTY_SNAPSHOT: AdminCompanyBindingSnapshot = { entries: EMPTY_ENTRIES, key: '' };
 const LOADING_ENTRY: AdminCompanyBindingEntry = { status: 'loading' };
@@ -96,7 +97,9 @@ export function useAdminCompanyAdminBindings(params: {
 
           entry = {
             status: 'failed',
-            message: isGraphQLIngressError(error) ? error.userMessage : FALLBACK_MESSAGE,
+            message: isGraphQLIngressError(error)
+              ? localizedIngressUserMessage(error)
+              : translateNow(FALLBACK_MESSAGE_KEY),
           };
         }
 

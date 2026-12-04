@@ -10,6 +10,7 @@
 
 import { Alert, Form, Input, Modal } from 'antd';
 
+import { useI18n } from '@/shared/i18n';
 import { useStaleSubmitGuard } from '@/shared/ui/dialog-session';
 
 import {
@@ -39,6 +40,7 @@ export function AdminEngineerRejectModal({
   submitting,
   target,
 }: AdminEngineerRejectModalProps) {
+  const { t } = useI18n();
   const [form] = Form.useForm<RejectFormValues>();
   const {
     captureSubmitSeq,
@@ -66,12 +68,16 @@ export function AdminEngineerRejectModal({
 
   return (
     <Modal
-      cancelText="取消"
+      cancelText={t('adminEngineerApproval.reject.cancel')}
       confirmLoading={submitting}
       destroyOnHidden
-      okText="确认拒绝"
+      okText={t('adminEngineerApproval.reject.confirm')}
       open={target !== null}
-      title={target ? `拒绝申请：${target.applicantNickname}` : '拒绝申请'}
+      title={
+        target
+          ? t('adminEngineerApproval.reject.titleWithName', { name: target.applicantNickname })
+          : t('adminEngineerApproval.reject.title')
+      }
       onCancel={() => {
         invalidateInFlightSubmit();
         onCancel();
@@ -85,8 +91,8 @@ export function AdminEngineerRejectModal({
         onFinish={(values) => void handleFinish(values)}
       >
         <Form.Item<RejectFormValues>
-          extra="拒绝原因会展示给申请人，用于其修改后重新提交。"
-          label="拒绝原因"
+          extra={t('adminEngineerApproval.reject.extra')}
+          label={t('adminEngineerApproval.reject.label')}
           name="reviewComment"
           rules={[
             {
@@ -101,7 +107,7 @@ export function AdminEngineerRejectModal({
           <Input.TextArea
             autoSize={{ maxRows: 5, minRows: 3 }}
             maxLength={ADMIN_ENGINEER_REVIEW_COMMENT_MAX_LENGTH}
-            placeholder="填写拒绝原因"
+            placeholder={t('adminEngineerApproval.reject.placeholder')}
           />
         </Form.Item>
 

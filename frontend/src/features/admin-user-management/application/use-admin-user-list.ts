@@ -15,6 +15,7 @@
 import { useCallback, useEffect, useReducer, useRef, useState } from 'react';
 
 import { isGraphQLIngressError } from '@/shared/graphql';
+import { translateNow } from '@/shared/i18n';
 
 import { fetchAdminUsers } from '../infrastructure/admin-user-adapter';
 
@@ -84,7 +85,9 @@ type AdminUserListAction =
   | { type: 'load-failed'; requestId: number; message: string };
 
 function toListUserMessage(error: unknown): string {
-  return isGraphQLIngressError(error) ? error.userMessage : '用户列表加载失败，请稍后重试。';
+  return isGraphQLIngressError(error)
+    ? error.userMessage
+    : translateNow('adminUsers.list.loadFailed');
 }
 
 function adminUserListReducer(

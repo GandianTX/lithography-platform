@@ -12,6 +12,8 @@
 
 import { Alert, Button, Descriptions, Input, message, Modal, Space, Tag } from 'antd';
 
+import { type Translate, useI18n } from '@/shared/i18n';
+
 import type { AdminCompanyCredentialView } from '../application/admin-company-management.types';
 
 export type AdminCompanyReissueTarget = {
@@ -38,28 +40,34 @@ export function AdminCompanyCredentialConfirmModal({
   submitting,
   target,
 }: AdminCompanyCredentialConfirmModalProps) {
+  const { t } = useI18n();
+
   return (
     <Modal
-      cancelText="取消"
+      cancelText={t('adminCompanies.credential.cancel')}
       confirmLoading={submitting}
       destroyOnHidden
-      okText="确认补发"
+      okText={t('adminCompanies.credential.confirm')}
       open={target !== null}
-      title="补发二级管理员临时密码"
+      title={t('adminCompanies.credential.title')}
       onCancel={onCancel}
       onOk={onConfirm}
     >
       <div className="flex flex-col gap-3">
         <Descriptions bordered column={1} size="small">
-          <Descriptions.Item label="目标公司">{target?.companyName ?? '—'}</Descriptions.Item>
-          <Descriptions.Item label="管理员账号">{target?.loginName ?? '—'}</Descriptions.Item>
+          <Descriptions.Item label={t('adminCompanies.credential.targetCompany')}>
+            {target?.companyName ?? '—'}
+          </Descriptions.Item>
+          <Descriptions.Item label={t('adminCompanies.credential.adminAccount')}>
+            {target?.loginName ?? '—'}
+          </Descriptions.Item>
         </Descriptions>
 
         <Alert
           showIcon
           type="warning"
-          message="补发会立即作废旧口令与旧登录会话"
-          description="仅当该账号仍待首次改密时可用；本次生成的新临时口令只在成功弹窗中显示一次。"
+          message={t('adminCompanies.credential.warningMessage')}
+          description={t('adminCompanies.credential.warningDescription')}
         />
 
         {errorMessage ? <Alert message={errorMessage} showIcon type="error" /> : null}
@@ -68,12 +76,12 @@ export function AdminCompanyCredentialConfirmModal({
   );
 }
 
-async function copyCredentialText(text: string): Promise<void> {
+async function copyCredentialText(text: string, t: Translate): Promise<void> {
   try {
     await navigator.clipboard.writeText(text);
-    message.success('临时密码已复制。');
+    message.success(t('adminCompanies.success.copy'));
   } catch {
-    message.error('复制失败，请手动选择文本复制。');
+    message.error(t('adminCompanies.success.copyFailure'));
   }
 }
 
@@ -86,30 +94,35 @@ export function AdminCompanyCredentialModal({
   credential,
   onClose,
 }: AdminCompanyCredentialModalProps) {
+  const { t } = useI18n();
   const temporaryPassword = credential?.temporaryPassword ?? null;
 
   return (
     <Modal
       cancelButtonProps={{ style: { display: 'none' } }}
       destroyOnHidden
-      okText="我已记录并关闭"
+      okText={t('adminCompanies.credential.close')}
       open={credential !== null}
-      title="二级管理员账号凭据"
+      title={t('adminCompanies.credential.titleCredential')}
       onCancel={onClose}
       onOk={onClose}
     >
       <div className="flex flex-col gap-3">
         <Descriptions bordered column={1} size="small">
-          <Descriptions.Item label="目标公司">
+          <Descriptions.Item label={t('adminCompanies.credential.targetCompany')}>
             {credential?.organizationName ?? '—'}
           </Descriptions.Item>
-          <Descriptions.Item label="管理员账号">{credential?.loginName ?? '—'}</Descriptions.Item>
-          <Descriptions.Item label="昵称">{credential?.nickname ?? '—'}</Descriptions.Item>
-          <Descriptions.Item label="账号状态">
+          <Descriptions.Item label={t('adminCompanies.credential.adminAccount')}>
+            {credential?.loginName ?? '—'}
+          </Descriptions.Item>
+          <Descriptions.Item label={t('adminCompanies.credential.nickname')}>
+            {credential?.nickname ?? '—'}
+          </Descriptions.Item>
+          <Descriptions.Item label={t('adminCompanies.credential.accountStatus')}>
             {credential?.mustChangePassword ? (
-              <Tag color="warning">待首次改密</Tag>
+              <Tag color="warning">{t('adminCompanies.binding.pending')}</Tag>
             ) : (
-              <Tag color="success">已改密</Tag>
+              <Tag color="success">{t('adminCompanies.binding.changed')}</Tag>
             )}
           </Descriptions.Item>
         </Descriptions>
@@ -119,15 +132,19 @@ export function AdminCompanyCredentialModal({
             <Alert
               showIcon
               type="warning"
-              message="本次临时密码只显示一次"
-              description="请现在交付给对应管理员；关闭、刷新或离开本页后无法再次查看。账号下次登录会被要求立即改密。"
+              message={t('adminCompanies.credential.onceMessage')}
+              description={t('adminCompanies.credential.onceDescription')}
             />
 
             <div className="flex flex-col gap-2">
-              <span className="text-text-secondary text-sm">临时密码</span>
+              <span className="text-text-secondary text-sm">
+                {t('adminCompanies.credential.tempPassword')}
+              </span>
               <Space.Compact style={{ width: '100%' }}>
                 <Input readOnly value={temporaryPassword} />
-                <Button onClick={() => void copyCredentialText(temporaryPassword)}>复制</Button>
+                <Button onClick={() => void copyCredentialText(temporaryPassword, t)}>
+                  {t('adminCompanies.credential.copy')}
+                </Button>
               </Space.Compact>
             </div>
           </>
@@ -135,11 +152,11 @@ export function AdminCompanyCredentialModal({
           <Alert
             showIcon
             type="info"
-            message="本次未返回新的临时密码"
+            message={t('adminCompanies.credential.noNewMessage')}
             description={
               credential?.replayed
-                ? '该响应为已提交结果回放，只提供安全信息。若该账号仍待首次改密，可在公司详情中补发一次新的临时密码。'
-                : '服务端未返回可用口令。若该账号仍待首次改密，可在公司详情中补发。'
+                ? t('adminCompanies.credential.noNewReplayedDesc')
+                : t('adminCompanies.credential.noNewMissingDesc')
             }
           />
         )}

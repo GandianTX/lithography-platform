@@ -18,6 +18,7 @@
  */
 
 import { executeGraphQL, readGraphQLErrorDetail } from '@/shared/graphql';
+import { type MessageKey, translateNow } from '@/shared/i18n';
 
 import type {
   AdminCompanyAdminAccountDetail,
@@ -229,16 +230,16 @@ const DOMAIN_ERROR_REASON_OVERRIDES: CommandReasonMap = {
   ORGANIZATION_MANAGEMENT_CREDENTIAL_REISSUE_NOT_ALLOWED: 'credential-not-allowed',
 };
 
-const FALLBACK_MESSAGE_BY_REASON: Record<AdminCompanyCommandFailureReason, string> = {
-  'credential-conflict': '目标公司与绑定账号不一致或尚未绑定，请刷新列表后重试。',
-  'credential-not-allowed': '目标当前不可补发或重置，请刷新列表确认绑定状态。',
-  'duplicate-code': '公司编号冲突，请重试。',
-  forbidden: '当前身份无权执行该操作。',
-  'invalid-input': '输入不符合要求，请检查后重新提交。',
-  'load-failed': '公司档案加载失败，请稍后重试。',
-  'not-found': '目标公司不存在或已被删除，请刷新列表。',
-  'save-failed': '公司档案保存失败，请稍后重试。',
-  'submission-conflict': '本次提交内容与已提交记录不一致，请刷新后重试。',
+const FALLBACK_MESSAGE_KEY_BY_REASON: Record<AdminCompanyCommandFailureReason, MessageKey> = {
+  'credential-conflict': 'adminCompanies.error.credentialConflict',
+  'credential-not-allowed': 'adminCompanies.error.credentialNotAllowed',
+  'duplicate-code': 'adminCompanies.error.duplicateCode',
+  forbidden: 'adminCompanies.error.forbidden',
+  'invalid-input': 'adminCompanies.error.invalidInput',
+  'load-failed': 'adminCompanies.error.loadFailed',
+  'not-found': 'adminCompanies.error.notFound',
+  'save-failed': 'adminCompanies.error.saveFailed',
+  'submission-conflict': 'adminCompanies.error.submissionConflict',
 };
 
 function toCommandFailure(
@@ -259,7 +260,7 @@ function toCommandFailure(
   return {
     ok: false,
     reason,
-    message: detail.errorMessage ?? FALLBACK_MESSAGE_BY_REASON[reason],
+    message: detail.errorMessage ?? translateNow(FALLBACK_MESSAGE_KEY_BY_REASON[reason]),
   };
 }
 

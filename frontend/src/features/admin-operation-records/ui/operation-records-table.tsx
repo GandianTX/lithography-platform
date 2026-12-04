@@ -124,7 +124,7 @@ export function OperationRecordsTable({ items }: { items: OperationRecordItem[] 
         <span className="whitespace-nowrap text-xs">{formatDateTimeText(value)}</span>
       ),
       title: t('operationRecords.column.time'),
-      width: 150,
+      width: '14%',
     },
     {
       dataIndex: 'actorNickname',
@@ -144,14 +144,14 @@ export function OperationRecordsTable({ items }: { items: OperationRecordItem[] 
         </div>
       ),
       title: t('operationRecords.column.actor'),
-      width: 140,
+      width: '12%',
     },
     {
       dataIndex: 'organizationName',
       key: 'organizationName',
       render: (value: string | null) => <span className="text-xs">{value ?? SUMMARY_DASH}</span>,
       title: t('operationRecords.column.organization'),
-      width: 140,
+      width: '13%',
     },
     {
       dataIndex: 'operation',
@@ -160,7 +160,7 @@ export function OperationRecordsTable({ items }: { items: OperationRecordItem[] 
         <span className="text-xs">{t(`operationRecords.operation.${value}`)}</span>
       ),
       title: t('operationRecords.column.operation'),
-      width: 120,
+      width: '19%',
     },
     {
       dataIndex: 'targetId',
@@ -178,7 +178,7 @@ export function OperationRecordsTable({ items }: { items: OperationRecordItem[] 
         );
       },
       title: t('operationRecords.column.target'),
-      width: 180,
+      width: '11%',
     },
     {
       dataIndex: 'result',
@@ -187,7 +187,7 @@ export function OperationRecordsTable({ items }: { items: OperationRecordItem[] 
         <StatusPill tone={RESULT_TONE[value]}>{t(`operationRecords.result.${value}`)}</StatusPill>
       ),
       title: t('operationRecords.column.result'),
-      width: 100,
+      width: '9%',
     },
     {
       dataIndex: 'detail',
@@ -207,16 +207,19 @@ export function OperationRecordsTable({ items }: { items: OperationRecordItem[] 
         );
       },
       title: t('operationRecords.column.summary'),
+      width: '22%',
     },
   ];
 
   return (
-    <Table<OperationRecordItem>
-      columns={columns}
-      dataSource={items}
-      pagination={false}
-      rowKey="eventId"
-      scroll={{ x: 900 }}
-    />
+    <div className="operation-records-table">
+      <Table<OperationRecordItem>
+        columns={columns}
+        dataSource={items}
+        pagination={false}
+        rowKey="eventId"
+        scroll={{ x: 900 }}
+      />
+    </div>
   );
 }
