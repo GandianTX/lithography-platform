@@ -1337,7 +1337,7 @@ test.describe('mocked admin document database - knowledge base visual baseline (
     await expect(filterToggle).toHaveAttribute('aria-expanded', 'true');
     await expect(page.getByText('角色筛选')).toBeVisible();
     await expect(page.getByText('状态筛选')).toBeVisible();
-    await expect(page.getByRole('button', { name: '清除筛选' })).toBeVisible();
+    await expect(page.getByRole('button', { name: '清空筛选' })).toBeVisible();
     await shoot('kb-shared-admin-users-filter-open-1440x900.png');
     await filterToggle.click();
     await expect(filterToggle).toHaveAttribute('aria-expanded', 'false');
