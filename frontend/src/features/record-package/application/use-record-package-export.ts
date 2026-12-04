@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useReducer, useRef } from 'react';
 
 import { isGraphQLIngressError } from '@/shared/graphql';
+import { translateNow } from '@/shared/i18n';
 
 import type {
   RecordPackageExportEntry,
@@ -103,7 +104,7 @@ export function useRecordPackageExport(sessionKey?: number | null) {
       } catch (error) {
         const message = isGraphQLIngressError(error)
           ? error.userMessage
-          : '记录包导出失败，请稍后重试。';
+          : translateNow('p07.recordPackage.exportFailed');
         dispatch({ type: 'run-failed', requestId, message });
         return { ok: false as const, message };
       }

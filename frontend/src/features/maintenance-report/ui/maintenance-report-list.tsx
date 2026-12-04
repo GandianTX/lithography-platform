@@ -116,7 +116,7 @@ export function MaintenanceReportList() {
       dataIndex: 'status',
       key: 'status',
       render: (status: MaintenanceReportSummary['status']) => (
-        <Tag color={status === 'DRAFT' ? 'gold' : 'green'}>{t(reportStatusLabelKey(status))}</Tag>
+        <Tag color={status === 'DRAFT' ? 'gold' : 'blue'}>{t(reportStatusLabelKey(status))}</Tag>
       ),
     },
     {

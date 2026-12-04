@@ -699,21 +699,23 @@ function EditorBody({
         <Alert type="warning" showIcon title={t('maintenanceReport.modelsUnavailable')} />
       ) : null}
 
-      <MaintenanceReportFormView
-        attachmentActions={attachmentActions}
-        canEdit={loaded.canEdit}
-        form={session.form}
-        issues={session.issues}
-        models={models}
-        saveError={saveError ?? submitError}
-        saveMessage={flash ?? saveMessage}
-        saving={session.saving}
-        onChange={session.setForm}
-        onConfirmDiscardBranch={confirmDiscardBranch}
-        onSubmitFormal={loaded.canEdit ? handleFormalSubmit : undefined}
-        onSaveDraft={handleSaveDraft}
-        submitting={session.saving}
-      />
+      <div className="maintenance-report-form">
+        <MaintenanceReportFormView
+          attachmentActions={attachmentActions}
+          canEdit={loaded.canEdit}
+          form={session.form}
+          issues={session.issues}
+          models={models}
+          saveError={saveError ?? submitError}
+          saveMessage={flash ?? saveMessage}
+          saving={session.saving}
+          onChange={session.setForm}
+          onConfirmDiscardBranch={confirmDiscardBranch}
+          onSubmitFormal={loaded.canEdit ? handleFormalSubmit : undefined}
+          onSaveDraft={handleSaveDraft}
+          submitting={session.saving}
+        />
+      </div>
 
       {/* R062/R050 附件状态与原件列表；上传入口已由表单底部操作区同排渲染。 */}
       <Space orientation="vertical" size="small" style={{ width: '100%' }}>

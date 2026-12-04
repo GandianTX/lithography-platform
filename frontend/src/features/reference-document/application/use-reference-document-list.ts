@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useReducer, useRef } from 'react';
 
 import { isGraphQLIngressError } from '@/shared/graphql';
+import { translateNow } from '@/shared/i18n';
 
 import type {
   ReferenceDocumentListFilter,
@@ -47,7 +48,7 @@ type ReferenceDocumentListAction =
 function toListUserMessage(error: unknown): string {
   return isGraphQLIngressError(error)
     ? error.userMessage
-    : '历史维修记录列表加载失败，请稍后重试。';
+    : translateNow('p07.refDoc.listLoadFailed');
 }
 
 function referenceDocumentListReducer(

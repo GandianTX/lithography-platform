@@ -2,6 +2,8 @@
 
 import { DatePicker } from 'antd';
 
+import { useI18n } from '@/shared/i18n';
+
 import type { AdminCreatedAtRangeState } from './admin-created-at-range';
 
 type AdminCreatedAtFilterProps = {
@@ -14,11 +16,12 @@ type AdminCreatedAtFilterProps = {
  * ISO 边界由前端构造，服务端只做 from ≤ to 与有效日期校验（S2 M-03 裁定）。
  */
 export function AdminCreatedAtFilter({ value, onChange }: AdminCreatedAtFilterProps) {
+  const { t } = useI18n();
   return (
     <DatePicker.RangePicker
       allowEmpty={[true, true]}
       onChange={(dates) => onChange(dates)}
-      placeholder={['创建时间起', '创建时间止']}
+      placeholder={[t('adminOrders.dateFrom'), t('adminOrders.dateTo')]}
       value={value}
     />
   );

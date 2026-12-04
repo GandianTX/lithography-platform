@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useReducer, useRef } from 'react';
 
 import { isGraphQLIngressError, readGraphQLErrorDetail } from '@/shared/graphql';
-import type { MessageKey } from '@/shared/i18n';
+import { type MessageKey, translateNow } from '@/shared/i18n';
 
 import type {
   RecordPackageCheckResult,
@@ -179,7 +179,7 @@ export function useRecordPackageImport(sessionKey?: number | null) {
     } catch (error) {
       const { message, messageKey } = resolveRecordPackageFailure(
         error,
-        '记录包检查失败，请稍后重试。',
+        translateNow('p07.recordPackage.inspectFailed'),
       );
       dispatch({ type: 'check-failed', requestId, message, messageKey });
       return { ok: false as const, message };
@@ -190,11 +190,17 @@ export function useRecordPackageImport(sessionKey?: number | null) {
     // 双击互斥：同步闸门先判（同一批次内的两次点击看到的仍是旧状态，
     // 只靠状态快照拦不住）⇒ 第二次调用直接返回，不发第二个导入请求。
     if (importingRef.current) {
-      return { ok: false as const, message: '记录包正在导入，请勿重复提交。' };
+      return {
+        ok: false as const,
+        message: translateNow('p07.recordPackage.duplicateImport'),
+      };
     }
     const current = stateRef.current;
     if (current.status !== 'checked') {
-      return { ok: false as const, message: '请先完成安全预检再确认导入。' };
+      return {
+        ok: false as const,
+        message: translateNow('p07.recordPackage.precheckRequired'),
+      };
     }
 
     importingRef.current = true;
@@ -218,7 +224,7 @@ export function useRecordPackageImport(sessionKey?: number | null) {
     } catch (error) {
       const { message, messageKey } = resolveRecordPackageFailure(
         error,
-        '记录包导入失败，请稍后重试。',
+        translateNow('p07.recordPackage.importFailed'),
       );
       dispatch({ type: 'import-failed', requestId, message, messageKey });
       return { ok: false as const, message };

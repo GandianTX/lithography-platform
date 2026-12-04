@@ -4,65 +4,84 @@ import type { TableColumnsType } from 'antd';
 import { Alert, Button, Card, Empty, Pagination, Skeleton, Table } from 'antd';
 import { useNavigate } from 'react-router';
 
+import { type MessageKey, type Translate, useI18n } from '@/shared/i18n';
 import { formatDateTimeText } from '@/shared/ui/format-date-time';
 
 import { usePendingOwnershipList } from '../application/use-pending-ownership-list';
 import type { ReferenceDocumentListItem } from '../infrastructure/reference-document.types';
-import { REFERENCE_DOCUMENT_TYPE_LABELS } from '../infrastructure/reference-document.types';
 
 import { buildPendingOwnershipDetailPath } from './reference-document-paths';
 
-/** 来源类型展示（与普通资料库列表同口径） */
-const SOURCE_KIND_LABELS: Record<string, string> = {
-  INDEPENDENT_REPORT: '独立报告',
-  WORK_ORDER_SUMMARY: '工单总结',
-  MATERIAL: '普通资料',
+const DOCUMENT_TYPE_MESSAGE_KEYS: Record<string, MessageKey> = {
+  CHECKLIST: 'referenceDocuments.documentType.CHECKLIST',
+  ERROR_CODE_MANUAL: 'referenceDocuments.documentType.ERROR_CODE_MANUAL',
+  MAINTENANCE_GUIDE: 'referenceDocuments.documentType.MAINTENANCE_GUIDE',
+  SAFETY_STANDARD: 'referenceDocuments.documentType.SAFETY_STANDARD',
 };
 
-/**
- * 归属待核实清单列定义（任务 07 R061-01）：只展示后端真实字段；
- * 上传者与所属公司即「现有归属线索」（R061-01 显示待确认条目及现有线索），
- * 长文本列统一 AntD `ellipsis`（与普通资料库列表一致）。
- */
-const columns: TableColumnsType<ReferenceDocumentListItem> = [
-  { dataIndex: 'title', key: 'title', ellipsis: true, title: '文档标题', width: 260 },
-  {
-    dataIndex: 'documentType',
-    key: 'documentType',
-    render: (value: string) => REFERENCE_DOCUMENT_TYPE_LABELS[value] ?? value,
-    title: '文档类型',
-    width: 130,
-  },
-  {
-    key: 'sourceKind',
-    render: (_value, record) => SOURCE_KIND_LABELS[record.sourceKind] ?? record.sourceKind,
-    title: '来源',
-    width: 120,
-  },
-  { dataIndex: 'creatorNickname', key: 'creatorNickname', title: '现有上传者', width: 120 },
-  {
-    dataIndex: 'organizationName',
-    key: 'organizationName',
-    ellipsis: true,
-    title: '现有所属公司',
-    width: 180,
-  },
-  {
-    dataIndex: 'originalFilename',
-    key: 'originalFilename',
-    ellipsis: true,
-    render: (value: string | null) => value ?? '纯文本',
-    title: '原始文件名',
-    width: 160,
-  },
-  {
-    dataIndex: 'createdAt',
-    key: 'createdAt',
-    render: (value: string) => formatDateTimeText(value),
-    title: '创建时间',
-    width: 180,
-  },
-];
+/** 来源类型展示（与普通资料库列表同口径） */
+const SOURCE_KIND_MESSAGE_KEYS: Record<string, MessageKey> = {
+  INDEPENDENT_REPORT: 'referenceDocuments.sourceKind.INDEPENDENT_REPORT',
+  WORK_ORDER_SUMMARY: 'referenceDocuments.sourceKind.WORK_ORDER_SUMMARY',
+  MATERIAL: 'referenceDocuments.sourceKind.MATERIAL',
+};
+
+function toColumns(t: Translate): TableColumnsType<ReferenceDocumentListItem> {
+  return [
+    {
+      dataIndex: 'title',
+      key: 'title',
+      ellipsis: true,
+      title: t('pendingOwnership.column.title'),
+      width: 260,
+    },
+    {
+      dataIndex: 'documentType',
+      key: 'documentType',
+      render: (value: string) =>
+        DOCUMENT_TYPE_MESSAGE_KEYS[value] ? t(DOCUMENT_TYPE_MESSAGE_KEYS[value]) : value,
+      title: t('referenceDocuments.grouped.documentType'),
+      width: 130,
+    },
+    {
+      key: 'sourceKind',
+      render: (_value, record) =>
+        SOURCE_KIND_MESSAGE_KEYS[record.sourceKind]
+          ? t(SOURCE_KIND_MESSAGE_KEYS[record.sourceKind])
+          : record.sourceKind,
+      title: t('referenceDocuments.grouped.source'),
+      width: 120,
+    },
+    {
+      dataIndex: 'creatorNickname',
+      key: 'creatorNickname',
+      title: t('pendingOwnership.column.creator'),
+      width: 120,
+    },
+    {
+      dataIndex: 'organizationName',
+      key: 'organizationName',
+      ellipsis: true,
+      title: t('pendingOwnership.column.organization'),
+      width: 180,
+    },
+    {
+      dataIndex: 'originalFilename',
+      key: 'originalFilename',
+      ellipsis: true,
+      render: (value: string | null) => value ?? t('referenceDocuments.grouped.plainText'),
+      title: t('referenceDocuments.grouped.originalFilename'),
+      width: 160,
+    },
+    {
+      dataIndex: 'createdAt',
+      key: 'createdAt',
+      render: (value: string) => formatDateTimeText(value),
+      title: t('referenceDocuments.grouped.createdAt'),
+      width: 180,
+    },
+  ];
+}
 
 /**
  * 归属待核实列表面板（任务 07 R061-01，一级管理员专用入口）。
@@ -76,8 +95,10 @@ const columns: TableColumnsType<ReferenceDocumentListItem> = [
  *   这里按失败态展示。
  */
 export function PendingOwnershipReferenceDocumentList() {
+  const { t } = useI18n();
   const navigate = useNavigate();
   const { state, goToPage, reload } = usePendingOwnershipList();
+  const columns = toColumns(t);
 
   return (
     <Card>
@@ -88,7 +109,7 @@ export function PendingOwnershipReferenceDocumentList() {
           <Alert
             action={
               <Button onClick={reload} size="small">
-                重试
+                {t('referenceDocuments.retry')}
               </Button>
             }
             showIcon
@@ -98,7 +119,7 @@ export function PendingOwnershipReferenceDocumentList() {
         ) : null}
 
         {state.status === 'ready' && state.total === 0 ? (
-          <Empty description="暂无归属待核实资料。" />
+          <Empty description={t('pendingOwnership.empty')} />
         ) : null}
 
         {state.status === 'ready' && state.total > 0 ? (
@@ -117,10 +138,12 @@ export function PendingOwnershipReferenceDocumentList() {
                 size="small"
               />
             ) : (
-              <Empty description="当前页暂无数据，请翻页返回。" />
+              <Empty description={t('referenceDocuments.currentPageEmpty')} />
             )}
             <div className="flex items-center justify-between">
-              <span className="text-text-secondary text-sm">共 {state.total} 条</span>
+              <span className="text-text-secondary text-sm">
+                {t('referenceDocuments.total', { count: state.total })}
+              </span>
               <Pagination
                 current={state.page}
                 onChange={goToPage}

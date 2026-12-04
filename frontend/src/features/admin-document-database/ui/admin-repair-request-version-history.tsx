@@ -161,7 +161,7 @@ function diffPanels(
 function statusTone(kind: StepChangeKind | PanelChangeKind): string {
   switch (kind) {
     case 'added':
-      return 'green';
+      return 'blue';
     case 'removed':
       return 'red';
     case 'moved':

@@ -2,7 +2,8 @@
 
 import { useCallback, useEffect, useReducer, useRef } from 'react';
 
-import { isGraphQLIngressError } from '@/shared/graphql';
+import { isGraphQLIngressError, localizedIngressUserMessage } from '@/shared/graphql';
+import { translateNow } from '@/shared/i18n';
 
 import type {
   AdminAiConversationDetail,
@@ -61,7 +62,7 @@ function createAdminDetailReducer<TDetail>() {
 }
 
 function toDetailUserMessage(error: unknown, fallback: string): string {
-  return isGraphQLIngressError(error) ? error.userMessage : fallback;
+  return isGraphQLIngressError(error) ? localizedIngressUserMessage(error) : fallback;
 }
 
 function useAdminDetail<TDetail>(
@@ -149,7 +150,7 @@ export function useAdminRepairRequestSummary(requestId: number | null) {
   return useAdminDetail<AdminRepairRequestSummary>(
     (target) => fetchAdminRepairRequestSummary(target),
     requestId,
-    '维修申请详情加载失败，请稍后重试。',
+    translateNow('adminRepairRequest.error.detailLoadFailed'),
   );
 }
 
@@ -158,7 +159,7 @@ export function useAdminAiReportDetail(reportId: number | null) {
   return useAdminDetail<AdminAiReportDetail>(
     (target) => fetchAdminAiReportDetail(target),
     reportId,
-    'AI 报告详情加载失败，请稍后重试。',
+    translateNow('adminRepairRequest.error.aiReportLoadFailed'),
   );
 }
 
@@ -189,7 +190,10 @@ export function useAdminAiConversationMessages(conversationId: number | null, pa
       dispatch({
         type: 'load-failed',
         requestId,
-        message: toDetailUserMessage(error, '会话消息加载失败，请稍后重试。'),
+        message: toDetailUserMessage(
+          error,
+          translateNow('adminRepairRequest.error.sessionMessagesLoadFailed'),
+        ),
       });
     }
   }, []);
@@ -237,7 +241,10 @@ export function useAdminAiConversationDetail(conversationId: number | null) {
       dispatch({
         type: 'load-failed',
         requestId,
-        message: toDetailUserMessage(error, '会话详情加载失败，请稍后重试。'),
+        message: toDetailUserMessage(
+          error,
+          translateNow('adminRepairRequest.error.sessionDetailLoadFailed'),
+        ),
       });
     }
   }, []);

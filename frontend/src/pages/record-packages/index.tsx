@@ -22,7 +22,7 @@ export function RecordPackagesPage() {
   const sessionKey = session?.accountId ?? null;
 
   return (
-    <div className="page-stack">
+    <div className="page-stack record-packages-page">
       <PageHeader
         description={t('recordPackage.description')}
         eyebrow={t('recordPackage.eyebrow')}

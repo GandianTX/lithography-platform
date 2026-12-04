@@ -15,6 +15,8 @@
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { createTranslator, I18nContext } from '@/shared/i18n';
+
 import type {
   AdminListPage,
   AdminRepairRequestListItem,
@@ -119,6 +121,31 @@ beforeEach(() => {
 });
 
 describe('AdminRepairRequestsTab（R3/R7 S5 知识库卡容器）', () => {
+  it('updates table, status and filter labels when the language changes', async () => {
+    const context = (language: 'zh-CN' | 'en') => ({
+      language,
+      setLanguage: () => undefined,
+      t: createTranslator(language),
+    });
+    const { rerender } = render(
+      <I18nContext.Provider value={context('zh-CN')}>
+        <AdminRepairRequestsTab />
+      </I18nContext.Provider>,
+    );
+    await screen.findByText('RR-20260901-001');
+    rerender(
+      <I18nContext.Provider value={context('en')}>
+        <AdminRepairRequestsTab />
+      </I18nContext.Provider>,
+    );
+    expect(screen.getByRole('columnheader', { name: 'Request number' })).toBeInTheDocument();
+    expect(screen.getAllByText('Awaiting assignment')).toHaveLength(2);
+    expect(screen.getAllByText('Open')).toHaveLength(2);
+    fireEvent.click(screen.getByRole('button', { name: 'Filter' }));
+    expect(screen.getByPlaceholderText('Search by customer or company')).toBeInTheDocument();
+    expect(screen.getByPlaceholderText('Created from')).toBeInTheDocument();
+  });
+
   it('主搜索在卡内工具区，loading 骨架在同一知识库卡内', async () => {
     const { container } = render(<AdminRepairRequestsTab />);
 

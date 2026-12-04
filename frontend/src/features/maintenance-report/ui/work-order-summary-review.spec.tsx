@@ -36,7 +36,7 @@ const navigateMock = vi.fn();
 
 async function clickExportMenuItem(format: 'word' | 'pdf') {
   fireEvent.click(await screen.findByRole('button', { name: /导\s*出/ }));
-  const label = format === 'word' ? /导\s*出\s*为\s*Word/ : /导\s*出\s*为\s*PDF/;
+  const label = format === 'word' ? /导\s*出\s*Word/ : /导\s*出\s*PDF/;
   fireEvent.click(await screen.findByText(label));
 }
 

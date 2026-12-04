@@ -246,12 +246,12 @@ export function ReferenceDocumentDetailPanel({
                   ? t('refDocDetail.contentSource.FROZEN_REPORT')
                   : t('refDocDetail.label.originalContent')}
               <span className="text-text-secondary ml-2">
-                （
-                {t(
-                  CONTENT_SOURCE_LABEL_KEYS[detail.contentSource] ??
-                    'refDocDetail.contentSource.ORIGINAL',
-                )}
-                ）
+                {t('p07.refDocDetail.contentSourceSuffix', {
+                  value: t(
+                    CONTENT_SOURCE_LABEL_KEYS[detail.contentSource] ??
+                      'refDocDetail.contentSource.ORIGINAL',
+                  ),
+                })}
               </span>
             </Descriptions.Item>
             <Descriptions.Item label={t('refDocDetail.label.documentType')}>

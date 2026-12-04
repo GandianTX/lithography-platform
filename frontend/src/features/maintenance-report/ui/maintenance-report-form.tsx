@@ -210,9 +210,7 @@ export function MaintenanceReportFormView({
       <Col lg={19} xs={24}>
         <Space orientation="vertical" size="large" style={{ width: '100%' }}>
           <div className="maintenance-report-top-actions">
-            <div className="polish-scope-note">
-              <Alert type="info" showIcon title={t('maintenanceReport.currentStepHint')} />
-            </div>
+            <Alert type="info" showIcon title={t('maintenanceReport.currentStepHint')} />
             {actionButtons}
           </div>
 

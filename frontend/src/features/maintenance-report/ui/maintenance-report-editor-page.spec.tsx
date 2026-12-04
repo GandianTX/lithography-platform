@@ -17,7 +17,7 @@ const navigateMock = vi.fn();
 
 async function clickExportMenuItem(format: 'word' | 'pdf') {
   fireEvent.click(screen.getByRole('button', { name: /导\s*出/ }));
-  const label = format === 'word' ? /导\s*出\s*为\s*Word/ : /导\s*出\s*为\s*PDF/;
+  const label = format === 'word' ? /导\s*出\s*Word/ : /导\s*出\s*PDF/;
   fireEvent.click(await screen.findByText(label));
 }
 
@@ -227,7 +227,7 @@ describe('MaintenanceReportEditorPage 导出', () => {
     });
 
     fireEvent.click(screen.getByRole('button', { name: /导\s*出/ }));
-    const item = await screen.findByText(/导\s*出\s*为\s*Word/);
+    const item = await screen.findByText(/导\s*出\s*Word/);
     fireEvent.click(item);
     fireEvent.click(item);
     await waitFor(() => {
