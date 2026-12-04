@@ -1329,7 +1329,7 @@ test.describe('mocked admin document database - knowledge base visual baseline (
     expect(await readAvatarRadius('.table-container .user-avatar')).toBe('12px');
     // SUPER_ADMIN 行继续只读：当前行写入口只有启停与重置密码，均禁用
     const superAdminRow = page.getByRole('row', { name: /系统管理员/ });
-    await expect(superAdminRow.getByRole('button', { name: '启停' })).toBeDisabled();
+    await expect(superAdminRow.getByRole('button', { name: /启\s*停/ })).toBeDisabled();
     await expect(superAdminRow.getByRole('button', { name: '重置密码' })).toBeDisabled();
 
     // 展开筛选：条件在搜索工具栏下方展开/收起
