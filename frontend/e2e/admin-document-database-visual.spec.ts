@@ -1322,15 +1322,7 @@ test.describe('mocked admin document database - knowledge base visual baseline (
     await shoot('kb-shared-admin-users-1440x900.png');
 
     // 分组列只用后端真实字段
-    for (const header of [
-      '用户信息',
-      '联系方式',
-      '所属公司',
-      '角色',
-      '账号状态',
-      '创建时间 / 最近更新',
-      '操作',
-    ]) {
+    for (const header of ['账户', '联系方式', '公司', '角色', '状态', '创建 / 更新时间', '操作']) {
       await expect(page.getByRole('columnheader', { name: header })).toBeVisible();
     }
     // 行内方形头像（12px 圆角，禁止圆形）
