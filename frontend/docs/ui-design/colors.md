@@ -98,6 +98,7 @@ AI 区域的小号说明文字仍使用 `--ant-color-text`、`--ant-color-text-s
 - `--demo-*`：Demo 根样式中的紫青语义变量；`--kdm-*`：KnowDesk 细化动效与文字变量；`--polish-*`：本项目补充的中性色、阴影与状态变量。
 - `--status-ok-*`、`colorSuccess`、`colorSuccessBg` 改为蓝紫语义，不再用绿色表达成功/启用；警告仍为琥珀色，错误仍为红色，并同时保留文字或图标。
 - 主按钮 10px、卡片 18px、紧凑控件 10px，对应 AntD `theme.token.borderRadius*`，旧 8px/6px 规则仅保留在历史 V44 基线文档中，不作为本次验收值。
+- 2026-12-04 第六轮 Q02 实测补充：普通表格表头首格左上圆角为 14px（Demo 计算值 `14px 0px 0px`），由 `frontend/src/index.css` 的 `.app-main .ant-table .ant-table-thead > tr > th:first-child` 单独收窄覆盖 `borderRadiusLG=18px`；卡片 18px 与资料库紧凑表首末表头 0px 不随之改变，三者不可混为一项。
 - 背景图来自用户提供的 Demo，已本地化为 `public/brand/lithography-wafer.webp` 与 `public/brand/lithography-brand.webp`（WebP 压缩，43KB / 22KB）；不把 Demo 的 8.8MB 单文件、模拟数据或演示脚本带入产品。2026-12-02 第三轮进一步从品牌背景中移除素材自带的静态 LF 徽章，只保留 DOM 中的真实 `.brand-mark`，背景保留 Demo 波形/线路与右侧可操作折叠按钮空间。
 
 新增颜色必须先在本文档登记，再写入 `src/index.css` 的受控 token 区和 `scripts/lint-colors.mjs` 白名单；组件侧只消费变量与 `color-mix()`。

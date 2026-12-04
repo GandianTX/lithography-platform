@@ -4313,6 +4313,13 @@ body {
   font-weight: 650;
 }
 
+/* 2026-12-04 第六轮 Q02：表头首末格圆角对齐 Demo 实测 14px。
+   AntD token.borderRadiusLG=18px 会注入 --ant-table-header-border-radius；
+   这里只在 .app-main 作用域覆盖该变量，卡片 18px 与资料库紧凑表显式的 0px 不受影响。 */
+.app-main .ant-table.app-theme {
+  --ant-table-header-border-radius: 14px;
+}
+
 .ant-tag {
   border-radius: 7px;
   font-size: 1rem;
@@ -5075,26 +5082,35 @@ body {
   animation: none;
 }
 
-/* 不让 .page-stack 这个唯一直接子级整体入场；只让其中真实页头/卡片分块错峰渐入。 */
+/* 不让 .page-stack 这个唯一直接子级整体入场；只让其中真实页头/卡片分块错峰渐入。
+   2026-12-04 第六轮 Q03：按 Demo 实测对齐为 800ms / 70ms 阶梯 / translateY(26px)，
+   缓动沿用 --kdm-ease（cubic-bezier(0.2,0.8,0.2,1)）。退出 180ms 与 80ms 背景停留不变。 */
 .app-main[data-route-transition='entering'] > * > * {
-  animation: polish-block-in 0.52s var(--kdm-ease) both;
+  animation: polish-block-in 0.8s var(--kdm-ease) both;
 }
 
 .app-main[data-route-transition='entering'] > * > *:nth-child(1) {
-  /* 首帧已经经过一帧的淡入，避免浏览器动画启动时多停留几帧空背景。 */
-  animation-delay: -16ms;
+  animation-delay: 0ms;
 }
 
 .app-main[data-route-transition='entering'] > * > *:nth-child(2) {
-  animation-delay: 40ms;
+  animation-delay: 70ms;
 }
 
 .app-main[data-route-transition='entering'] > * > *:nth-child(3) {
-  animation-delay: 80ms;
+  animation-delay: 140ms;
 }
 
-.app-main[data-route-transition='entering'] > * > *:nth-child(n + 4) {
-  animation-delay: 120ms;
+.app-main[data-route-transition='entering'] > * > *:nth-child(4) {
+  animation-delay: 210ms;
+}
+
+.app-main[data-route-transition='entering'] > * > *:nth-child(5) {
+  animation-delay: 280ms;
+}
+
+.app-main[data-route-transition='entering'] > * > *:nth-child(n + 6) {
+  animation-delay: 350ms;
 }
 
 /* 客户工作区的两张并列主表单各自入场，避免整个网格作为一块出现。 */
@@ -5110,27 +5126,27 @@ body {
   .customer-workspace-grid
   > .customer-workspace-detail-pane,
 .app-main[data-route-transition='entering'] > .page-stack > .grid > * {
-  animation: polish-block-in 0.52s var(--kdm-ease) both;
+  animation: polish-block-in 0.8s var(--kdm-ease) both;
 }
 
 .app-main[data-route-transition='entering']
   .customer-workspace-grid
   > .customer-workspace-list-pane {
-  animation-delay: 40ms;
+  animation-delay: 70ms;
 }
 
 .app-main[data-route-transition='entering']
   .customer-workspace-grid
   > .customer-workspace-detail-pane {
-  animation-delay: 80ms;
+  animation-delay: 140ms;
 }
 
 .app-main[data-route-transition='entering'] > .page-stack > .grid > :nth-child(odd) {
-  animation-delay: 40ms;
+  animation-delay: 70ms;
 }
 
 .app-main[data-route-transition='entering'] > .page-stack > .grid > :nth-child(even) {
-  animation-delay: 80ms;
+  animation-delay: 140ms;
 }
 
 @keyframes polish-page-out {
@@ -5147,7 +5163,7 @@ body {
 @keyframes polish-block-in {
   0% {
     opacity: 0;
-    transform: translateY(12px);
+    transform: translateY(26px);
   }
   100% {
     opacity: 1;
