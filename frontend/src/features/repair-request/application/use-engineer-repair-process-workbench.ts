@@ -2,6 +2,8 @@
 
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 
+import { translateNow } from '@/shared/i18n';
+
 import type {
   CloseRepairRequestResult,
   DownloadRepairProcessFileResult,
@@ -43,12 +45,6 @@ type StagedFileState = {
   file: StagedRepairProcessFile;
   instance: EditInstance;
 };
-
-const STAGED_DISCARD_NOTICE =
-  '上一编辑对象的上传文件未带入当前编辑，也未随保存提交；服务端暂存文件未被删除，如需使用请重新上传。';
-
-const STAGED_SUBMIT_PENDING_NOTICE =
-  '上一编辑对象上传的原件已随保存请求提交，结果尚待确认；本地引用未带入当前编辑。前端不会取消已发出的请求，文件可能已绑定，请刷新详情确认。';
 
 type ProcessReload = (options?: {
   shouldApply?: () => boolean;
@@ -234,9 +230,11 @@ export function useEngineerRepairProcessWorkbench(
         const pendingSubmit = pendingSubmitsRef.current.get(instanceKey(previousStaged.instance));
         setStaged(null);
         setStagedDiscardNotice(
-          pendingSubmit && pendingSubmit.file.fileId === previousStaged.file.fileId
-            ? STAGED_SUBMIT_PENDING_NOTICE
-            : STAGED_DISCARD_NOTICE,
+          translateNow(
+            pendingSubmit && pendingSubmit.file.fileId === previousStaged.file.fileId
+              ? 'p07.workbench.stagedSubmitPending'
+              : 'p07.workbench.stagedDiscard',
+          ),
         );
       } else {
         setStagedDiscardNotice(null);

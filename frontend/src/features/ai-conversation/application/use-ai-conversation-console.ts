@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 
 import { isGraphQLIngressError, readGraphQLErrorDetail } from '@/shared/graphql';
+import { translateNow } from '@/shared/i18n';
 
 import type {
   AiConversationDetail,
@@ -61,7 +62,7 @@ export function useAiConversationConsole() {
     if (isGraphQLIngressError(error)) {
       return error.message;
     }
-    return error instanceof Error ? error.message : '请求失败，请稍后重试';
+    return error instanceof Error ? error.message : translateNow('p07.ai.requestFailed');
   };
 
   const loadConversations = useCallback(async () => {
@@ -129,12 +130,18 @@ export function useAiConversationConsole() {
     async (question: string) => {
       const conversationId = state.selectedId;
       if (conversationId === null) {
-        setState((current) => ({ ...current, errorMessage: '请先选择或新建一个会话' }));
+        setState((current) => ({
+          ...current,
+          errorMessage: translateNow('p07.ai.selectConversation'),
+        }));
         return;
       }
       const trimmed = question.trim();
       if (trimmed.length === 0) {
-        setState((current) => ({ ...current, errorMessage: '问题正文不能为空' }));
+        setState((current) => ({
+          ...current,
+          errorMessage: translateNow('ai.panel.error.emptyQuestion'),
+        }));
         return;
       }
 

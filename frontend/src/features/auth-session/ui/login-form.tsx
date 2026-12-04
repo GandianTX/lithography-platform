@@ -129,10 +129,10 @@ export function LoginForm({ onAuthenticated, secondaryActions }: LoginFormProps)
 
       <Form.Item>
         <div className="login-actions">
+          {secondaryActions}
           <Button htmlType="submit" loading={isSubmitting} type="primary">
             {t('auth.login')}
           </Button>
-          {secondaryActions}
         </div>
       </Form.Item>
     </Form>

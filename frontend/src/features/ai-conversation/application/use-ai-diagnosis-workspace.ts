@@ -13,7 +13,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 
 import { base64ToBlob, saveBlobAsFile } from '@/shared/download';
-import { useI18n } from '@/shared/i18n';
+import { translateNow, useI18n } from '@/shared/i18n';
 
 import { parseAiVisualization } from '../domain/ai-visualization';
 import type {
@@ -654,7 +654,8 @@ export function useAiDiagnosisWorkspace() {
           ...(ownsDraft ? { draft: '' } : {}),
           activeQuestionUuid: result.questionUuid,
           generating: result.status === 'PENDING' || result.status === 'RUNNING',
-          errorMessage: result.dispatchStatus === 'FAILED' ? '本轮派发失败，可重试本轮。' : null,
+          errorMessage:
+            result.dispatchStatus === 'FAILED' ? translateNow('p07.ai.dispatchFailed') : null,
         }));
         const detail = await getMyAiConversation(conversationId);
         if (sessionToken !== conversationEpoch.current || turnToken !== turnEpoch.current) {
@@ -688,7 +689,7 @@ export function useAiDiagnosisWorkspace() {
             ...(ownsDraft ? { draft: '' } : {}),
             activeQuestionUuid: confirmed.questionUuid,
             generating: !isTerminalStatus(confirmed.status),
-            noticeMessage: '提交结果不明，已按原问题核对，服务端已受理。',
+            noticeMessage: translateNow('p07.ai.submitUnknown'),
           }));
           const detail = await getMyAiConversation(conversationId);
           if (sessionToken === conversationEpoch.current && turnToken === turnEpoch.current) {
@@ -729,14 +730,17 @@ export function useAiDiagnosisWorkspace() {
     async (questionUuid: string) => {
       const conversationId = state.selectedId;
       if (conversationId === null) {
-        setState((current) => ({ ...current, errorMessage: '请先选择或新建一个会话' }));
+        setState((current) => ({
+          ...current,
+          errorMessage: translateNow('p07.ai.selectConversation'),
+        }));
         return null;
       }
       const turn = state.conversation?.turns.find((item) => item.questionUuid === questionUuid);
       if (turn === undefined || turn.analysisStatus !== 'FAILED' || turn.answer !== null) {
         setState((current) => ({
           ...current,
-          errorMessage: '只有失败且未保存回答的轮次可以重试',
+          errorMessage: translateNow('p07.ai.retryEligibility'),
         }));
         return null;
       }
@@ -770,7 +774,8 @@ export function useAiDiagnosisWorkspace() {
           retrying: false,
           retryingQuestionUuid: null,
           generating: result.status === 'PENDING' || result.status === 'RUNNING',
-          errorMessage: result.dispatchStatus === 'FAILED' ? '本轮派发失败，可重试本轮。' : null,
+          errorMessage:
+            result.dispatchStatus === 'FAILED' ? translateNow('p07.ai.dispatchFailed') : null,
         }));
         const detail = await getMyAiConversation(conversationId);
         if (sessionToken !== conversationEpoch.current || turnToken !== turnEpoch.current) {
@@ -803,7 +808,7 @@ export function useAiDiagnosisWorkspace() {
   const retryCurrentTurn = useCallback(async () => {
     const questionUuid = state.activeQuestionUuid;
     if (questionUuid === null) {
-      setState((current) => ({ ...current, errorMessage: '没有可重试的轮次' }));
+      setState((current) => ({ ...current, errorMessage: translateNow('p07.ai.noRetryTurn') }));
       return null;
     }
     return await retryTurn(questionUuid);
@@ -819,7 +824,7 @@ export function useAiDiagnosisWorkspace() {
     const conversationId = state.selectedId;
     const questionUuid = state.activeQuestionUuid;
     if (conversationId === null || questionUuid === null) {
-      setState((current) => ({ ...current, errorMessage: '没有可查询的轮次' }));
+      setState((current) => ({ ...current, errorMessage: translateNow('p07.ai.noQueryTurn') }));
       return;
     }
     setState((current) => ({ ...current, errorMessage: null, noticeMessage: null }));
@@ -846,13 +851,16 @@ export function useAiDiagnosisWorkspace() {
       });
       const blob = base64ToBlob(payload.contentBase64, payload.mimeType);
       if (blob.size === 0) {
-        throw new Error('导出产物为空，请稍后重试');
+        throw new Error(translateNow('p07.ai.exportEmpty'));
       }
       saveBlobAsFile(blob, payload.filename);
       setState((previous) => ({
         ...previous,
         exporting: false,
-        noticeMessage: `已导出 ${payload.filename}（版本 v${payload.contentVersion}）`,
+        noticeMessage: translateNow('p07.ai.exportNotice', {
+          filename: payload.filename,
+          version: payload.contentVersion,
+        }),
       }));
     } catch (error) {
       setState((previous) => ({

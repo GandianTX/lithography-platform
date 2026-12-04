@@ -1,5 +1,7 @@
 // src/features/repair-request/infrastructure/repair-request-read.types.ts
 
+import type { MessageKey } from '@/shared/i18n';
+
 /**
  * 维修申请公共读模型的前端契约类型（与后端 PR #A 落地的读 DTO 逐字段对齐）。
  *
@@ -12,10 +14,10 @@
 /** 处理状态枚举（后端共享层正式 GraphQL 枚举，裁定 4；数据库值仍为 PENDING / RESOLVED） */
 export type EngineerResolutionStatus = 'PENDING' | 'RESOLVED';
 
-/** 处理状态显示映射（公共展示口径，不强行共用整张表格） */
-export const RESOLUTION_STATUS_LABELS: Record<EngineerResolutionStatus, string> = {
-  PENDING: '处理中',
-  RESOLVED: '已解决',
+/** 处理状态文案键（公共展示口径，不强行共用整张表格） */
+export const RESOLUTION_STATUS_LABELS: Record<EngineerResolutionStatus, MessageKey> = {
+  PENDING: 'status.resolution.PENDING',
+  RESOLVED: 'status.resolution.RESOLVED',
 };
 
 export type RepairRequestEquipmentModel = {

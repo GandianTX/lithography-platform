@@ -2,6 +2,8 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 
+import { translateNow } from '@/shared/i18n';
+
 import {
   clearStoredUpstreamAccess,
   readStoredUpstreamAccess,
@@ -152,7 +154,7 @@ export function useUpstreamAccess(options: UseUpstreamAccessOptions) {
   const login = useCallback(
     async (input: UpstreamAccessLoginInput) => {
       if (!accountId) {
-        throw new Error('当前登录账号尚未就绪，请稍后再试。');
+        throw new Error(translateNow('p07.upstream.notReady'));
       }
 
       const normalizedLoginId = input.loginId.trim();
@@ -203,10 +205,10 @@ export function useUpstreamAccess(options: UseUpstreamAccessOptions) {
           clearStoredUpstreamAccess();
           setKeepAliveFailure({
             message: isExpiredUpstreamAccessError(error)
-              ? 'upstream access 已失效，请重新授权后继续。'
+              ? translateNow('p07.upstream.expired')
               : resolveUpstreamAccessErrorMessage(
                   error,
-                  'upstream access 刷新失败，请重新授权后继续。',
+                  translateNow('p07.upstream.refreshFailed'),
                 ),
             upstreamLoginId: accessToRefresh.upstreamLoginId,
           });

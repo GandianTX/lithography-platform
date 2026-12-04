@@ -215,8 +215,9 @@ export function AccountSettingsPanel({
         footer={null}
         onCancel={closeDialog}
         open={activeDialog === 'profile'}
+        rootClassName="account-settings-dialog"
         title={t('account.profileCard')}
-        width={640}
+        width={520}
       >
         {state.status === 'ready' ? (
           <AccountProfileForm
@@ -232,8 +233,9 @@ export function AccountSettingsPanel({
         forceRender
         onCancel={closeDialog}
         open={activeDialog === 'password'}
+        rootClassName="account-settings-dialog"
         title={t('account.passwordCard')}
-        width={560}
+        width={520}
       >
         <ChangePasswordForm
           onSucceeded={onPasswordChangeSucceeded}

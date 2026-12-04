@@ -262,10 +262,10 @@ export function RegisterEngineerForm() {
         </Form.Item>
 
         <div className="register-actions">
+          <Button onClick={() => navigate('/login')}>{t('register.backLogin')}</Button>
           <Button htmlType="submit" loading={isSubmitting} type="primary">
             {t('register.submitEngineer')}
           </Button>
-          <Button onClick={() => navigate('/login')}>{t('register.backLogin')}</Button>
         </div>
       </Form>
     </div>

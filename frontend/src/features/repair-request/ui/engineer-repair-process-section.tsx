@@ -17,7 +17,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Alert, Button, Form, Input, Popconfirm, Select, Tag, Timeline } from 'antd';
 
-import { useI18n } from '@/shared/i18n';
+import { type MessageKey, translateNow, useI18n } from '@/shared/i18n';
 import { REPAIR_HANDLING_RESULT_OPTIONS } from '@/shared/ui/repair-request-status-labels';
 
 import {
@@ -36,8 +36,10 @@ import type {
 import { RepairProcessEntryView } from './repair-process-entry-view';
 
 /** 五项处理结果文案与管理员侧共用 shared 真源，避免两套中文全称 */
-const HANDLING_RESULT_OPTIONS: Array<{ value: RepairRequestHandlingResult; label: string }> =
-  REPAIR_HANDLING_RESULT_OPTIONS;
+const HANDLING_RESULT_OPTIONS: Array<{
+  value: RepairRequestHandlingResult;
+  label: MessageKey;
+}> = REPAIR_HANDLING_RESULT_OPTIONS;
 
 function requiresReason(result: RepairRequestHandlingResult | undefined): boolean {
   return result === 'INTERRUPTED' || result === 'UNREPAIRABLE';
@@ -65,13 +67,13 @@ const PROCESS_FILE_MAX_BYTES = 20_000_000;
 function validateProcessFile(file: File): string | null {
   const extension = file.name.split('.').pop()?.toLowerCase() ?? '';
   if (!PROCESS_FILE_ACCEPTED_EXTENSIONS.includes(extension)) {
-    return '不支持该文件类型，请选择 PDF、Word、Excel、PPT、图片、TXT、MD 或 CSV。';
+    return translateNow('p07.process.fileUnsupported');
   }
   if (file.size === 0) {
-    return '原件不能为空，请重新选择。';
+    return translateNow('p07.process.fileEmpty');
   }
   if (file.size > PROCESS_FILE_MAX_BYTES) {
-    return '原件不能超过 20 MB，请压缩后重试。';
+    return translateNow('p07.process.fileTooLarge');
   }
   return null;
 }
@@ -101,6 +103,7 @@ function ProcessFeedbackAlert({
   readbackRetrying: boolean;
   onRetryReadback: () => void;
 }) {
+  const { t } = useI18n();
   // 保存成功会按既有合同退出编辑并清空 lastProcessResult；
   // 刷新失败提示必须独立于此存活，避免“保存成功但未刷新”被静默吞掉。
   if (readbackFailed) {
@@ -108,26 +111,26 @@ function ProcessFeedbackAlert({
       <Alert
         action={
           <Button disabled={readbackRetrying} onClick={onRetryReadback} size="small">
-            重试刷新
+            {t('p07.process.retryRefresh')}
           </Button>
         }
-        description="保存已成功，当前页面可能未刷新；请重试刷新以确认最新过程记录。"
+        description={t('p07.process.readbackDesc')}
         showIcon
-        title="内部维修过程已保存，但详情刷新失败。"
+        title={t('p07.process.readbackTitle')}
         type="warning"
       />
     );
   }
   if (!result) return null;
   if (result.ok) {
-    return <Alert showIcon title="内部维修过程已保存。" type="success" />;
+    return <Alert showIcon title={t('p07.process.saved')} type="success" />;
   }
   if (result.reason === 'conflict') {
     return (
       <Alert
         action={
           <Button onClick={onReload} size="small">
-            刷新详情
+            {t('p07.process.refreshDetail')}
           </Button>
         }
         showIcon
@@ -146,16 +149,17 @@ function CloseReadbackUnconfirmedAlert({
   onRetryReadback: () => void;
   readbackRetrying: boolean;
 }) {
+  const { t } = useI18n();
   return (
     <Alert
       action={
         <Button disabled={readbackRetrying} onClick={onRetryReadback} size="small">
-          重试刷新
+          {t('p07.process.retryRefresh')}
         </Button>
       }
-      description="结单已成功，当前页面尚未确认服务端的结束状态；内部维修过程与回复保持只读。请重试刷新。"
+      description={t('p07.process.closeReadbackDesc')}
       showIcon
-      title="工单已结单，但详情尚未确认。"
+      title={t('p07.process.closeReadbackTitle')}
       type="warning"
     />
   );
@@ -174,6 +178,7 @@ function CloseFeedbackAlert({
   readbackRetrying: boolean;
   onRetryReadback: () => void;
 }) {
+  const { t } = useI18n();
   if (!result) return null;
   if (result.ok) {
     if (readbackFailed) {
@@ -184,14 +189,14 @@ function CloseFeedbackAlert({
         />
       );
     }
-    return <Alert showIcon title="工单已结单，过程与回复已转为只读。" type="success" />;
+    return <Alert showIcon title={t('p07.process.closedReadOnly')} type="success" />;
   }
   if (result.reason === 'closed') {
     return (
       <Alert
         action={
           <Button onClick={onReload} size="small">
-            刷新详情
+            {t('p07.process.refreshDetail')}
           </Button>
         }
         showIcon
@@ -239,6 +244,7 @@ export function EngineerRepairProcessSection({
     scopeKey,
     writeEligible,
   });
+  const { t } = useI18n();
 
   const [form] = Form.useForm<ProcessFormValues>();
   const [editingEntry, setEditingEntry] = useState<EngineerRepairProcessEntry | null>(null);
@@ -284,7 +290,7 @@ export function EngineerRepairProcessSection({
    */
   const handleStartEdit = (entry: EngineerRepairProcessEntry) => {
     if (stagedFile && entry.fileId !== null) {
-      setEditBlockedMessage('该过程已有原件，编辑不能替换或移除；已有暂存原件请先保存为新增过程。');
+      setEditBlockedMessage(t('p07.process.editBlocked'));
       return;
     }
     setEditBlockedMessage(null);
@@ -330,7 +336,7 @@ export function EngineerRepairProcessSection({
 
   return (
     <section className="mt-5 border-t border-border pt-4">
-      <h4 className="mb-3 font-medium text-sm">内部维修过程</h4>
+      <h4 className="mb-3 font-medium text-sm">{t('p07.process.title')}</h4>
       <div className="flex flex-col gap-4">
         {processEntries.length > 0 ? (
           <Timeline
@@ -347,7 +353,7 @@ export function EngineerRepairProcessSection({
             }))}
           />
         ) : (
-          <div className="text-sm text-text-secondary">暂无内部维修过程。</div>
+          <div className="text-sm text-text-secondary">{t('p07.process.empty')}</div>
         )}
 
         {editBlockedMessage ? <Alert showIcon title={editBlockedMessage} type="warning" /> : null}
@@ -359,44 +365,58 @@ export function EngineerRepairProcessSection({
         {canWrite && !readOnly ? (
           <div className="flex flex-col gap-3">
             <div className="font-medium text-sm">
-              {editingEntry ? '编辑维修过程' : '新增维修过程'}
+              {t(editingEntry ? 'p07.process.editTitle' : 'p07.process.addTitle')}
             </div>
             <Form form={form} layout="vertical" onFinish={(values) => void handleSubmit(values)}>
               <Form.Item
-                label="执行操作"
+                label={t('p07.process.operationLabel')}
                 name="operationText"
-                rules={[{ message: '请填写执行操作。', required: true, whitespace: true }]}
+                rules={[
+                  { message: t('p07.process.operationRequired'), required: true, whitespace: true },
+                ]}
               >
-                <Input.TextArea disabled={saving} placeholder="记录实际执行的操作…" rows={3} />
+                <Input.TextArea
+                  disabled={saving}
+                  placeholder={t('p07.process.operationPlaceholder')}
+                  rows={3}
+                />
               </Form.Item>
-              <Form.Item label="测试事实" name="testResult">
-                <Input.TextArea disabled={saving} placeholder="记录测试结果（可选）…" rows={2} />
+              <Form.Item label={t('p07.process.testLabel')} name="testResult">
+                <Input.TextArea
+                  disabled={saving}
+                  placeholder={t('p07.process.testPlaceholder')}
+                  rows={2}
+                />
               </Form.Item>
               <Form.Item
-                label="事件时间（可选；留空使用服务端时间）"
+                label={t('p07.process.occurredLabel')}
                 name="occurredAt"
-                extra="人工填写时按本机时区转换为 ISO 时间保存。"
+                extra={t('p07.process.occurredExtra')}
               >
                 <Input disabled={saving} type="datetime-local" />
               </Form.Item>
 
               {editingEntry && editingEntry.fileId !== null ? (
                 <div className="mb-4 text-text-secondary text-xs">
-                  编辑不修改已绑定原件；如需追加另一份原件请新建过程记录。
+                  {t('p07.process.boundFileHint')}
                 </div>
               ) : (
                 <Form.Item
-                  extra="步骤：选择文件后自动上传为暂存 → 点击「保存过程」才把原件绑定到该记录。"
-                  label={editingEntry ? '补传原件（可选）' : '原件（可选）'}
+                  extra={t('p07.process.uploadExtra')}
+                  label={t(
+                    editingEntry ? 'p07.process.reuploadLabel' : 'p07.process.originalLabel',
+                  )}
                 >
                   <div className="flex flex-col gap-2">
                     {stagedFile ? (
                       <div className="flex flex-wrap items-center gap-2 rounded-lg border border-dashed border-[var(--panel-border)] p-3">
-                        <Tag color="orange">已上传暂存</Tag>
-                        <span className="text-text-secondary text-xs">未保存</span>
+                        <Tag color="orange">{t('p07.process.staged')}</Tag>
+                        <span className="text-text-secondary text-xs">
+                          {t('p07.process.unsaved')}
+                        </span>
                         <span className="text-sm">{stagedFile.originalFilename}</span>
                         <span className="text-text-secondary text-xs">
-                          {stagedFile.byteSize} 字节
+                          {t('p07.process.byteSize', { count: stagedFile.byteSize })}
                         </span>
                         <Button
                           disabled={saving}
@@ -408,7 +428,7 @@ export function EngineerRepairProcessSection({
                           size="small"
                           type="link"
                         >
-                          移除暂存
+                          {t('p07.process.removeStaged')}
                         </Button>
                       </div>
                     ) : (
@@ -425,7 +445,7 @@ export function EngineerRepairProcessSection({
                       >
                         <input
                           accept={PROCESS_FILE_ACCEPT}
-                          aria-label="选择过程原件"
+                          aria-label={t('p07.process.chooseFile')}
                           className="hidden"
                           disabled={saving || uploading}
                           onChange={(event) => void handleUpload(event.target.files?.[0])}
@@ -434,15 +454,14 @@ export function EngineerRepairProcessSection({
                         />
                         {uploading ? (
                           <>
-                            <Tag color="processing">上传中</Tag>
-                            <span className="text-sm">正在上传原件，请稍候…</span>
+                            <Tag color="processing">{t('p07.process.uploading')}</Tag>
+                            <span className="text-sm">{t('p07.process.uploadingHint')}</span>
                           </>
                         ) : (
                           <>
-                            <span className="text-sm font-medium">点击选择或拖拽文件到此处</span>
+                            <span className="text-sm font-medium">{t('p07.process.dropHint')}</span>
                             <span className="text-text-secondary text-xs">
-                              支持 PDF / Word / Excel / PPT / 图片 / TXT / MD / CSV，单个文件不超过
-                              20 MB。
+                              {t('p07.process.supportHint')}
                             </span>
                           </>
                         )}
@@ -450,7 +469,7 @@ export function EngineerRepairProcessSection({
                     )}
                     {stagedFile ? (
                       <div className="text-text-secondary text-xs">
-                        暂存尚未绑定：保存过程后才会出现在该记录的「已保存绑定」中，并可下载。
+                        {t('p07.process.stagedNotBound')}
                       </div>
                     ) : null}
                   </div>
@@ -468,17 +487,19 @@ export function EngineerRepairProcessSection({
 
               <div className="flex flex-wrap gap-2">
                 <Button htmlType="submit" loading={saving} type="primary">
-                  {editingEntry
-                    ? stagedFile
-                      ? '保存修改并绑定原件'
-                      : '保存修改'
-                    : stagedFile
-                      ? '保存过程并绑定原件'
-                      : '保存过程'}
+                  {t(
+                    editingEntry
+                      ? stagedFile
+                        ? 'p07.process.saveEditWithFile'
+                        : 'p07.process.saveEdit'
+                      : stagedFile
+                        ? 'p07.process.saveNewWithFile'
+                        : 'p07.process.saveNew',
+                  )}
                 </Button>
                 {editingEntry ? (
                   <Button disabled={saving} onClick={handleCancelEdit}>
-                    取消编辑
+                    {t('p07.process.cancelEdit')}
                   </Button>
                 ) : null}
               </div>
@@ -487,7 +508,9 @@ export function EngineerRepairProcessSection({
         ) : null}
 
         {readOnly ? (
-          <div className="text-sm text-text-secondary">工单已结单，内部维修过程只读。</div>
+          <div className="text-sm text-text-secondary">
+            {t('p07.process.closedProcessReadOnly')}
+          </div>
         ) : null}
       </div>
     </section>
@@ -567,7 +590,7 @@ export function EngineerRepairCloseSection({
   if (closedByMutation) {
     return (
       <section className="mt-5 border-t border-border pt-4">
-        <h4 className="mb-3 font-medium text-sm">结单</h4>
+        <h4 className="mb-3 font-medium text-sm">{t('p07.process.closeTitle')}</h4>
         <div className="flex flex-col gap-3">
           {lastCloseResult ? (
             <CloseFeedbackAlert
@@ -588,9 +611,7 @@ export function EngineerRepairCloseSection({
               readbackRetrying={closeReadbackRetrying}
             />
           )}
-          <div className="text-sm text-text-secondary">
-            工单已结单，内部维修过程与回复已转为只读。
-          </div>
+          <div className="text-sm text-text-secondary">{t('p07.process.closeReadOnlyText')}</div>
         </div>
       </section>
     );
@@ -598,7 +619,7 @@ export function EngineerRepairCloseSection({
 
   return (
     <section className="mt-5 border-t border-border pt-4">
-      <h4 className="mb-3 font-medium text-sm">结单</h4>
+      <h4 className="mb-3 font-medium text-sm">{t('p07.process.closeTitle')}</h4>
       <Form
         form={form}
         layout="vertical"
@@ -627,28 +648,41 @@ export function EngineerRepairCloseSection({
         }}
       >
         <Form.Item
-          label="处理结果"
+          label={t('engineerDetail.handlingResultLabel')}
           name="handlingResult"
-          rules={[{ message: '请选择处理结果。', required: true }]}
+          rules={[{ message: t('p07.process.resultRequired'), required: true }]}
         >
-          <Select disabled={closing} options={HANDLING_RESULT_OPTIONS} placeholder="选择处理结果" />
+          <Select
+            disabled={closing}
+            options={HANDLING_RESULT_OPTIONS.map((option) => ({
+              ...option,
+              label: t(option.label),
+            }))}
+            placeholder={t('p07.process.resultPlaceholder')}
+          />
         </Form.Item>
         <Form.Item
           extra={
-            requiresReason(selectedResult) ? '中断或无法修复时必须填写原因。' : '可填写补充说明。'
+            requiresReason(selectedResult)
+              ? t('p07.process.reasonRequiredHint')
+              : t('p07.process.reasonOptionalHint')
           }
-          label="结单原因"
+          label={t('engineerDetail.closureReasonLabel')}
           name="closureReason"
           rules={[
             {
               validator: (_rule, value: string | undefined) =>
                 requiresReason(selectedResult) && !value?.trim()
-                  ? Promise.reject(new Error('中断或无法修复时必须填写结单原因。'))
+                  ? Promise.reject(new Error(t('p07.process.reasonValidator')))
                   : Promise.resolve(),
             },
           ]}
         >
-          <Input.TextArea disabled={closing} placeholder="说明结单原因…" rows={3} />
+          <Input.TextArea
+            disabled={closing}
+            placeholder={t('p07.process.reasonPlaceholder')}
+            rows={3}
+          />
         </Form.Item>
         <CloseFeedbackAlert
           onReload={() => void reload()}
@@ -659,20 +693,14 @@ export function EngineerRepairCloseSection({
         />
         {closeVersionMissing ? (
           <div className="mb-3">
-            <Alert
-              showIcon
-              title="维修记录版本尚未就绪，请刷新详情后重新确认结单。"
-              type="warning"
-            />
+            <Alert showIcon title={t('p07.process.versionMissing')} type="warning" />
           </div>
         ) : null}
         {lastInterruptResult ? (
           <div className="mb-3">
             <Alert
               title={
-                lastInterruptResult.ok
-                  ? '已记录维修中断，工单未结单，仍可继续保存维修记录和回复。'
-                  : lastInterruptResult.message
+                lastInterruptResult.ok ? t('p07.process.interruptOk') : lastInterruptResult.message
               }
               showIcon
               type={lastInterruptResult.ok ? 'success' : 'error'}
@@ -697,13 +725,17 @@ export function EngineerRepairCloseSection({
          * 不展开确认、不记录维修版本，也不触发任何结单请求。
          */}
         <Popconfirm
-          cancelText="取消"
+          cancelText={t('common.cancel')}
           description={
             selectedResult === 'INTERRUPTED'
-              ? '记录中断不会结单，之后仍可继续处理。'
-              : '结单后内部过程与回复将只读，且不可再次结单。'
+              ? t('p07.process.interruptDesc')
+              : t('p07.process.closeDesc')
           }
-          okText={selectedResult === 'INTERRUPTED' ? '记录中断' : '确认结单'}
+          okText={t(
+            selectedResult === 'INTERRUPTED'
+              ? 'p07.process.interruptAction'
+              : 'p07.process.closeAction',
+          )}
           onConfirm={() => form.submit()}
           onOpenChange={(open) => {
             if (!open) {
@@ -722,11 +754,17 @@ export function EngineerRepairCloseSection({
           }}
           open={confirmOpen}
           title={
-            selectedResult === 'INTERRUPTED' ? '确认记录本次维修中断？' : '确认结单该维修申请？'
+            selectedResult === 'INTERRUPTED'
+              ? t('p07.process.interruptConfirm')
+              : t('p07.process.closeConfirm')
           }
         >
           <Button loading={closing} type="primary">
-            {selectedResult === 'INTERRUPTED' ? '记录中断' : '结单'}
+            {t(
+              selectedResult === 'INTERRUPTED'
+                ? 'p07.process.interruptAction'
+                : 'p07.process.closeButton',
+            )}
           </Button>
         </Popconfirm>
       </Form>

@@ -74,13 +74,14 @@ type ModelOptionsState =
   | { status: 'ready'; models: EquipmentModelOption[] };
 
 function WorkOrderProgressCell({ record }: { record: EngineerRepairRequestListItem }) {
+  const { t } = useI18n();
   const closureState = resolveRepairClosureState(record.closureStatus, record.closedAt);
   const closed = closureState === 'CLOSED';
   const resultLabel = record.handlingResult
-    ? REPAIR_HANDLING_RESULT_LABELS[record.handlingResult]
+    ? t(REPAIR_HANDLING_RESULT_LABELS[record.handlingResult])
     : null;
   const statusLabel = record.handlingStatus
-    ? REPAIR_HANDLING_STATUS_LABELS[record.handlingStatus]
+    ? t(REPAIR_HANDLING_STATUS_LABELS[record.handlingStatus])
     : null;
   const showResultText =
     resultLabel !== null && !(closed && record.handlingResult === 'INTERRUPTED');
@@ -99,15 +100,19 @@ function WorkOrderProgressCell({ record }: { record: EngineerRepairRequestListIt
       <span className="text-text-secondary text-xs">
         {closed
           ? record.closedAt
-            ? `结单于 ${formatDateTimeText(record.closedAt)}`
-            : '已结单'
+            ? t('p07.repairList.closedAt', { time: formatDateTimeText(record.closedAt) })
+            : t('engineerDetail.closureStatus.CLOSED')
           : closureState === 'UNKNOWN'
-            ? `结单状态未知 · 处理状态：${statusLabel ?? '未记录'}`
-            : `处理状态：${statusLabel ?? '未记录'}`}
+            ? t('p07.repairList.unknownWithStatus', {
+                status: statusLabel ?? t('engineerDetail.notRecorded'),
+              })
+            : t('p07.repairList.processingWithStatus', {
+                status: statusLabel ?? t('engineerDetail.notRecorded'),
+              })}
       </span>
       {record.latestResolutionStatus ? (
         <span className="flex flex-wrap items-center gap-1 text-text-tertiary text-xs">
-          <span>最后回复</span>
+          <span>{t('p07.repairList.lastReply')}</span>
           <ResolutionTag status={record.latestResolutionStatus} />
         </span>
       ) : null}
@@ -118,11 +123,13 @@ function WorkOrderProgressCell({ record }: { record: EngineerRepairRequestListIt
             ·
           </span>
           <span className="text-text-tertiary">
-            {record.acceptedAt ? formatDateTimeText(record.acceptedAt) : '尚未接单'}
+            {record.acceptedAt
+              ? formatDateTimeText(record.acceptedAt)
+              : t('p07.repairList.notAccepted')}
           </span>
         </span>
       ) : (
-        <span className="text-text-tertiary text-xs">尚未接单</span>
+        <span className="text-text-tertiary text-xs">{t('p07.repairList.notAccepted')}</span>
       )}
     </span>
   );
@@ -181,9 +188,11 @@ function createColumns(t: Translate): TableColumnsType<EngineerRepairRequestList
       key: 'equipment',
       render: (_value, record) => (
         <span className="flex min-w-0 flex-col gap-0.5">
-          <GroupPrimary
-            truncate
-          >{`${record.equipmentModel.modelName}（${record.equipmentModel.modelCode}）`}</GroupPrimary>
+          <GroupPrimary truncate>
+            {`${record.equipmentModel.modelName}${t('p07.common.parenPair', {
+              value: record.equipmentModel.modelCode,
+            })}`}
+          </GroupPrimary>
           <span className="text-text-secondary text-xs">{record.errorCode}</span>
         </span>
       ),
