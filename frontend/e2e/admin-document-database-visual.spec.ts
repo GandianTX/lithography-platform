@@ -132,6 +132,15 @@ const KB_BASELINE = {
       lineHeight: '24px',
       padding: '12px 9px',
     },
+    // AI 会话记录含会话摘要与操作按钮，当前 Demo 同样走 16px/24px/12px 9px；
+    // 该 Tab 的 DOM 作用域为 .admin-ai-conversations-table，单独登记避免误套紧凑基线。
+    aiConversationsTd: {
+      borderBottomColor: 'rgb(241, 245, 249)',
+      color: 'rgb(51, 65, 85)',
+      fontSize: '16px',
+      lineHeight: '24px',
+      padding: '12px 9px',
+    },
     th: {
       backgroundColor: 'rgb(248, 250, 252)',
       borderBottomColor: 'rgb(227, 232, 238)', // 2026-12-01 Demo 实测 #e3e8ee
@@ -497,7 +506,7 @@ function expectKbPageBaseline(snapshot: KbPageSnapshot, viewportWidth: number): 
 
 function expectKbPaneBaseline(
   snapshot: KbPaneSnapshot,
-  tableVariant: 'compact' | 'repairRequests' = 'compact',
+  tableVariant: 'compact' | 'repairRequests' | 'aiConversations' = 'compact',
 ): void {
   // 卡片：18px 圆角纯白卡 + 轻阴影。字号往返后浏览器会把 color-mix 阴影改写为
   // oklab 等价表示，故阴影只校验三层非 none，其余几何/颜色继续逐项精确断言。
@@ -536,6 +545,9 @@ function expectKbPaneBaseline(
   // 当前 Demo 为 16px/24px/12px 9px。保留逐项精确断言，不删除行高/溢出约束。
   if (tableVariant === 'repairRequests') {
     expect(snapshot.td).toMatchObject(KB_BASELINE.table.repairRequestsTd);
+    expect(snapshot.firstRowHeight).toBeGreaterThanOrEqual(38);
+  } else if (tableVariant === 'aiConversations') {
+    expect(snapshot.td).toMatchObject(KB_BASELINE.table.aiConversationsTd);
     expect(snapshot.firstRowHeight).toBeGreaterThanOrEqual(38);
   } else {
     expect(snapshot.td).toMatchObject(KB_BASELINE.table.td);
@@ -696,7 +708,13 @@ test.describe('mocked admin document database - knowledge base visual baseline (
         // 浏览器 100% 缩放（设备像素比 1）与 M 档基准（root 16px）
         expect(pageSnapshot.devicePixelRatio).toBe(1);
         expectKbPageBaseline(pageSnapshot, viewport.width);
-        expectKbPaneBaseline(paneSnapshot, tab.name === '维修申请' ? 'repairRequests' : 'compact');
+        const tableVariant =
+          tab.name === '维修申请'
+            ? 'repairRequests'
+            : tab.name === 'AI 会话记录'
+              ? 'aiConversations'
+              : 'compact';
+        expectKbPaneBaseline(paneSnapshot, tableVariant);
 
         // 复查 B2：viewport 截图（不加 fullPage），物理尺寸必须严格等于指定视口；
         // P2-2 起一律经 captureStableViewport（滚动复位 + 工作区干净断言 + 元数据）
@@ -1283,7 +1301,7 @@ test.describe('mocked admin document database - knowledge base visual baseline (
     await expect(page.getByRole('heading', { name: '用户管理' })).toBeVisible();
     await expectDefaultShell('admin-users');
     await expectSharedCardLook('admin-users-table', '.table-container', {
-      backgroundColor: 'color(srgb 0.981647 0.980706 1)',
+      backgroundColor: 'rgb(255, 255, 255)',
       borderRadius: '18px',
       boxShadow:
         'color(srgb 0.0431373 0.0705882 0.12549 / 0.035) 0px 2px 5px 0px, color(srgb 0.0431373 0.0705882 0.12549 / 0.12) 0px 16px 32px -10px, color(srgb 0.0392157 0.145098 0.25098 / 0.14) 0px 30px 60px -22px',
