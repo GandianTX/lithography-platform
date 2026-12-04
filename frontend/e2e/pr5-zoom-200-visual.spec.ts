@@ -367,7 +367,7 @@ test.describe('创建态：可达性、键盘与校验错误（200%）', () => {
 
     // empty：空态告警 + 重试可达；重试后表单恢复可用
     await remockAndGoto(page, { models: 'empty' }, HOME_PATH);
-    await expect(page.getByText('暂无可用的设备型号，请稍后再试。')).toBeVisible();
+    await expect(page.getByText('暂无已登记的设备型号，请手填本次报修的设备型号。')).toBeVisible();
     await expectHeaderAccessible(page);
     const retry = page.getByRole('button', { name: /重\s*试/ }).first();
     await expectReachableVertical(retry, '型号空态重试按钮');
@@ -376,7 +376,7 @@ test.describe('创建态：可达性、键盘与校验错误（200%）', () => {
     });
 
     await remockAndGoto(page, { models: 'ready' }, HOME_PATH);
-    await expect(page.getByText('暂无可用的设备型号，请稍后再试。')).toHaveCount(0);
+    await expect(page.getByText('暂无已登记的设备型号，请手填本次报修的设备型号。')).toHaveCount(0);
     await expect(page.getByRole('button', { name: '提交申请' })).toBeEnabled();
 
     // failed：失败告警 + 重试可达；重试后表单恢复可用

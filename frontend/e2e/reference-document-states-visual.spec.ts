@@ -126,7 +126,7 @@ async function installReferenceDocumentMocks(
           sourceReportId: null,
           sourceReportVersionId: null,
           structuredContent: null,
-          viewerIsOriginalAuthor: false,
+          viewerIsOriginalAuthor: true,
         },
       }),
       ReferenceDocumentRevisions: (request) => ({
@@ -347,7 +347,7 @@ test('下载失败明确提示；软删二次确认且未确认不发删除请�
 
   const recorded: string[] = [];
 
-  await seedAuthSession(page, 'SUPER_ADMIN');
+  await seedAuthSession(page, 'ENGINEER');
   await installReferenceDocumentMocks(page, { recorded });
   // 下载 REST 通道：410 业务拒绝（纯文本资料 / 存储对象缺失统一 file-not-available）
   await page.route(`**/api/reference-documents/${DETAIL_ID}/download`, async (route) => {
@@ -381,7 +381,7 @@ test('下载失败明确提示；软删二次确认且未确认不发删除请�
   const downloadFailedFileName = buildEvidenceFileName({
     area: 'reference-document-download-failed',
     capturedAt,
-    role: 'SUPER_ADMIN',
+    role: 'ENGINEER',
     viewportLabel: '1440x900',
   });
   const downloadFailedPng = path.join(evidenceDir, downloadFailedFileName);
@@ -392,10 +392,8 @@ test('下载失败明确提示；软删二次确认且未确认不发删除请�
   expect(readPngDimensions(downloadFailedPng)).toEqual({ height: 900, width: 1440 });
 
   // 软删二次确认：点击删除只弹确认框，未确认前不得发出删除 mutation
-  await page.getByRole('button', { name: '删 除' }).click();
-  await expect(
-    page.getByText('确认删除该参考资料？删除后将不再显示，且当前版本不提供恢复入口。'),
-  ).toBeVisible();
+  await page.getByRole('button', { name: '删除资料' }).click();
+  await expect(page.getByText('确认删除你上传的这份正式资料？')).toBeVisible();
   // 正控（Trae P3-5）：先证明 recorded 确实在被填充。否则「软删请求为 0」在
   // stub 未接线 / 未命中详情 Query 时同样成立，属恒真断言。
   expect(recorded, 'recorded 应已记录详情 Query（正控）').toContain('ReferenceDocument');
@@ -408,7 +406,7 @@ test('下载失败明确提示；软删二次确认且未确认不发删除请�
   const deleteConfirmFileName = buildEvidenceFileName({
     area: 'reference-document-delete-confirm',
     capturedAt,
-    role: 'SUPER_ADMIN',
+    role: 'ENGINEER',
     viewportLabel: '1440x900',
   });
   const deleteConfirmPng = path.join(evidenceDir, deleteConfirmFileName);
@@ -419,7 +417,7 @@ test('下载失败明确提示；软删二次确认且未确认不发删除请�
   expect(readPngDimensions(deleteConfirmPng)).toEqual({ height: 900, width: 1440 });
 
   // 取消确认后仍停留详情页，且始终未发出删除请求
-  await page.getByRole('button', { name: '取 消' }).click();
+  await page.getByRole('button', { name: /取\s*消/ }).click();
   await expect(detailRoot.locator('.ant-card-head-title').first()).toHaveText(LONG_TITLE);
   expect(recorded.filter((name) => name === 'SoftDeleteReferenceDocument')).toHaveLength(0);
 
@@ -436,7 +434,7 @@ test('下载失败明确提示；软删二次确认且未确认不发删除请�
         capturedAt: capturedAt.toISOString(),
         gitSha: downloadFailedCapture.gitSha,
         recordedOperations: recorded,
-        role: 'SUPER_ADMIN',
+        role: 'ENGINEER',
         screenshots: {
           deleteConfirm: deleteConfirmCapture,
           downloadFailed: downloadFailedCapture,

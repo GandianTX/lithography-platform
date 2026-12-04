@@ -1409,6 +1409,9 @@ body {
   white-space: nowrap;
 }
 
+/* 表格内所有操作按钮统一按紧凑控件 6px 圆角收敛；整页视觉变体的
+   --radius-control=10px 不得泄漏进表格操作区（Demo 基准 6.5）。 */
+.kb-table-scope .ant-table .ant-table-tbody > tr > td.ant-table-cell .ant-btn,
 /* 表格内链接按钮按紧凑行高收敛，避免 44px 链接按钮把 38.5px 行撑高。 */
 .kb-table-scope .ant-table .ant-table-tbody > tr > td.ant-table-cell .ant-btn-link,
 .reference-library-table-scope .ant-table .ant-table-tbody > tr > td.ant-table-cell .ant-btn-link {

@@ -1011,9 +1011,8 @@ test.describe('mocked admin document database - knowledge base visual baseline (
         expect(shell.mainMaxWidth, `${label} 应铺满余宽`).toBe('none');
       }
       if (shell.workspaceBackgroundImage !== null) {
-        expect(shell.workspaceBackgroundImage, `${label} 应保持渐变底`).toContain(
-          'linear-gradient',
-        );
+        // 2026-12-01 Demo 成品工作区为 #f5f8fa 纯色底，不再保留旧渐变。
+        expect(shell.workspaceBackgroundImage, `${label} 应保持纯色底`).toBe('none');
       }
       // 字体真源：src/app/theme/index.ts 的 FONT_STACK_SANS（index.css 的 --font-sans 为镜像）。
       // 断言计算后的字体族，而不是类名或 CSS 变量名，字体链路断了这里会红。
