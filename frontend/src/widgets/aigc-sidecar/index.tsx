@@ -9,6 +9,8 @@ import { resolveLocalAssistantQuery } from '@/features/local-assistant';
 
 import type { AssistantMessage, AssistantRouteCandidate } from '@/entities/assistant-session';
 
+import { useI18n } from '@/shared/i18n';
+
 type AigcSidecarProps = {
   onClose: () => void;
   onNavigate: (path: string) => void;
@@ -33,14 +35,9 @@ function EntryAccentGlyph() {
 }
 
 export function AigcSidecar({ onClose, onNavigate, open, routeCandidates }: AigcSidecarProps) {
+  const { t } = useI18n();
   const [draft, setDraft] = useState('');
-  const [messages, setMessages] = useState<RenderedMessage[]>([
-    {
-      content: '告诉我你想构建什么，或想打开哪个页面。',
-      id: 'assistant-welcome',
-      role: 'assistant',
-    },
-  ]);
+  const [messages, setMessages] = useState<RenderedMessage[]>([]);
   const senderHostRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
@@ -80,6 +77,7 @@ export function AigcSidecar({ onClose, onNavigate, open, routeCandidates }: Aigc
         },
         {
           content: reply.content,
+          contentKey: reply.contentKey,
           id: createMessageId(),
           role: 'assistant',
           suggestions: reply.suggestions,
@@ -94,6 +92,15 @@ export function AigcSidecar({ onClose, onNavigate, open, routeCandidates }: Aigc
     return null;
   }
 
+  const visibleMessages: RenderedMessage[] = [
+    {
+      content: t('p07.sidecar.welcome'),
+      id: 'assistant-welcome',
+      role: 'assistant',
+    },
+    ...messages,
+  ];
+
   return (
     <Drawer
       destroyOnHidden={false}
@@ -105,7 +112,7 @@ export function AigcSidecar({ onClose, onNavigate, open, routeCandidates }: Aigc
       title={
         <div className="flex items-center gap-2">
           <EntryAccentGlyph />
-          <span>从这里开始</span>
+          <span>{t('p07.sidecar.title')}</span>
         </div>
       }
       styles={{
@@ -126,20 +133,20 @@ export function AigcSidecar({ onClose, onNavigate, open, routeCandidates }: Aigc
     >
       <div className="sidecar-root-stack flex h-full w-full flex-col" data-layout-surface="sidecar">
         <Typography.Paragraph style={{ marginBottom: 0 }}>
-          这里是本地路由与提示协作入口。关闭后，不影响主页面操作。
+          {t('p07.sidecar.subtitle')}
         </Typography.Paragraph>
 
         <Divider style={{ marginBlock: 0 }} />
 
         <div className="flex-1 overflow-y-auto">
           <div className="sidecar-scroll-stack flex h-full flex-col justify-center">
-            {messages.map((message) => (
+            {visibleMessages.map((message) => (
               <div
                 className={`sidecar-message-shell${message.role === 'user' ? ' ml-auto' : ''}`}
                 key={message.id}
               >
                 <Bubble
-                  content={message.content}
+                  content={message.contentKey ? t(message.contentKey) : message.content}
                   classNames={{
                     content:
                       message.role === 'user'
@@ -180,7 +187,7 @@ export function AigcSidecar({ onClose, onNavigate, open, routeCandidates }: Aigc
                                 onNavigate(suggestion.path);
                               }}
                             >
-                              进入
+                              {t('p07.sidecar.enter')}
                             </Button>
                           </div>
                         </Card>
@@ -190,9 +197,7 @@ export function AigcSidecar({ onClose, onNavigate, open, routeCandidates }: Aigc
                 ) : null}
               </div>
             ))}
-            <Typography.Text type="secondary">
-              你可以直接描述目标页面或前端任务，我会优先给出本地入口。
-            </Typography.Text>
+            <Typography.Text type="secondary">{t('p07.sidecar.hint')}</Typography.Text>
           </div>
         </div>
 
@@ -200,7 +205,7 @@ export function AigcSidecar({ onClose, onNavigate, open, routeCandidates }: Aigc
           <Sender
             onChange={(value) => setDraft(value)}
             onSubmit={submitPrompt}
-            placeholder="描述一个页面、路由或前端任务"
+            placeholder={t('p07.sidecar.placeholder')}
             value={draft}
           />
         </div>

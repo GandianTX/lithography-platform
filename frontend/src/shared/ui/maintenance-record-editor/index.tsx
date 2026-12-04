@@ -196,7 +196,7 @@ function AttachmentArea({
     return (
       <div className="flex flex-col gap-2">
         <div className="flex flex-wrap items-center gap-2 rounded-lg border border-dashed border-[var(--panel-border)] p-3">
-          <Tag color="green">{t('maintenance.attachmentBound')}</Tag>
+          <Tag color="blue">{t('maintenance.attachmentBound')}</Tag>
           <span className="text-sm">{value.attachment.originalFilename}</span>
           <span className="text-text-secondary text-xs">{value.attachment.byteSize} B</span>
           <Button

@@ -147,6 +147,7 @@
   --kb-table-head-bg: #f8fafc;
   --kb-table-head-border: #e3e8ee;
   --kb-table-head-text: #5b6678;
+  --kb-tag-info-text: color-mix(in srgb, var(--polish-navy) 62%, var(--kb-primary));
   --kb-table-row-hover: #f8fbff;
   --kb-search-bg: #f8fafc;
   --kb-search-border: #e2e8f0;
@@ -494,7 +495,7 @@ body {
 }
 
 .app-font-scale-area .language-switch .ant-btn {
-  font-size: 11px;
+  font-size: 0.875rem;
   height: 24px;
   padding-inline: 4px;
 }
@@ -804,14 +805,11 @@ body {
   color: var(--ant-color-primary-active);
 }
 
-/* ===== 客户维修工作台（PR5 整合工作台 20260929）=====
-   主网格对齐 gkj profile 319.33 + 16 + 842.67 语言：左列在 280–320px 区间收缩，
-   右列消费剩余宽度（不硬编码 1178px）；<960px 单面板按 data-mode 收起一列。
-   仅客户工作台消费本区类，不向其他页面扩散。 */
+/* 客户工作台：左列随可用宽度扩展，窄屏仍按 data-mode 切换单面板。 */
 .customer-workspace-grid {
-  column-gap: 16px;
+  column-gap: 20px;
   display: grid;
-  grid-template-columns: minmax(280px, 320px) minmax(0, 1fr);
+  grid-template-columns: minmax(320px, clamp(320px, 24%, 420px)) minmax(0, 1fr);
 }
 
 /* 左右等高与卡片内纵向 Flex（2026-09-30 布局遗留修复 S1）：
@@ -1011,8 +1009,12 @@ body {
 
 .repair-request-form-buttons {
   display: inline-flex;
+  flex-wrap: wrap;
   gap: 8px;
+  justify-content: flex-end;
   margin-left: auto;
+  max-width: 100%;
+  min-width: 0;
 }
 
 /* 2026-12-01 Demo「新建报修」实测主按钮高 44px，避免全局 auto 高度算出 45.14px。 */
@@ -1131,6 +1133,11 @@ body {
   font-weight: 780;
   letter-spacing: -0.025em;
   line-height: 1.18;
+}
+
+/* 2026-12-01 紫青基准：资料库与知识库页头标题同为 34px。 */
+.page-header--reference-library .page-title {
+  font-size: 2.125rem;
 }
 
 .page-header--kb .page-description,
@@ -1330,6 +1337,64 @@ body {
   text-overflow: ellipsis;
   vertical-align: middle;
   white-space: nowrap;
+}
+
+/* 工单状态包含两行补充信息，不能使用知识库单行紧凑表格的固定高度。 */
+.admin-repair-requests-table .kb-table-scope .ant-table .ant-table-tbody > tr > td.ant-table-cell {
+  font-size: 1rem;
+  height: auto;
+  max-height: none;
+  overflow: visible;
+  overflow-wrap: anywhere;
+  padding: 12px 0.5625rem;
+  white-space: normal;
+}
+
+.admin-work-order-status {
+  align-items: center;
+  display: flex;
+  gap: 10px;
+  min-width: 0;
+}
+
+.admin-work-order-status-badge {
+  flex: none;
+}
+
+.admin-work-order-status-details {
+  color: var(--polish-muted);
+  display: flex;
+  flex-direction: column;
+  font-size: 0.75rem;
+  gap: 2px;
+  line-height: 1.45;
+  min-width: 0;
+}
+
+.admin-ai-conversations-table .kb-table-scope .ant-table .ant-table-tbody > tr > td.ant-table-cell {
+  font-size: 1rem;
+  height: auto;
+  max-height: none;
+  overflow: visible;
+  padding: 12px 0.5625rem;
+  white-space: normal;
+}
+
+.admin-ai-conversations-table .ant-table :is(th, td):not(:last-child) {
+  text-align: center;
+}
+
+.admin-ai-conversation-actions {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.operation-records-table .ant-table-tbody > tr > td,
+.operation-records-table .ant-table-tbody > tr > td .text-xs {
+  font-size: 1rem;
+  line-height: 1.5;
 }
 
 .kb-table-scope .ant-table .ant-table-tbody > tr > td.ant-table-cell > .flex,
@@ -2510,18 +2575,16 @@ body {
   padding: 24px;
 }
 
-/* 登录卡底部动作组：登录、客户注册、工程师注册同排左对齐（V44），
-   空间不足时按键顺序换行；注册入口保持链接语义，外观贴近原型描边按钮 */
+/* 注册入口靠左、登录靠右；空间不足时允许自然换行。 */
 .login-actions {
   align-items: center;
   display: flex;
   flex-wrap: wrap;
-  gap: 8px 0;
+  gap: 8px;
 }
 
-/* 原型中「登录」与首个注册入口相邻无间距，两个注册入口之间 8px */
-.login-action-link + .login-action-link {
-  margin-left: 8px;
+.login-actions > button {
+  margin-left: auto;
 }
 
 /* 动作行是表单最后一项，去掉 AntD 默认下外边距，使卡片高度随内容收敛 */
@@ -2904,7 +2967,21 @@ body {
   color: var(--ai-muted);
   font-size: 14px;
   padding: 8px 12px;
+  position: relative;
   text-decoration: none;
+}
+
+.ai-shell-tab::after {
+  background: linear-gradient(90deg, var(--polish-cyan), var(--demo-accent));
+  border-radius: 2px;
+  bottom: 3px;
+  content: '';
+  height: 2px;
+  left: 50%;
+  position: absolute;
+  transform: translateX(-50%) scaleX(0);
+  transition: transform 0.28s var(--kdm-ease);
+  width: 16px;
 }
 
 .ai-shell-tab:hover {
@@ -2913,8 +2990,16 @@ body {
 }
 
 .ai-shell-tab[aria-current='page'] {
-  background: var(--ai-hover);
+  background: transparent;
   color: var(--ai-blue);
+}
+
+.ai-shell-tab:is(:hover, :focus-visible, [aria-current='page'])::after {
+  transform: translateX(-50%) scaleX(1);
+}
+
+.ai-shell-tab[aria-current='page']:is(:hover, :focus-visible) {
+  background: var(--ai-nav-hover-bg);
 }
 
 .ai-workspace {
@@ -2964,20 +3049,6 @@ body {
   .ai-workspace-grid {
     /* V44 实测列宽 799.5 / 430.5（≈ 65% / 35%）；宽屏封顶 530px，窄屏保底 350px */
     grid-template-columns: minmax(0, 1fr) clamp(350px, 35%, 530px);
-  }
-
-  /* 05 局部避让：右下固定 AI 入口移出对话面板，避免压住输入框/发送/历史 */
-  body:has(.ai-workspace) .entry-trigger-shell {
-    right: calc(clamp(350px, 35%, 530px) + 24px);
-  }
-}
-
-@media (max-width: 980px) {
-  /* 05 局部（V44 三视口校准）：窄屏下面板与示意纵向堆叠，右下固定入口会压住
-     对话正文与失败轮的重试按钮；AI 页面本身就是该能力的入口，故在此隐藏，
-     其他页面的全局入口不受影响。 */
-  body:has(.ai-workspace) .entry-trigger-shell {
-    display: none;
   }
 }
 
@@ -3257,6 +3328,8 @@ body {
 }
 
 .ai-panel-work-order-label {
+  color: var(--polish-text);
+  font-size: 1rem !important;
   grid-column: 1;
   grid-row: 1;
 }
@@ -3777,7 +3850,7 @@ body {
   --status-critical-bg: color-mix(in srgb, var(--polish-error) 10%, white);
   --status-critical-text: var(--polish-error);
   --color-ai-accent: var(--demo-accent);
-  --activity-item-bg: var(--demo-surface-alt);
+  --activity-item-bg: var(--demo-page);
   --activity-item-hover-bg: color-mix(in srgb, var(--demo-accent) 10%, white);
   --activity-item-hover-border: color-mix(in srgb, var(--demo-accent) 45%, var(--polish-line));
   --activity-item-active-bg: color-mix(in srgb, var(--demo-accent) 17%, var(--demo-surface));
@@ -3791,18 +3864,30 @@ body {
 
 .app-workspace {
   background-color: var(--demo-page);
-  background-image: var(--workspace-bg);
-  background-position:
-    center,
-    center,
-    right bottom;
-  background-repeat: no-repeat;
-  background-size:
-    cover,
-    cover,
-    1100px auto;
+  background-image: none;
+  isolation: isolate;
   padding-bottom: var(--app-workspace-pad-bottom);
   padding-top: var(--app-workspace-pad-top);
+  position: relative;
+}
+
+.app-workspace:not(:has(> .app-main > .ai-shell--workspace))::before {
+  background-image: var(--polish-wafer-image);
+  background-position: right bottom;
+  background-size: cover;
+  bottom: 0;
+  content: '';
+  height: 72vh;
+  mask-composite: intersect;
+  mask-image:
+    linear-gradient(to bottom, transparent, var(--polish-surface) 52%),
+    linear-gradient(to right, transparent, var(--polish-surface) 50%);
+  opacity: 0.22;
+  pointer-events: none;
+  position: fixed;
+  right: 0;
+  width: min(76vw, 1100px);
+  z-index: var(--z-polish-background-layer);
 }
 
 /* 紫青全局背景不得覆盖知识库/独立资料库的“纯色紧凑底”页面级变体。 */
@@ -3845,6 +3930,17 @@ body {
   font-weight: 780;
   letter-spacing: -0.025em;
   line-height: 1.18;
+}
+
+.page-header-extra {
+  font-size: 1rem;
+}
+
+/* 英文页头动作文案较长时允许折行，避免桌面宽度下撑出整页横向滚动。 */
+.app-shell .app-main .page-header-extra .ant-btn,
+.app-shell .app-main .ant-table-cell .ant-btn {
+  max-width: 240px;
+  white-space: normal;
 }
 
 .page-eyebrow {
@@ -3983,6 +4079,34 @@ body {
   color: var(--demo-text);
 }
 
+/* 业务工作区主卡片使用 Demo 的白底和随视口变化的留白。 */
+.app-main :is(.data-card, .surface-panel) {
+  background: var(--polish-surface);
+  border-color: var(--kb-card-border);
+  padding: var(--panel-padding, clamp(22px, 1.7vw, 32px));
+}
+
+.app-main .ant-card {
+  background: var(--polish-surface);
+  border-color: var(--kb-card-border);
+}
+
+.app-main .table-container {
+  background: var(--polish-surface);
+  border-color: var(--kb-card-border);
+}
+
+.app-main :is(.admin-user-contact, .admin-user-dates) :is(span, a) {
+  font-size: 0.875rem;
+  line-height: 1.5;
+}
+
+@media (max-width: 760px) {
+  .app-main :is(.data-card, .surface-panel) {
+    padding: var(--panel-padding, 20px);
+  }
+}
+
 /* 知识库/独立资料库是 opt-in 紧凑变体：紫青通用卡样式不得覆盖其 Demo 实测卡壳。 */
 .kb-card,
 .kb-summary,
@@ -4100,6 +4224,15 @@ body {
   flex: 1 1 360px;
 }
 
+.maintenance-report-form .ant-card {
+  background: var(--polish-surface);
+  border-color: var(--kb-card-border);
+}
+
+.maintenance-report-form :is(.ant-input:not(:disabled), .ant-picker:not(.ant-picker-disabled)) {
+  background: var(--polish-surface);
+}
+
 .maintenance-report-attachment-actions {
   align-items: center;
   display: flex;
@@ -4155,13 +4288,92 @@ body {
   padding-bottom: 14px;
 }
 
+.data-card {
+  color: var(--kdm-ink);
+  font-size: 1rem;
+}
+
 .data-card-title,
 .ant-card-head-title,
 .ai-panel-title {
-  color: var(--demo-text);
+  color: var(--kdm-ink);
   font-size: 17px;
   font-weight: 700;
   letter-spacing: -0.012em;
+}
+
+/* 2026-12-01 Demo 表格/状态胶囊基线 */
+.app-main .ant-table .ant-table-thead > tr > th {
+  background: var(--kb-table-head-bg);
+  border-color: var(--polish-line);
+  color: var(--kb-table-head-text);
+  font-weight: 650;
+}
+
+.ant-tag {
+  border-radius: 7px;
+  font-size: 1rem;
+  line-height: 1.6;
+  min-height: 30px;
+  padding-inline: 10px;
+}
+
+/* 2026-12-01 四视口基准：窄屏允许长英文提示与操作按钮断行，表格只在容器内滚动。 */
+@media (max-width: 900px) {
+  .app-main .ant-btn:not(.ant-btn-icon-only),
+  .ant-alert .ant-btn,
+  .data-card-extra .ant-btn {
+    max-width: 100%;
+    white-space: normal;
+  }
+
+  .data-card-extra {
+    flex-wrap: wrap;
+    min-width: 0;
+  }
+
+  .ant-table-wrapper {
+    max-width: 100%;
+    overflow-x: auto;
+  }
+
+  .ant-table-cell,
+  .data-card,
+  .ant-alert,
+  .login-brand-name {
+    overflow-wrap: anywhere;
+  }
+
+  .login-brand-name {
+    display: block;
+    max-width: 100%;
+    white-space: normal;
+  }
+}
+
+.app-shell .app-main .ant-tag.ant-tag-blue:not(.ant-tag-disabled),
+.app-shell .app-main .ant-tag.ant-tag-cyan:not(.ant-tag-disabled),
+.app-shell .app-main .ant-tag.ant-tag-processing:not(.ant-tag-disabled) {
+  color: var(--kb-tag-info-text);
+}
+
+/* 文档数据库标签沿用 Demo 的轻量下划线式标签，不用填充胶囊。 */
+.kb-tabs .ant-tabs .ant-tabs-tab,
+.kb-tabs .ant-tabs .ant-tabs-tab.ant-tabs-tab-active {
+  background: transparent;
+  border-color: transparent;
+  border-radius: 0;
+  padding: 10px 0;
+}
+
+.kb-tabs .ant-tabs .ant-tabs-tab .ant-tabs-tab-btn {
+  color: var(--color-text);
+}
+
+/* 2026-12-01 Demo 按钮基线：按钮文字统一半粗，行高按 14px/16px 两档收敛 */
+.ant-btn {
+  font-weight: 600;
+  line-height: 1.5;
 }
 
 :is(.app-main, .ant-modal) .ant-btn:not(.ant-btn-icon-only) {
@@ -4204,24 +4416,50 @@ body {
 }
 
 .ant-btn-default {
-  background: var(--demo-surface);
-  border-color: var(--demo-border);
+  background: var(--polish-surface);
+  border-color: var(--polish-line-strong);
   box-shadow: inset 0 1px var(--polish-surface);
   color: var(--polish-text);
 }
 
+/* 2026-12-01 Demo 默认按钮：1px 内高光 + 4px 柔和投影，覆盖 AntD 默认二次阴影。 */
+.app-shell .ant-btn.ant-btn-default {
+  box-shadow:
+    inset 0 1px 0 var(--polish-surface),
+    0 2px 4px color-mix(in srgb, var(--polish-navy) 5%, transparent);
+}
+
+:is(.app-main, .login-workspace, .register-layout) .ant-btn-default {
+  color: var(--kdm-ink);
+}
+
+/* 侧栏紧凑按钮沿用 Demo 的 14px，不被主区大按钮的 16px 带走 */
+.app-sidebar .ant-btn {
+  font-size: 0.875rem;
+}
+
+/* 2026-12-01 Demo 控件基线：白底、中性描边、深色正文；不再用淡紫填充。 */
 .ant-input,
 .ant-input-affix-wrapper,
+.ant-select,
 .ant-select-selector,
 .ant-picker {
-  background: var(--demo-surface-alt);
-  border-color: var(--demo-border);
+  background: var(--polish-surface);
+  border-color: var(--polish-line-strong);
   border-radius: var(--radius-control);
-  color: var(--demo-text);
+  color: var(--kdm-ink);
 }
 
 .app-main :is(.ant-input:not(textarea), .ant-picker, .ant-select-selector) {
   min-height: 42px;
+}
+
+.app-main textarea.ant-input,
+.maintenance-report-form .ant-input:not(textarea),
+.app-main .ant-input-search .ant-input {
+  border-radius: var(--radius-control);
+  font-size: 1rem;
+  line-height: 1.6;
 }
 
 .ant-input-affix-wrapper > .ant-input,
@@ -4237,9 +4475,10 @@ body {
   opacity: 0.75;
 }
 
-.ant-form-item-label > label {
-  color: var(--demo-text);
-  font-size: 1rem;
+.ant-form-item .ant-form-item-label > label {
+  color: var(--kdm-ink);
+  font-size: 0.875rem;
+  font-weight: 600;
 }
 
 .ant-form-item-extra,
@@ -4362,8 +4601,9 @@ body {
   background-image: var(--polish-wafer-image);
   background-position: right bottom;
   background-size: cover;
+  bottom: 0;
   content: '';
-  height: 100%;
+  height: 75%;
   mask-composite: intersect;
   mask-image:
     linear-gradient(to bottom, transparent, var(--polish-surface) 48%),
@@ -4376,15 +4616,20 @@ body {
   z-index: var(--z-polish-background-layer);
 }
 
-.login-brand-name,
-.login-intro-title {
-  color: var(--demo-ink);
+.login-workspace .data-card,
+.login-workspace .ant-input:not(.ant-input-affix-wrapper > .ant-input),
+.login-workspace .ant-input-affix-wrapper,
+.login-workspace .ant-select-selector {
+  background: var(--polish-surface);
 }
 
+.login-brand-name,
 .login-intro-title {
+  color: var(--kdm-ink);
   font-size: clamp(28px, 2.4vw, 40px);
-  font-weight: 800;
-  line-height: 1.15;
+  font-weight: 700;
+  letter-spacing: -0.03em;
+  line-height: 1.2;
 }
 
 .login-intro-subtitle {
@@ -4410,9 +4655,9 @@ body {
 }
 
 .register-title {
-  font-size: clamp(27px, 2vw, 34px);
-  font-weight: 780;
-  line-height: 1.18;
+  font-size: 1.5rem;
+  font-weight: 700;
+  line-height: 2rem;
 }
 
 .register-subtitle {
@@ -4467,6 +4712,25 @@ body {
   --panel-padding: 32px;
   background: var(--polish-surface) !important;
   border-color: var(--polish-line) !important;
+}
+
+/* Demo 弹窗基准：520px 宽、16px 表单字号、深色标题；只作用于账户设置两弹窗。 */
+.account-settings-dialog .ant-modal-title {
+  color: var(--kdm-ink);
+}
+
+.account-settings-dialog .ant-form-item .ant-form-item-label > label,
+.account-settings-dialog .ant-input,
+.account-settings-dialog .ant-input-password input {
+  font-size: 1rem;
+  line-height: 1.6;
+}
+
+/* 记录包页沿用 Demo 的 16px 表单基准。 */
+.record-packages-page .ant-form-item .ant-form-item-label > label,
+.record-packages-page .ant-input {
+  font-size: 1rem;
+  line-height: 1.6;
 }
 
 .page-stack--account-settings .account-settings-layout .ant-typography {
@@ -4525,7 +4789,11 @@ body {
 }
 
 .ai-panel-top {
-  background: linear-gradient(140deg, var(--polish-surface) 35%, var(--demo-surface));
+  background: linear-gradient(
+    135deg,
+    color-mix(in srgb, var(--demo-accent) 10%, var(--polish-surface)),
+    var(--polish-surface) 75%
+  );
   border-bottom: 1px solid var(--polish-ai-line);
   padding: 22px 24px;
 }
@@ -4543,8 +4811,15 @@ body {
 }
 
 .ai-thread-empty {
+  align-items: center;
   color: var(--polish-muted);
+  display: flex;
+  flex-direction: column;
   font-size: 0;
+  justify-content: center;
+  min-height: 220px;
+  flex: 1;
+  text-align: center;
 }
 
 .ai-thread-empty::before {
@@ -4556,6 +4831,7 @@ body {
   display: block;
   font-size: 28px;
   line-height: 54px;
+  text-align: center;
   width: 54px;
 }
 
@@ -4569,12 +4845,31 @@ body {
 }
 
 .ai-compose {
-  background: color-mix(in srgb, var(--demo-accent) 12%, var(--polish-ai-compose-base));
+  background: linear-gradient(
+    135deg,
+    var(--polish-surface),
+    color-mix(in srgb, var(--demo-accent) 10%, var(--polish-ai-compose-base))
+  );
   border-radius: 18px 18px 0 0;
   border-top: 1px solid var(--polish-ai-line);
   box-shadow: var(--polish-shadow-card);
   color: var(--polish-ink);
   padding: 18px 20px 20px;
+}
+
+.ai-compose-alert--toast {
+  background: color-mix(in srgb, var(--polish-error) 9%, var(--polish-surface));
+  border: 1px solid color-mix(in srgb, var(--polish-error) 28%, var(--polish-surface));
+  border-radius: 10px;
+  box-shadow: var(--polish-shadow-button);
+  color: var(--polish-error);
+  left: 50%;
+  max-width: min(560px, calc(100vw - 32px));
+  padding: 12px 16px;
+  position: fixed;
+  top: 20px;
+  transform: translateX(-50%);
+  z-index: var(--z-index-nav-overlay);
 }
 
 .ai-compose .ant-input-textarea-affix-wrapper {
@@ -4613,7 +4908,7 @@ body {
 
 .reference-grouped-item::after {
   background: radial-gradient(
-    360px circle at var(--kdm-x, 50%) var(--kdm-y, 50%),
+    460px circle at var(--kdm-x, 50%) var(--kdm-y, 50%),
     color-mix(in srgb, var(--demo-accent) 14%, transparent),
     transparent 45%
   );
@@ -4631,7 +4926,7 @@ body {
 .reference-grouped-item:focus-within {
   background: var(--demo-surface-alt);
   border-color: color-mix(in srgb, var(--demo-accent) 45%, var(--polish-line));
-  transform: translateY(-2px);
+  transform: translateY(-3px);
 }
 
 .reference-grouped-item:hover::after,
@@ -4723,7 +5018,7 @@ body {
 /* Demo AI 入口：默认贴右缘只露图标，悬停/聚焦展开完整按钮。 */
 .entry-trigger-shell {
   bottom: 24px;
-  max-width: 52px;
+  max-width: 22px;
   overflow: hidden;
   right: 0;
   transition: max-width 0.3s var(--kdm-ease);
@@ -4731,12 +5026,38 @@ body {
 
 .entry-trigger-shell:focus-within,
 .entry-trigger-shell[data-entry-expanded='true'] {
-  max-width: 240px;
+  max-width: min(240px, calc(100vw - 16px));
+  right: 16px;
 }
 
 .entry-trigger-shell .ant-btn {
   border-radius: 999px 0 0 999px;
+  box-sizing: border-box;
   max-width: 100%;
+  min-width: 0;
+  width: 100%;
+}
+
+.entry-trigger-shell[data-entry-expanded='false']:not(:focus-within) .ant-btn {
+  padding: 0;
+}
+
+.entry-trigger-shell[data-entry-expanded='false']:not(:focus-within)::before {
+  color: var(--demo-on-accent);
+  content: 'AI';
+  font-size: 10px;
+  font-weight: 700;
+  left: 50%;
+  pointer-events: none;
+  position: absolute;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  writing-mode: vertical-rl;
+  z-index: var(--z-polish-content-layer);
+}
+
+.entry-trigger-shell[data-entry-expanded='false']:not(:focus-within) .ant-btn > div {
+  opacity: 0;
 }
 
 .entry-trigger-shell:not(:hover):not(:focus-within) .entry-trigger-shortcut {
@@ -4757,19 +5078,56 @@ body {
 }
 
 .app-main[data-route-transition='entering'] > * > *:nth-child(1) {
-  animation-delay: 80ms;
+  /* 首帧已经经过一帧的淡入，避免浏览器动画启动时多停留几帧空背景。 */
+  animation-delay: -16ms;
 }
 
 .app-main[data-route-transition='entering'] > * > *:nth-child(2) {
-  animation-delay: 120ms;
+  animation-delay: 40ms;
 }
 
 .app-main[data-route-transition='entering'] > * > *:nth-child(3) {
-  animation-delay: 160ms;
+  animation-delay: 80ms;
 }
 
 .app-main[data-route-transition='entering'] > * > *:nth-child(n + 4) {
-  animation-delay: 200ms;
+  animation-delay: 120ms;
+}
+
+/* 客户工作区的两张并列主表单各自入场，避免整个网格作为一块出现。 */
+.app-main[data-route-transition='entering'] > .page-stack > .customer-workspace-grid,
+.app-main[data-route-transition='entering'] > .page-stack > .grid {
+  animation: none;
+}
+
+.app-main[data-route-transition='entering']
+  .customer-workspace-grid
+  > .customer-workspace-list-pane,
+.app-main[data-route-transition='entering']
+  .customer-workspace-grid
+  > .customer-workspace-detail-pane,
+.app-main[data-route-transition='entering'] > .page-stack > .grid > * {
+  animation: polish-block-in 0.52s var(--kdm-ease) both;
+}
+
+.app-main[data-route-transition='entering']
+  .customer-workspace-grid
+  > .customer-workspace-list-pane {
+  animation-delay: 40ms;
+}
+
+.app-main[data-route-transition='entering']
+  .customer-workspace-grid
+  > .customer-workspace-detail-pane {
+  animation-delay: 80ms;
+}
+
+.app-main[data-route-transition='entering'] > .page-stack > .grid > :nth-child(odd) {
+  animation-delay: 40ms;
+}
+
+.app-main[data-route-transition='entering'] > .page-stack > .grid > :nth-child(even) {
+  animation-delay: 80ms;
 }
 
 @keyframes polish-page-out {
@@ -4796,7 +5154,14 @@ body {
 
 @media (prefers-reduced-motion: reduce) {
   .app-main[data-route-transition='leaving'],
-  .app-main[data-route-transition='entering'] > * > * {
+  .app-main[data-route-transition='entering'] > * > *,
+  .app-main[data-route-transition='entering']
+    .customer-workspace-grid
+    > .customer-workspace-list-pane,
+  .app-main[data-route-transition='entering']
+    .customer-workspace-grid
+    > .customer-workspace-detail-pane,
+  .app-main[data-route-transition='entering'] > .page-stack > .grid > * {
     animation: none;
   }
 
@@ -4853,6 +5218,20 @@ body {
 
   .reference-grouped-item {
     grid-template-columns: 1fr 1fr;
+  }
+}
+
+@media (max-width: 760px) {
+  .app-workspace:not(:has(> .app-main > .ai-shell--workspace))::before {
+    height: 45vh;
+    opacity: 0.15;
+    width: 100%;
+  }
+
+  .login-workspace::before {
+    height: 44%;
+    opacity: 0.25;
+    width: 100%;
   }
 }
 
