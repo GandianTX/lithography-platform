@@ -353,7 +353,13 @@ test.describe('创建态：可达性、键盘与校验错误（200%）', () => {
     // loading：控件与提交不可用，不提前渲染告警
     await expect(page.locator('.ant-select-disabled')).toHaveCount(1);
     await expect(page.getByRole('button', { name: '提交申请' })).toBeDisabled();
-    await expect(page.locator('.ant-alert')).toHaveCount(0);
+    // 型号加载中不得出现型号告警；公司资料缺失是独立的合法提示，不计入型号告警。
+    await expect(
+      page.locator('.ant-alert').filter({ hasText: /暂无可用的设备型号|网络连接异常/ }),
+    ).toHaveCount(0);
+    await expect(
+      page.locator('.ant-alert').filter({ hasText: '请先在账号设置中补充公司信息' }),
+    ).toBeVisible();
     await expectHeaderAccessible(page);
     await capture(page, testInfo, 'customer-create-models-loading', capturedAt, evidence, {
       overflow: await measurePageOverflow(page),

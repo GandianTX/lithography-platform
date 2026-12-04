@@ -14,8 +14,8 @@
 // - 正式化：不存在「临时落地页」开发文案；
 // - 整合工作台装配：create 态左栏「我的维修申请」列表上下文 + 右栏创建表单，
 //   不含假统计卡片与演示数据（.stat-card 为统计卡片唯一落点）；
-// - 工作台几何（PR5 计划 §0）：≥960px 双栏 minmax(280px, 320px) + 16px + minmax(0, 1fr)，
-//   1440×900 左列 320px / 右列 = 容器 - 336；<960px 单面板（create 态隐藏左栏、
+// - 工作台几何：≥960px 双栏，左列取容器宽度的 24% 并限制在 320–420px，列距 20px；
+//   <960px 单面板（create 态隐藏左栏、
 //   表单与「查看我的维修申请」窄屏入口可见）；
 // - 主按钮半径为 8px（--radius-action，PR3 第三轮统一规则）；
 // - 全部视口均无整页横向滚动。
@@ -200,7 +200,7 @@ test('客户工作台首页视觉：四视口截图 + 固定页头与工作台�
     // 左栏列表上下文 + 右栏表单各一张卡（窄屏左栏 display:none 但仍在 DOM，数量不变）
     await expect(page.locator('.data-card')).toHaveCount(2);
 
-    // 工作台几何（PR5 计划 §0）：≥960 双栏（左列钳制在 280-320 + 16px 列距），
+    // 工作台几何：≥960 双栏（左列为容器宽度 24%，钳制在 320–420px，列距 20px），
     // <960 单面板（create 态隐藏左栏，提供窄屏「查看我的维修申请」入口）
     const grid = await measureWorkspaceGrid(page);
 
@@ -208,22 +208,16 @@ test('客户工作台首页视觉：四视口截图 + 固定页头与工作台�
 
     if (viewport.width >= DUAL_PANE_MIN_WIDTH) {
       expect(grid.columns, `${viewport.label} 应为双栏`).toHaveLength(2);
-      expect(grid.columnGap, `${viewport.label} 列距应为 16px`).toBe(16);
-      expect(
-        grid.listWidth,
-        `${viewport.label} 左列应钳制在 minmax(280px, 320px)`,
-      ).toBeGreaterThanOrEqual(280);
-      expect(grid.listWidth).toBeLessThanOrEqual(320);
+      expect(grid.columnGap, `${viewport.label} 列距应为 20px`).toBe(20);
+      expect(grid.listWidth, `${viewport.label} 左列宽度应随容器变化`).toBeCloseTo(
+        Math.min(420, Math.max(320, grid.gridWidth * 0.24)),
+        0,
+      );
       expect(
         grid.listWidth + grid.columnGap + grid.detailWidth,
         `${viewport.label} 双栏应占满容器宽`,
       ).toBeCloseTo(grid.gridWidth, 0);
       await expect(page.getByRole('button', { name: '我的维修申请' })).toBeVisible();
-
-      // 基准视口左列取上限 320px（可用空间充足时 minmax 上界生效）
-      if (viewport.width >= 1440) {
-        expect(grid.listWidth, `${viewport.label} 左列应为 320px`).toBe(320);
-      }
     } else {
       expect(grid.columns, `${viewport.label} 应为单列`).toHaveLength(1);
       expect(grid.listDisplay, `${viewport.label} create 态应隐藏左栏`).toBe('none');

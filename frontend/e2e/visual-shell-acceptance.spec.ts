@@ -124,7 +124,11 @@ test('M 档在真实 AppLayout 中匹配 gkj 共享视觉数值', async ({ page 
         fontSize: simpleEmpty.fontSize,
         fontWeight: simpleEmpty.fontWeight,
       },
-      workspace: { backgroundImage: workspace.backgroundImage, paddingTop: workspace.paddingTop },
+      workspace: {
+        backgroundColor: workspace.backgroundColor,
+        backgroundImage: workspace.backgroundImage,
+        paddingTop: workspace.paddingTop,
+      },
       brand: {
         buttonLeft: collapseButton.getBoundingClientRect().left,
         linkRight: brandLink.getBoundingClientRect().right,
@@ -182,15 +186,15 @@ test('M 档在真实 AppLayout 中匹配 gkj 共享视觉数值', async ({ page 
     fontSize: '14px',
     lineHeight: '21px',
   });
-  expect(snapshot.workspace.backgroundImage).toContain('linear-gradient');
-  expect(snapshot.workspace.backgroundImage).toContain('color(srgb 0.981647 0.980706 1)');
-  expect(snapshot.workspace.backgroundImage).toContain('rgb(245, 248, 250)');
+  // 2026-12-01 紫青成品：工作区为 #f5f8fa 纯色底，不再叠加旧渐变与水印。
+  expect(snapshot.workspace.backgroundImage).toBe('none');
+  expect(snapshot.workspace.backgroundColor).toBe('rgb(245, 248, 250)');
   expect(snapshot.workspace.paddingTop).toBe('32px');
   expect(snapshot.sidebar.width).toBe('210px');
   expect(snapshot.sidebar.backgroundColor).toBe('rgb(255, 255, 255)');
   expect(snapshot.sidebar.borderRightColor).toBe('rgb(227, 232, 238)');
   expect(snapshot.sidebar.boxShadow).toBe('rgba(15, 23, 42, 0.04) 4px 0px 22px 0px');
-  expect(snapshot.panel.backgroundColor).toBe('color(srgb 0.981647 0.980706 1)');
+  expect(snapshot.panel.backgroundColor).toBe('rgb(255, 255, 255)');
   expect(snapshot.panel.borderRadius).toBe('18px');
   expect(snapshot.panel.boxShadow).toBe(
     'color(srgb 0.0431373 0.0705882 0.12549 / 0.035) 0px 2px 5px 0px, color(srgb 0.0431373 0.0705882 0.12549 / 0.12) 0px 16px 32px -10px, color(srgb 0.0392157 0.145098 0.25098 / 0.14) 0px 30px 60px -22px',
