@@ -1,6 +1,6 @@
 // src/features/admin-document-database/ui/admin-repair-requests-tab.tsx
 
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { TableColumnsType } from 'antd';
 import {
   Alert,
@@ -205,6 +205,7 @@ export function AdminRepairRequestsTab({
   );
   const [filterPanelOpen, setFilterPanelOpen] = useState(false);
   const [summaryRequestId, setSummaryRequestId] = useState<number | null>(null);
+  const detailOpenerRef = useRef<HTMLElement | null>(null);
   const [revisionOpen, setRevisionOpen] = useState(false);
   // 设备型号下拉：调用本 feature 自己的 adapter（fetchAdminEquipmentModelOptions），
   // 保持 feature 之间不直接跨依赖（frontend/docs/dependency-rules.md）。
@@ -335,6 +336,7 @@ export function AdminRepairRequestsTab({
         onOpenDetail(requestId);
         return;
       }
+      detailOpenerRef.current = document.activeElement as HTMLElement | null;
       setSummaryRequestId(requestId);
     },
     [onOpenDetail],
@@ -552,6 +554,9 @@ export function AdminRepairRequestsTab({
         onClose={() => {
           setRevisionOpen(false);
           setSummaryRequestId(null);
+          const opener = detailOpenerRef.current;
+          detailOpenerRef.current = null;
+          window.setTimeout(() => opener?.focus(), 350);
         }}
         open={summaryRequestId !== null}
         title={

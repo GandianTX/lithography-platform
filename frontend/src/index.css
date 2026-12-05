@@ -93,7 +93,7 @@
   --filter-bar-border: #dbe3ee;
   --empty-bg: #f8fafc;
   --empty-border: #cbd5e1;
-  --empty-text: #94a3b8;
+  --empty-text: #5b6478;
   /* 工程师工作台条目交互色（PR4 收口；原型 gkj .activity-request，取值见基准表 2.4 节）：
      常态 / 悬停 / 选中三态；快捷入口原型无对应卡片，按同一组交互色沿用 */
   --activity-item-bg: #f8fafc;
@@ -142,7 +142,7 @@
   --kb-on-primary: #ffffff;
   --kb-text-body: #334155;
   --kb-text-muted: #64748b;
-  --kb-text-faint: #94a3b8;
+  --kb-text-faint: #5b6478;
   --kb-text-tool: #475569;
   --kb-table-head-bg: #f8fafc;
   --kb-table-head-border: #e3e8ee;
@@ -1657,6 +1657,29 @@ body {
   }
 
   .page-stack--reference-revise .ant-alert-actions .ant-btn {
+    max-width: 100%;
+    white-space: normal;
+  }
+
+  /* 受限页卡头标题与状态/刷新按钮在 390px 下纵向重排，避免按钮越界、标题断字。 */
+  .page-stack--restricted .data-card-header {
+    align-items: stretch;
+    flex-direction: column;
+  }
+
+  .page-stack--restricted .data-card-title {
+    overflow-wrap: anywhere;
+    white-space: normal;
+    width: 100%;
+  }
+
+  .page-stack--restricted .data-card-extra {
+    flex-wrap: wrap;
+    margin-inline-start: 0;
+    max-width: 100%;
+  }
+
+  .page-stack--restricted .data-card-extra .ant-btn {
     max-width: 100%;
     white-space: normal;
   }
@@ -3897,9 +3920,9 @@ body {
   --app-workspace-pad-top: 32px;
   --app-workspace-pad-bottom: 104px;
   --status-ok-bg: color-mix(in srgb, var(--demo-accent) 12%, white);
-  --status-ok-text: color-mix(in srgb, var(--demo-accent) 72%, var(--demo-ink));
+  --status-ok-text: #5046e5;
   --status-warn-bg: color-mix(in srgb, var(--polish-warning) 12%, white);
-  --status-warn-text: var(--polish-warning);
+  --status-warn-text: var(--ant-color-warning-text);
   --status-critical-bg: color-mix(in srgb, var(--polish-error) 10%, white);
   --status-critical-text: var(--polish-error);
   --color-ai-accent: var(--demo-accent);
@@ -4620,6 +4643,24 @@ body {
   font-size: 0.9375rem;
 }
 
+/* AntD filled Tag 的 :where() 规则按同源顺序覆盖单类选择器；此处按同一语义 token 收紧。 */
+.app-theme .ant-tag-success:not(.ant-tag-disabled).ant-tag-filled,
+.app-theme .ant-tag-green:not(.ant-tag-disabled).ant-tag-filled {
+  background: var(--status-ok-bg);
+  border-color: var(--status-ok-text);
+  color: var(--status-ok-text);
+}
+
+.app-theme .ant-tag-gold:not(.ant-tag-disabled).ant-tag-filled,
+.app-theme .ant-tag-warning:not(.ant-tag-disabled).ant-tag-filled {
+  color: var(--ant-color-warning-text);
+}
+
+.app-theme .ant-pagination-item a,
+.app-theme .ant-tabs-tab.ant-tabs-tab-active .ant-tabs-tab-btn {
+  color: var(--ant-color-primary-active);
+}
+
 .activity-item {
   background: var(--activity-item-bg);
   border-color: var(--demo-border);
@@ -4639,7 +4680,7 @@ body {
 }
 
 .activity-item-code {
-  color: var(--demo-accent);
+  color: var(--ant-color-primary-active);
   font-size: 12px;
 }
 
@@ -5168,6 +5209,12 @@ body {
   animation: polish-page-out 0.16s var(--kdm-ease) both;
 }
 
+/* 第八轮 S02：旧页完全淡出后保留 80ms 背景停留，与 Demo 的 240ms incoming delay 对齐。 */
+.app-main[data-route-transition='dwell'] {
+  opacity: 0;
+  transform: translateY(-8px);
+}
+
 .app-main[data-route-transition='entering'] {
   animation: none;
 }
@@ -5264,6 +5311,7 @@ body {
 
 @media (prefers-reduced-motion: reduce) {
   .app-main[data-route-transition='leaving'],
+  .app-main[data-route-transition='dwell'],
   .app-main[data-route-transition='entering'] > * > *,
   .app-main[data-route-transition='entering']
     .customer-workspace-grid

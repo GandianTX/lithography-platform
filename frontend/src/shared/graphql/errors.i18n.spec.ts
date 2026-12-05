@@ -26,5 +26,8 @@ describe('GraphQL 入口错误文案', () => {
     expect(
       localizedIngressUserMessage(new GraphQLIngressError({ type: 'graphql', message: 'failed' })),
     ).toBe('The request could not be processed. Please try again later.');
+    expect(new GraphQLIngressError({ type: 'graphql', message: 'failed' }).userMessage).toBe(
+      'The request could not be processed. Please try again later.',
+    );
   });
 });

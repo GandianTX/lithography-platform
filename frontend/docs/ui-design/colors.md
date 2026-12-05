@@ -107,3 +107,17 @@ AI 区域的小号说明文字仍使用 `--ant-color-text`、`--ant-color-text-s
 2026-12-02 第三轮登记 `--polish-scope-note-bg: #eef4f6`：用于历史维修记录基本信息的规则说明提示（Demo 实测背景 `rgb(238,244,246)`、左侧 3px 主题紫线、16px 正文色 `--polish-ink`）。它只服务独立规则/范围说明，不用于字段值、必填标记、校验错误、警告或空态。
 
 同轮登记 `--polish-rule-text: #4a6373`：Demo 报修表单字段规则与整表规则提示文字色；仅用于规则说明，不用于错误、警告、空态或字段值。
+
+## 2026-12-05 第八轮 S04 可访问性对比度收敛
+
+浏览器逐节点合成实测发现旧弱化文字在白底仅 2.45–3.35:1，警告 Tag 前景 2.76:1，成功 Tag/状态胶囊前景 4.14:1，均低于小号文本 4.5:1。按 WCAG AA 收紧既有语义 token，不改状态含义，也不引入绿色：
+
+- `--empty-text`、`--kb-text-faint` 从 `#94a3b8` 改为 `#5b6478`，用于空/加载说明、三级文字与紧凑知识库小字；白底 5.93:1、`#f8fafc` 底 5.67:1。
+- `--status-ok-text` 从紫青混合值改为 `#5046e5`，成功/启用仍为蓝紫且保留文字或图标；`#f0efff` 底 5.52:1。
+- AntD `colorTextTertiary: #5b6478`、`colorWarningText: #92400e`、`colorSuccessText: #5046e5`；警告仍为琥珀、错误仍为红色，禁用态豁免不外推。
+- `--status-warn-text` 消费 `--ant-color-warning-text`，404/受限页状态标题与警告胶囊不再用低对比琥珀；`ErrorBlock` 的中性/警告色改消费三级文字与警告文本 token。
+- `colorLink: #5046e5`：链接在 `#f8fafc` 底由 4.49:1 提升到 6.0:1，主按钮紫 `#635bff` 不变。
+- `colorTextPlaceholder: #5b6478`：Select/Input 占位文字由 quaternary 1.83:1 提升到 5.93:1；真实输入值语义不变。
+- 客户工作台申请编号 `.activity-item-code` 回归使用 `--ant-color-primary-active`，`--demo-accent` 仅保留按钮底色与装饰图形；`#f5f8fa` 底对比度 4.4:1 → 6.0:1。
+- 分页页码与激活 Tab 文字同样使用 `--ant-color-primary-active`，避免 `#635bff` 在 `#f8fafc` 底仅 4.29–4.4:1；选中态语义与位置不变。
+- `.ant-tag-green` 填充态背景统一 `--status-ok-bg`、前景 `--status-ok-text`；不再出现 AntD 默认浅绿色成功 Tag，整体状态语义仍为蓝紫。

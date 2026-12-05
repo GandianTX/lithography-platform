@@ -247,6 +247,7 @@ export function AdminEngineerApprovalPanel({ adminLevel }: { adminLevel: number 
             <div className="w-40">
               <Select<AdminEngineerRegistrationStatus | undefined>
                 allowClear
+                aria-label={t('adminEngineerApproval.filter.status')}
                 placeholder={t('adminEngineerApproval.filter.status')}
                 style={{ width: '100%' }}
                 value={list.query.status ?? undefined}

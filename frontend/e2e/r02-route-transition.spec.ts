@@ -2,7 +2,7 @@ import { expect, test } from '@playwright/test';
 
 import { seedAuthSession } from './helpers/auth-session-seed';
 
-test('侧栏导航离场 160ms，入场清除覆盖最晚 1150ms', async ({ page }) => {
+test('侧栏导航离场 160ms、背景停留 80ms，入场清除覆盖最晚 1150ms', async ({ page }) => {
   test.setTimeout(30_000);
   await page.route('**/graphql', async (route) => {
     await route.fulfill({ status: 200, contentType: 'application/json', body: '{"data":{}}' });
@@ -45,21 +45,26 @@ test('侧栏导航离场 160ms，入场清除覆盖最晚 1150ms', async ({ page
         .__r02Samples,
   );
   const leaving = samples.find((s) => s.state === 'leaving');
+  const dwell = samples.find((s) => s.state === 'dwell');
   const enteringStart = samples.find((s) => s.state === 'entering');
   const enteringEnd = samples.find(
     (s, index) => s.state === null && index > samples.indexOf(enteringStart!),
   );
   expect(leaving, '应观察到 leaving 状态').toBeTruthy();
+  expect(dwell, '应观察到 80ms 背景停留状态').toBeTruthy();
   expect(enteringStart, '应观察到 entering 状态').toBeTruthy();
   expect(enteringEnd, '应观察到入场清除事件').toBeTruthy();
 
-  const leaveToEnter = enteringStart!.t - leaving!.t;
+  const leaveToDwell = dwell!.t - leaving!.t;
+  const dwellToEnter = enteringStart!.t - dwell!.t;
   const enteringDuration = enteringEnd!.t - enteringStart!.t;
   console.log(
-    `R02_TIMING leaveToEnter=${leaveToEnter}ms enteringDuration=${enteringDuration}ms events=${samples.length}`,
+    `R02_TIMING leaveToDwell=${leaveToDwell}ms dwellToEnter=${dwellToEnter}ms enteringDuration=${enteringDuration}ms events=${samples.length}`,
   );
-  expect(leaveToEnter).toBeGreaterThanOrEqual(150);
-  expect(leaveToEnter).toBeLessThanOrEqual(220);
+  expect(leaveToDwell).toBeGreaterThanOrEqual(150);
+  expect(leaveToDwell).toBeLessThanOrEqual(220);
+  expect(dwellToEnter).toBeGreaterThanOrEqual(60);
+  expect(dwellToEnter).toBeLessThanOrEqual(110);
   expect(enteringDuration).toBeGreaterThanOrEqual(1140);
   expect(enteringDuration).toBeLessThanOrEqual(1250);
 });

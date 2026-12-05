@@ -269,6 +269,7 @@ export function MyRecordsList({
           />
           <Select<MyRecordSourceType>
             allowClear
+            aria-label={t('myRecords.filter.sourcePlaceholder')}
             onChange={(value) => setSourceType(value ?? undefined)}
             options={[
               { label: t('myRecords.filter.sourceIndependent'), value: 'HISTORICAL_CASE' },

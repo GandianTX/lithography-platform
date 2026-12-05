@@ -155,6 +155,7 @@ export const EN_MESSAGES = {
   'language.switchToEnglish': 'Switch to English',
   'language.switchToChinese': 'Switch to Chinese',
   'layout.brand': 'Lithography Service Platform',
+  'layout.aiEntry': 'Open AI assistant',
   'layout.role.CUSTOMER': 'Customer',
   'layout.role.ENGINEER': 'Engineer',
   'layout.role.SUPER_ADMIN': 'Administrator',

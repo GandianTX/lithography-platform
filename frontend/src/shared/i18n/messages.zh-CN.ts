@@ -149,6 +149,7 @@ export const ZH_CN_MESSAGES = {
   'language.switchToEnglish': '切换到英文',
   'language.switchToChinese': '切换到中文',
   'layout.brand': '光刻维护平台',
+  'layout.aiEntry': 'AI 助手入口',
   'layout.role.CUSTOMER': '客户',
   'layout.role.ENGINEER': '工程师',
   'layout.role.SUPER_ADMIN': '管理员',

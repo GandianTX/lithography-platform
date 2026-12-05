@@ -11,14 +11,6 @@ type GraphQLIngressErrorContext = {
   operationName?: string;
 };
 
-const defaultUserMessages: Record<GraphQLIngressErrorType, string> = {
-  network: '网络连接异常，请稍后重试。',
-  http: '服务暂时不可用，请稍后重试。',
-  graphql: '请求处理失败，请稍后重试。',
-  auth: '登录状态已失效，请重新登录后再试。',
-  malformed: '返回结果异常，请稍后重试。',
-};
-
 export class GraphQLIngressError extends Error {
   readonly type: GraphQLIngressErrorType;
   readonly statusCode?: number;
@@ -46,7 +38,8 @@ export class GraphQLIngressError extends Error {
   }
 
   get userMessage(): string {
-    return defaultUserMessages[this.type];
+    // S04：入口错误属于固定界面文案，按当前语言输出；默认中文时与既有契约一致。
+    return localizedIngressUserMessage(this);
   }
 }
 
@@ -65,8 +58,8 @@ const INGRESS_MESSAGE_KEYS: Record<GraphQLIngressErrorType, MessageKey> = {
 /**
  * 按当前界面语言输出入口错误文案。
  *
- * `GraphQLIngressError.userMessage` 保留原中文契约，避免改变既有消费方与测试；
- * 需要展示给用户的固定界面文案统一走这里，保证中英文动态切换后的错误态无中文残留。
+ * `GraphQLIngressError.userMessage` 与这个函数同口径，按当前界面语言输出固定文案；
+ * 中文默认语言下仍与既有消费方和测试一致，英文动态切换后的错误态不残留中文。
  */
 export function localizedIngressUserMessage(error: unknown): string {
   return isGraphQLIngressError(error)

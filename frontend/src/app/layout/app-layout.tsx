@@ -131,6 +131,7 @@ export function AppLayout({ children }: AppLayoutProps = {}) {
   const entryExpandedRef = useRef(false);
   const [isRouteEntering, setIsRouteEntering] = useState(false);
   const [isRouteLeaving, setIsRouteLeaving] = useState(false);
+  const [isRouteDwelling, setIsRouteDwelling] = useState(false);
   const triggerRef = useRef<HTMLAnchorElement | HTMLButtonElement | null>(null);
   const navToggleRef = useRef<HTMLButtonElement | HTMLAnchorElement | null>(null);
   // 覆盖式导航中的同页签跳转意图：点击发生在路由落地之前，
@@ -149,6 +150,7 @@ export function AppLayout({ children }: AppLayoutProps = {}) {
   const lastPathnameRef = useRef(location.pathname);
   const sidebarNavClickRef = useRef(false);
   const navLeaveTimerRef = useRef<number | null>(null);
+  const navDwellTimerRef = useRef<number | null>(null);
   const navEnterTimerRef = useRef<number | null>(null);
   const navigate = useNavigate();
   const activeRole = session?.role ?? null;
@@ -251,6 +253,9 @@ export function AppLayout({ children }: AppLayoutProps = {}) {
     () => () => {
       if (navLeaveTimerRef.current !== null) {
         window.clearTimeout(navLeaveTimerRef.current);
+      }
+      if (navDwellTimerRef.current !== null) {
+        window.clearTimeout(navDwellTimerRef.current);
       }
       if (navEnterTimerRef.current !== null) {
         window.clearTimeout(navEnterTimerRef.current);
@@ -403,6 +408,10 @@ export function AppLayout({ children }: AppLayoutProps = {}) {
     if (navLeaveTimerRef.current !== null) {
       window.clearTimeout(navLeaveTimerRef.current);
     }
+    if (navDwellTimerRef.current !== null) {
+      window.clearTimeout(navDwellTimerRef.current);
+      navDwellTimerRef.current = null;
+    }
     if (navEnterTimerRef.current !== null) {
       window.clearTimeout(navEnterTimerRef.current);
       navEnterTimerRef.current = null;
@@ -411,6 +420,7 @@ export function AppLayout({ children }: AppLayoutProps = {}) {
     // 存在页面级未保存守卫时直接交给 useBlocker 裁决；守卫取消时不得先播放离场。
     if (document.body.dataset.unsavedChanges === 'true') {
       sidebarNavClickRef.current = false;
+      setIsRouteDwelling(false);
       navigate(path);
       return;
     }
@@ -418,24 +428,33 @@ export function AppLayout({ children }: AppLayoutProps = {}) {
     if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
       sidebarNavClickRef.current = false;
       setIsRouteLeaving(false);
+      setIsRouteDwelling(false);
       setIsRouteEntering(false);
       navigate(path);
       return;
     }
 
     sidebarNavClickRef.current = true;
+    setIsRouteDwelling(false);
     setIsRouteLeaving(true);
     navLeaveTimerRef.current = window.setTimeout(() => {
-      navigate(path);
       navLeaveTimerRef.current = null;
-      // 第七轮 R02：离场与 Demo 的 160ms 对齐；路由落地后直接进入场态。
-      // 入场最晚一块为 350ms 延迟 + 800ms 动画，清除态不得早于 1150ms。
       setIsRouteLeaving(false);
-      setIsRouteEntering(true);
-      navEnterTimerRef.current = window.setTimeout(() => {
-        setIsRouteEntering(false);
-        navEnterTimerRef.current = null;
-      }, 1150);
+      // 第八轮 S02：按 Demo 恢复旧页淡出后的 80ms 背景停留。
+      // 160ms 离场 + 80ms 停留 = 240ms 起进入新页，与 Demo incoming delay 对齐。
+      setIsRouteDwelling(true);
+      navDwellTimerRef.current = window.setTimeout(() => {
+        navDwellTimerRef.current = null;
+        navigate(path);
+        setIsRouteDwelling(false);
+        setIsRouteEntering(true);
+        // 分块入场起点后移到 240ms；最晚一块 350ms 延迟 + 800ms 动画，
+        // 因此从进入态起算清除不得早于 1150ms。
+        navEnterTimerRef.current = window.setTimeout(() => {
+          setIsRouteEntering(false);
+          navEnterTimerRef.current = null;
+        }, 1150);
+      }, 80);
     }, 160);
   }
 
@@ -585,7 +604,13 @@ export function AppLayout({ children }: AppLayoutProps = {}) {
         <div
           className={mainClassName}
           data-route-transition={
-            isRouteLeaving ? 'leaving' : isRouteEntering ? 'entering' : undefined
+            isRouteLeaving
+              ? 'leaving'
+              : isRouteDwelling
+                ? 'dwell'
+                : isRouteEntering
+                  ? 'entering'
+                  : undefined
           }
         >
           {/* 资格生效的批准结果门：在工作台内容挂载前用服务端事实确认本人批准结果，
@@ -618,6 +643,7 @@ export function AppLayout({ children }: AppLayoutProps = {}) {
         >
           <Button
             ref={triggerRef}
+            aria-label={t('layout.aiEntry')}
             aria-keyshortcuts="Alt+K"
             shape="round"
             size="large"

@@ -554,6 +554,7 @@ describe('AppLayout（S3 壳层）', () => {
     const trigger = shell.querySelector('.ant-btn') as HTMLElement;
 
     expect(shell).toHaveAttribute('data-entry-expanded', 'false');
+    expect(trigger).toHaveAttribute('aria-label', 'AI 助手入口');
     expect(screen.getByTestId('aigc-sidecar')).toHaveAttribute('data-open', 'false');
 
     fireEvent.click(trigger);

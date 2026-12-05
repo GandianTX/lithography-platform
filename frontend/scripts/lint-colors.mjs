@@ -199,8 +199,12 @@ const ALLOWED_THEME_TOKEN_NAMES = new Set([
   'colorPrimaryBg',
   'colorSuccess',
   'colorSuccessBg',
+  'colorSuccessText',
+  'colorTextPlaceholder',
+  'colorTextTertiary',
   'colorWarning',
   'colorWarningBg',
+  'colorWarningText',
 ]);
 
 async function collectFiles(directory) {

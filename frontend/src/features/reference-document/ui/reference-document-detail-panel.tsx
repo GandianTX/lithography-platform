@@ -19,10 +19,7 @@ import type {
   ReferenceDocumentFrozenStep,
   ReferenceDocumentStructuredContent,
 } from '../infrastructure/reference-document.types';
-import {
-  REFERENCE_DOCUMENT_TYPE_LABELS,
-  type ReferenceDocumentSourceKind,
-} from '../infrastructure/reference-document.types';
+import type { ReferenceDocumentSourceKind } from '../infrastructure/reference-document.types';
 import {
   adminDeleteReferenceDocument,
   correctReferenceDocumentOwnership,
@@ -39,6 +36,13 @@ import {
   buildAdminReferenceRevisePath,
   REFERENCE_DOCUMENTS_LIST_PATH,
 } from './reference-document-paths';
+
+const DOCUMENT_TYPE_MESSAGE_KEYS: Record<string, MessageKey> = {
+  CHECKLIST: 'referenceDocuments.documentType.CHECKLIST',
+  ERROR_CODE_MANUAL: 'referenceDocuments.documentType.ERROR_CODE_MANUAL',
+  MAINTENANCE_GUIDE: 'referenceDocuments.documentType.MAINTENANCE_GUIDE',
+  SAFETY_STANDARD: 'referenceDocuments.documentType.SAFETY_STANDARD',
+};
 
 const SOURCE_KIND_LABEL_KEYS: Record<ReferenceDocumentSourceKind, MessageKey> = {
   INDEPENDENT_REPORT: 'refDocDetail.sourceKind.INDEPENDENT_REPORT',
@@ -255,7 +259,9 @@ export function ReferenceDocumentDetailPanel({
               </span>
             </Descriptions.Item>
             <Descriptions.Item label={t('refDocDetail.label.documentType')}>
-              {REFERENCE_DOCUMENT_TYPE_LABELS[detail.documentType] ?? detail.documentType}
+              {DOCUMENT_TYPE_MESSAGE_KEYS[detail.documentType]
+                ? t(DOCUMENT_TYPE_MESSAGE_KEYS[detail.documentType])
+                : detail.documentType}
             </Descriptions.Item>
             <Descriptions.Item label={t('refDocDetail.label.equipmentModel')}>
               {detail.equipmentModelId === null
