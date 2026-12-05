@@ -297,6 +297,9 @@ function EditorBody({
     null,
   );
   const exportingFormatRef = useRef<MaintenanceReportExportFormat | null>(null);
+  const lastExportRequestRef = useRef<{ format: MaintenanceReportExportFormat; at: number } | null>(
+    null,
+  );
   const [exportError, setExportError] = useState<string | null>(null);
 
   const sourceType: MaintenanceReportSourceType =
@@ -459,8 +462,12 @@ function EditorBody({
   const handleExport = useCallback(
     (format: MaintenanceReportExportFormat) => {
       if (exportingFormatRef.current !== null) return;
+      const now = Date.now();
+      const last = lastExportRequestRef.current;
+      if (last?.format === format && now - last.at < 1000) return;
       if (loaded.reportId === null && !loaded.canEdit) return;
       setExportError(null);
+      lastExportRequestRef.current = { format, at: now };
       exportingFormatRef.current = format;
       setExportingFormat(format);
       void (async () => {
