@@ -7,6 +7,8 @@ import {
   RepairRequestHandlingStatus,
 } from '@app-types/models/repair-request.types';
 import { PERMISSION_ERROR, REPAIR_REQUEST_ERROR } from '@core/common/errors/domain-error';
+import type { OrganizationQueryService } from '@src/modules/lithography/queries/organization.query.service';
+import type { RepairRequestMaintenanceQueryService } from '@src/modules/lithography/queries/repair-request-maintenance.query.service';
 import type { TrustedOrganizationContextQueryService } from '@src/modules/lithography/queries/trusted-organization-context.query.service';
 import type { RepairRequestService } from '@src/modules/lithography/repair-request.service';
 import type { TransactionRunner } from '@src/usecases/common/ports/transaction-runner.contract';
@@ -14,6 +16,7 @@ import { CloseRepairRequestUsecase } from './close-repair-request.usecase';
 
 const transactionContext = { transaction: 'mock' } as unknown as PersistenceTransactionContext;
 const organizationId = 910001;
+const customerOrganizationId = 930001;
 const requestId = 42;
 
 const engineerSession: UsecaseSession = {
@@ -35,15 +38,91 @@ const target = (overrides: Record<string, unknown> = {}) => ({
   ...overrides,
 });
 
+/** 工单稳定快照：结单完整性校验只取机型与客户公司归属 */
+const requestSnapshot = (overrides: Record<string, unknown> = {}) => ({
+  id: requestId,
+  requestNo: 'RR-2026-0001',
+  customerAccountId: 880001,
+  equipmentModelId: 300001,
+  errorCode: 'E001',
+  faultDescription: '上片失败',
+  createdAt: new Date('2026-11-01T00:00:00.000Z'),
+  isAccepted: true,
+  deprecated: false,
+  intakeId: 501,
+  customerOrganizationId,
+  serviceOrganizationId: organizationId,
+  ownerOrganizationId: organizationId,
+  ...overrides,
+});
+
+/** 已保存维修事实：默认完整（维修日期 + 一条步骤 + 初始故障面板） */
+const savedRecord = (overrides: Record<string, unknown> = {}) => ({
+  maintenanceDate: '2026-11-20',
+  engineerName: '李工',
+  resetResult: null,
+  supplementaryNote: null,
+  versionNo: 3,
+  attachment: null,
+  ...overrides,
+});
+
+const savedSteps = () => [
+  {
+    id: 'step-1',
+    stepNo: 1,
+    errorCode: null,
+    partName: '载台',
+    actionText: '清洁载台并复位',
+    resultCode: 'RESOLVED',
+  },
+];
+
+const savedPanels = () => [
+  {
+    id: 'panel-1',
+    panelType: 'INITIAL',
+    stepId: null,
+    phaseCode: 'PHASE_02',
+    mainError: 'E001',
+    unitError: null,
+    source: null,
+    errorType: null,
+    gpibStatus: null,
+    faultStatus: null,
+    description: '上片失败',
+    action: null,
+  },
+];
+
 type RepairRequestServiceMock = {
   findProcessWriteTargetForUpdate: jest.Mock;
+  findSnapshotById: jest.Mock;
   closeRequest: jest.Mock;
 };
 
-const makeUsecase = (overrides: { repairRequestService?: RepairRequestServiceMock } = {}) => {
+const makeMaintenanceQueryService = () => ({
+  findRecord: jest.fn().mockResolvedValue(savedRecord()),
+  listSteps: jest.fn().mockResolvedValue(savedSteps()),
+  listFaultPanels: jest.fn().mockResolvedValue(savedPanels()),
+});
+
+const makeUsecase = (
+  overrides: {
+    repairRequestService?: RepairRequestServiceMock;
+    maintenanceQueryService?: ReturnType<typeof makeMaintenanceQueryService>;
+    organizationQueryService?: { findOrganizationNameById: jest.Mock };
+  } = {},
+) => {
   const repairRequestService = overrides.repairRequestService ?? {
     findProcessWriteTargetForUpdate: jest.fn().mockResolvedValue(target()),
+    findSnapshotById: jest.fn().mockResolvedValue(requestSnapshot()),
     closeRequest: jest.fn().mockResolvedValue(1),
+  };
+  const maintenanceQueryService =
+    overrides.maintenanceQueryService ?? makeMaintenanceQueryService();
+  const organizationQueryService = overrides.organizationQueryService ?? {
+    findOrganizationNameById: jest.fn().mockResolvedValue('客户公司A'),
   };
   const organizationContext = {
     resolveForAccount: jest.fn().mockResolvedValue({ organizationId }),
@@ -54,6 +133,8 @@ const makeUsecase = (overrides: { repairRequestService?: RepairRequestServiceMoc
 
   const usecase = new CloseRepairRequestUsecase(
     repairRequestService as unknown as RepairRequestService,
+    maintenanceQueryService as unknown as RepairRequestMaintenanceQueryService,
+    organizationQueryService as unknown as OrganizationQueryService,
     organizationContext as unknown as TrustedOrganizationContextQueryService,
     {
       assertBusinessWritable: () => Promise.resolve(),
@@ -65,7 +146,13 @@ const makeUsecase = (overrides: { repairRequestService?: RepairRequestServiceMoc
     transactionRunner,
   );
 
-  return { usecase, repairRequestService, transactionRunner };
+  return {
+    usecase,
+    repairRequestService,
+    maintenanceQueryService,
+    organizationQueryService,
+    transactionRunner,
+  };
 };
 
 const command = (overrides: Partial<Parameters<CloseRepairRequestUsecase['execute']>[0]> = {}) => ({
@@ -191,6 +278,7 @@ describe('CloseRepairRequestUsecase（任务 04 主链）', () => {
         findProcessWriteTargetForUpdate: jest
           .fn()
           .mockResolvedValue(target({ maintenanceVersionNo: 0 })),
+        findSnapshotById: jest.fn().mockResolvedValue(requestSnapshot()),
         closeRequest: jest.fn().mockResolvedValue(1),
       },
     });
@@ -207,6 +295,7 @@ describe('CloseRepairRequestUsecase（任务 04 主链）', () => {
         findProcessWriteTargetForUpdate: jest
           .fn()
           .mockResolvedValue(target({ maintenanceVersionNo: 4 })),
+        findSnapshotById: jest.fn(),
         closeRequest: jest.fn(),
       },
     });
@@ -251,6 +340,7 @@ describe('CloseRepairRequestUsecase（任务 04 主链）', () => {
     for (const testCase of cases) {
       const repairRequestService: RepairRequestServiceMock = {
         findProcessWriteTargetForUpdate: jest.fn().mockResolvedValue(testCase.target),
+        findSnapshotById: jest.fn(),
         closeRequest: jest.fn(),
       };
       const { usecase } = makeUsecase({ repairRequestService });
@@ -263,6 +353,7 @@ describe('CloseRepairRequestUsecase（任务 04 主链）', () => {
   it('结单条件更新命中 0 行（并发重复结单）按状态冲突处理', async () => {
     const repairRequestService: RepairRequestServiceMock = {
       findProcessWriteTargetForUpdate: jest.fn().mockResolvedValue(target()),
+      findSnapshotById: jest.fn().mockResolvedValue(requestSnapshot()),
       closeRequest: jest.fn().mockResolvedValue(0),
     };
     const { usecase } = makeUsecase({ repairRequestService });
@@ -285,5 +376,140 @@ describe('CloseRepairRequestUsecase（任务 04 主链）', () => {
     });
     expect(transactionRunner.run).not.toHaveBeenCalled();
     expect(repairRequestService.closeRequest).not.toHaveBeenCalled();
+  });
+});
+
+describe('CloseRepairRequestUsecase 结单前维修事实完整性（与正式总结同一口径）', () => {
+  it('维修日期与排查步骤同时缺失：一次返回两项，且不写结单事实', async () => {
+    const maintenanceQueryService = makeMaintenanceQueryService();
+    maintenanceQueryService.findRecord.mockResolvedValue(
+      savedRecord({ maintenanceDate: null, resetResult: null, supplementaryNote: null }),
+    );
+    maintenanceQueryService.listSteps.mockResolvedValue([]);
+    const { usecase, repairRequestService } = makeUsecase({ maintenanceQueryService });
+
+    await expect(usecase.execute(command())).rejects.toMatchObject({
+      code: REPAIR_REQUEST_ERROR.INVALID_PARAMS,
+      message: '维修记录缺少必填内容，请补齐并保存后再结单：维修日期、排查步骤（至少一条）',
+      details: { requestId, missingFields: ['maintenanceDate', 'steps'] },
+    });
+
+    expect(repairRequestService.closeRequest).not.toHaveBeenCalled();
+  });
+
+  it('缺故障记录同样拦截结单（不把缺项留到总结页）', async () => {
+    const maintenanceQueryService = makeMaintenanceQueryService();
+    maintenanceQueryService.listFaultPanels.mockResolvedValue([]);
+    const { usecase, repairRequestService } = makeUsecase({ maintenanceQueryService });
+
+    await expect(usecase.execute(command())).rejects.toMatchObject({
+      code: REPAIR_REQUEST_ERROR.INVALID_PARAMS,
+      message: '维修记录缺少必填内容，请补齐并保存后再结单：故障记录（至少一条）',
+      details: { missingFields: ['faults'] },
+    });
+    expect(repairRequestService.closeRequest).not.toHaveBeenCalled();
+  });
+
+  it('补齐必填项后结单通过；复位结果/补充说明/原件等可选项为空也不拦', async () => {
+    const maintenanceQueryService = makeMaintenanceQueryService();
+    maintenanceQueryService.findRecord.mockResolvedValue(
+      savedRecord({ resetResult: null, supplementaryNote: null, attachment: null }),
+    );
+    const { usecase, repairRequestService, organizationQueryService } = makeUsecase({
+      maintenanceQueryService,
+    });
+
+    const result = await usecase.execute(command());
+
+    expect(result).toMatchObject({
+      requestId,
+      closureStatus: 'CLOSED',
+      handlingResult: RepairRequestHandlingResult.FIXED,
+      handlingStatus: RepairRequestHandlingStatus.COMPLETED,
+    });
+    expect(organizationQueryService.findOrganizationNameById).toHaveBeenCalledWith({
+      organizationId: customerOrganizationId,
+      transactionContext,
+    });
+    expect(repairRequestService.findSnapshotById).toHaveBeenCalledWith(
+      requestId,
+      transactionContext,
+    );
+    expect(repairRequestService.closeRequest).toHaveBeenCalledTimes(1);
+  });
+
+  it('客户公司名称缺失（机型仍在）时按客户厂家缺项失败关闭，不用结单时间或其他字段代填', async () => {
+    const { usecase, repairRequestService } = makeUsecase({
+      organizationQueryService: { findOrganizationNameById: jest.fn().mockResolvedValue(null) },
+    });
+
+    await expect(usecase.execute(command())).rejects.toMatchObject({
+      code: REPAIR_REQUEST_ERROR.INVALID_PARAMS,
+      message: '维修记录缺少必填内容，请补齐并保存后再结单：客户厂家',
+    });
+    expect(repairRequestService.closeRequest).not.toHaveBeenCalled();
+  });
+
+  it('权限与版本校验先于完整性读取：非接单人不读取维修事实，也不写结单', async () => {
+    const maintenanceQueryService = makeMaintenanceQueryService();
+    const { usecase, repairRequestService } = makeUsecase({
+      repairRequestService: {
+        findProcessWriteTargetForUpdate: jest
+          .fn()
+          .mockResolvedValue(target({ acceptedByEngineerAccountId: 900002 })),
+        findSnapshotById: jest.fn(),
+        closeRequest: jest.fn(),
+      },
+      maintenanceQueryService,
+    });
+
+    await expect(usecase.execute(command())).rejects.toMatchObject({
+      code: REPAIR_REQUEST_ERROR.NOT_ACCEPTED,
+    });
+    expect(maintenanceQueryService.findRecord).not.toHaveBeenCalled();
+    expect(maintenanceQueryService.listSteps).not.toHaveBeenCalled();
+    expect(maintenanceQueryService.listFaultPanels).not.toHaveBeenCalled();
+    expect(repairRequestService.findSnapshotById).not.toHaveBeenCalled();
+    expect(repairRequestService.closeRequest).not.toHaveBeenCalled();
+  });
+
+  it('版本冲突先于完整性读取：确认版本落后时拒绝且不读取维修事实', async () => {
+    const maintenanceQueryService = makeMaintenanceQueryService();
+    const { usecase, repairRequestService } = makeUsecase({
+      repairRequestService: {
+        findProcessWriteTargetForUpdate: jest
+          .fn()
+          .mockResolvedValue(target({ maintenanceVersionNo: 4 })),
+        findSnapshotById: jest.fn(),
+        closeRequest: jest.fn(),
+      },
+      maintenanceQueryService,
+    });
+
+    await expect(usecase.execute(command({ maintenanceVersionNo: 3 }))).rejects.toMatchObject({
+      code: REPAIR_REQUEST_ERROR.PROCESS_VERSION_CONFLICT,
+    });
+    expect(maintenanceQueryService.findRecord).not.toHaveBeenCalled();
+    expect(repairRequestService.closeRequest).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    RepairRequestHandlingResult.FIXED,
+    RepairRequestHandlingResult.PART_PURCHASED,
+    RepairRequestHandlingResult.PROVIDE_PLAN_SELF_EXECUTE,
+    RepairRequestHandlingResult.UNREPAIRABLE,
+  ])('%s 可在维修事实完整时结单（四类终结结果同一必填口径）', async (handlingResult) => {
+    const { usecase, repairRequestService } = makeUsecase();
+
+    const result = await usecase.execute(
+      command({
+        handlingResult,
+        closureReason:
+          handlingResult === RepairRequestHandlingResult.UNREPAIRABLE ? '主板烧毁' : null,
+      }),
+    );
+
+    expect(result.closureStatus).toBe('CLOSED');
+    expect(repairRequestService.closeRequest).toHaveBeenCalledTimes(1);
   });
 });

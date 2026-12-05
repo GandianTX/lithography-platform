@@ -336,7 +336,116 @@ describe('WorkOrderSummaryReviewPage（只读核对，一次正式提交）', ()
     await waitFor(() => {
       expect(submitReportMock).toHaveBeenCalledTimes(1);
     });
-    expect(submitReportMock.mock.calls[0]?.[0]).toMatchObject({ draft: {} });
+    // 精确为空：确认无会话时不携带任何 AI 字段（服务端按 NOT_USED 复核）
+    const submitParams = submitReportMock.mock.calls[0]?.[0] as { draft: Record<string, unknown> };
+    expect(submitParams.draft).toEqual({});
+  });
+
+  it('已保存评价会话已不可用（候选仅剩其他会话）：清除失效引用并要求重新选择，不提交不可评价会话', async () => {
+    fetchAiConversationsMock.mockResolvedValue([CANDIDATE]);
+    renderPage({
+      report: editableReport({
+        aiUsage: 'USED',
+        aiSourceType: 'AI_CONVERSATION',
+        aiSourceId: '799999',
+        aiSourceVersion: '2',
+        aiScore: 4,
+        aiCorrectness: 'CORRECT',
+        aiHelpfulness: 3,
+        aiNote: '旧会话评价',
+      }),
+    });
+
+    // 失效引用被清除 → 复用既有「请选择会话」门禁，而不是继续携带 799999 提交
+    expect(
+      await screen.findByText('该工单存在可评价的 AI 辅助排查会话，请选择会话并填写评价后再提交。'),
+    ).toBeTruthy();
+    await waitFor(() => {
+      expect((screen.getByRole('button', { name: '正式提交' }) as HTMLButtonElement).disabled).toBe(
+        true,
+      );
+    });
+    expect(submitReportMock).not.toHaveBeenCalled();
+
+    // 有其他候选时可重新选择，提交只携带新会话
+    fireEvent.mouseDown(screen.getByLabelText('选择评价的 AI 会话'));
+    fireEvent.click(await screen.findByText(new RegExp('会话 #' + 700001 + ' · 内容版本 v3')));
+    await waitFor(() => {
+      expect((screen.getByRole('button', { name: '正式提交' }) as HTMLButtonElement).disabled).toBe(
+        false,
+      );
+    });
+    fireEvent.click(screen.getByRole('button', { name: '正式提交' }));
+    await waitFor(() => {
+      expect(submitReportMock).toHaveBeenCalledTimes(1);
+    });
+    // 精确比对：只允许新会话与本次填写的评价组，旧会话/旧评分不得残留
+    const submitParams = submitReportMock.mock.calls[0]?.[0] as { draft: Record<string, unknown> };
+    expect(submitParams.draft).toEqual({
+      aiUsage: 'USED',
+      aiSourceType: 'AI_CONVERSATION',
+      aiSourceId: '700001',
+      aiSourceVersion: '3',
+      aiScore: null,
+      aiCorrectness: null,
+      aiHelpfulness: null,
+      aiNote: null,
+    });
+  });
+
+  it('已保存评价会话失效且服务端确认无会话：清除失效引用后不评分提交（不携带旧会话）', async () => {
+    renderPage({
+      report: editableReport({
+        aiUsage: 'USED',
+        aiSourceType: 'AI_CONVERSATION',
+        aiSourceId: '799999',
+        aiSourceVersion: '2',
+        aiScore: 4,
+        aiCorrectness: 'CORRECT',
+        aiHelpfulness: 3,
+        aiNote: '旧会话评价',
+      }),
+    });
+
+    await waitFor(() => {
+      expect((screen.getByRole('button', { name: '正式提交' }) as HTMLButtonElement).disabled).toBe(
+        false,
+      );
+    });
+    fireEvent.click(screen.getByRole('button', { name: '正式提交' }));
+    await waitFor(() => {
+      expect(submitReportMock).toHaveBeenCalledTimes(1);
+    });
+    // 确认无会话且清除了旧引用：显式 NOT_USED 覆盖草稿旧值（空补丁会被服务端沿用旧引用）
+    const submitParams = submitReportMock.mock.calls[0]?.[0] as { draft: Record<string, unknown> };
+    expect(submitParams.draft).toEqual({ aiUsage: 'NOT_USED' });
+  });
+
+  it('草稿本就是 NOT_USED（无需覆盖旧引用）：确认无会话时不额外下发 AI 字段', async () => {
+    renderPage({
+      report: editableReport({
+        aiUsage: 'NOT_USED',
+        aiSourceType: null,
+        aiSourceId: null,
+        aiSourceVersion: null,
+        aiScore: null,
+        aiCorrectness: null,
+        aiHelpfulness: null,
+        aiNote: null,
+      }),
+    });
+
+    await waitFor(() => {
+      expect((screen.getByRole('button', { name: '正式提交' }) as HTMLButtonElement).disabled).toBe(
+        false,
+      );
+    });
+    fireEvent.click(screen.getByRole('button', { name: '正式提交' }));
+    await waitFor(() => {
+      expect(submitReportMock).toHaveBeenCalledTimes(1);
+    });
+    const submitParams = submitReportMock.mock.calls[0]?.[0] as { draft: Record<string, unknown> };
+    expect(submitParams.draft).toEqual({});
   });
 
   it('未知错误：通用文案兜底，不显示原始异常，也不显示「刷新并重新核对」，评价保留', async () => {

@@ -813,6 +813,31 @@ describe('closeRepairRequest', () => {
       message: '工单已结单，请刷新后查看最新状态',
     });
   });
+
+  it('BAD_USER_INPUT（维修事实缺项）：后端 errorMessage 原样透出，不被通用文案覆盖', async () => {
+    const backendMessage =
+      '维修记录缺少必填内容，请补齐并保存后再结单：维修日期、排查步骤（至少一条）';
+    executeGraphQLMock.mockRejectedValue(
+      buildDomainIngressError({
+        code: 'BAD_USER_INPUT',
+        errorCode: 'REPAIR_REQUEST_INVALID_PARAMS',
+        errorMessage: backendMessage,
+      }),
+    );
+
+    await expect(
+      closeRepairRequest({
+        requestId: 21,
+        handlingResult: 'FIXED',
+        closureReason: null,
+        maintenanceVersionNo: 3,
+      }),
+    ).resolves.toEqual({
+      ok: false,
+      reason: 'invalid-input',
+      message: backendMessage,
+    });
+  });
 });
 
 describe('uploadRepairProcessFile', () => {

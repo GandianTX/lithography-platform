@@ -16,6 +16,11 @@ import { createHash } from 'node:crypto';
 import { MaintenanceReportSourceType } from '@app-types/models/maintenance-report.types';
 import { DomainError, MAINTENANCE_REPORT_ERROR } from '@core/common/errors/domain-error';
 import { isBlankText } from '@core/common/text/text.helper';
+import {
+  MAINTENANCE_FACT_FIELD,
+  collectMissingMaintenanceFacts,
+  type MaintenanceFactField,
+} from '@core/repair-request/policy/repair-maintenance-facts-completeness.policy';
 import type { EquipmentModelService } from '@src/modules/lithography/equipment-model.service';
 import type { MaintenanceReportDraftWriteData } from '@src/modules/lithography/maintenance-report.types';
 import { assertMaintenanceReportId } from '@src/usecases/maintenance-report/maintenance-report-roles';
@@ -57,44 +62,50 @@ export function computeSubmissionPayloadHash(params: {
   return createHash('sha256').update(canonical, 'utf8').digest('hex');
 }
 
+/** 正式提交缺项文案：与既有 R051-01 提示逐字一致（结单侧另有场景文案） */
+const FORMAL_SUBMIT_MISSING_FIELD_MESSAGE: Readonly<
+  Record<MaintenanceFactField, { message: string; fieldName: string }>
+> = {
+  [MAINTENANCE_FACT_FIELD.CUSTOMER_FACTORY_NAME]: {
+    message: '提交前必须填写客户厂家',
+    fieldName: 'customerFactoryName',
+  },
+  [MAINTENANCE_FACT_FIELD.MAINTENANCE_DATE]: {
+    message: '提交前必须填写维修日期',
+    fieldName: 'maintenanceDate',
+  },
+  [MAINTENANCE_FACT_FIELD.EQUIPMENT_MODEL]: {
+    message: '提交前必须填写设备型号',
+    fieldName: 'equipmentModel',
+  },
+  [MAINTENANCE_FACT_FIELD.HANDLING_RESULT]: {
+    message: '提交前必须选择维修结果',
+    fieldName: 'handlingResult',
+  },
+  [MAINTENANCE_FACT_FIELD.STEPS]: {
+    message: '正式提交至少需要一条排查步骤',
+    fieldName: 'steps',
+  },
+  [MAINTENANCE_FACT_FIELD.FAULTS]: {
+    message: '提交前必须填写初始故障信息',
+    fieldName: 'faults',
+  },
+};
+
 /**
  * R051-01 正式完整性校验（区别于旧送审校验：报告标题不要求，V6.5 表头必填项为准）。
- * 厂家、日期、机型（ID 或手填文字）、维修结果、至少一条排查步骤。
+ * 厂家、日期、机型（ID 或手填文字）、维修结果、至少一条排查步骤、初始故障信息。
+ *
+ * 必填项与判定收口到 core 纯规则（结单复用同一口径）；正式提交保持既有行为：
+ * 命中第一个缺项即按该字段原有文案失败关闭，不改变历史/独立报告提交规则。
  */
 export function assertFormalSubmitCompleteness(draft: MaintenanceReportDraftWriteData): void {
-  if (draft.customerFactoryName === null || isBlankText(draft.customerFactoryName)) {
-    throw new DomainError(MAINTENANCE_REPORT_ERROR.INVALID_PARAMS, '提交前必须填写客户厂家', {
-      fieldName: 'customerFactoryName',
-    });
+  const missing = collectMissingMaintenanceFacts(draft);
+  if (missing.length === 0) {
+    return;
   }
-  if (draft.maintenanceDate === null || isBlankText(draft.maintenanceDate)) {
-    throw new DomainError(MAINTENANCE_REPORT_ERROR.INVALID_PARAMS, '提交前必须填写维修日期', {
-      fieldName: 'maintenanceDate',
-    });
-  }
-  if (
-    draft.equipmentModelId === null &&
-    (draft.equipmentModelText === null || isBlankText(draft.equipmentModelText))
-  ) {
-    throw new DomainError(MAINTENANCE_REPORT_ERROR.INVALID_PARAMS, '提交前必须填写设备型号', {
-      fieldName: 'equipmentModel',
-    });
-  }
-  if (draft.handlingResult === null) {
-    throw new DomainError(MAINTENANCE_REPORT_ERROR.INVALID_PARAMS, '提交前必须选择维修结果', {
-      fieldName: 'handlingResult',
-    });
-  }
-  if (draft.steps.length === 0) {
-    throw new DomainError(MAINTENANCE_REPORT_ERROR.INVALID_PARAMS, '正式提交至少需要一条排查步骤', {
-      fieldName: 'steps',
-    });
-  }
-  if (draft.faults.length === 0) {
-    throw new DomainError(MAINTENANCE_REPORT_ERROR.INVALID_PARAMS, '提交前必须填写初始故障信息', {
-      fieldName: 'faults',
-    });
-  }
+  const { message, fieldName } = FORMAL_SUBMIT_MISSING_FIELD_MESSAGE[missing[0]];
+  throw new DomainError(MAINTENANCE_REPORT_ERROR.INVALID_PARAMS, message, { fieldName });
 }
 
 /**

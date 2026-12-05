@@ -161,6 +161,65 @@ describe('WorkOrderSummaryAiSection', () => {
     );
   });
 
+  it('已保存/已选会话不在可用候选：清除失效引用（不继续提交不可评价会话）', async () => {
+    const { onChange, readiness } = renderSection({
+      value: {
+        conversationId: 799999,
+        contentVersion: 2,
+        score: 4,
+        correctness: 'CORRECT',
+        helpfulness: 3,
+        note: '旧会话评价',
+      },
+    });
+
+    await waitFor(() => {
+      expect(readiness).toEqual(['loading', 'ready']);
+    });
+    await waitFor(() => {
+      expect(onChange).toHaveBeenCalledWith(null);
+    });
+    // 候选仍在：展示有效候选，是否重新选择由用户决定
+    expect(screen.getByLabelText('选择评价的 AI 会话')).toBeTruthy();
+  });
+
+  it('候选仍包含已保存会话（即使已有新内容）：不清除引用，保留已选版本', async () => {
+    const { onChange } = renderSection({
+      value: {
+        conversationId: 700001,
+        contentVersion: 2,
+        score: 4,
+        correctness: 'CORRECT',
+        helpfulness: 3,
+        note: '',
+      },
+    });
+
+    await waitFor(() => {
+      expect(screen.getByLabelText('选择评价的 AI 会话')).toBeTruthy();
+    });
+    expect(onChange).not.toHaveBeenCalled();
+  });
+
+  it('候选查询失败：无法确认事实，不清除已保存引用（不按无会话处理）', async () => {
+    fetchAiMock.mockRejectedValueOnce(new Error('network down'));
+    const { onChange } = renderSection({
+      value: {
+        conversationId: 799999,
+        contentVersion: 2,
+        score: 4,
+        correctness: null,
+        helpfulness: null,
+        note: '',
+      },
+    });
+
+    await waitFor(() => {
+      expect(screen.getByText('无法读取 AI 辅助排查会话。')).toBeTruthy();
+    });
+    expect(onChange).not.toHaveBeenCalled();
+  });
+
   it('确认无会话：如实展示空状态，不出现评分控件，就绪态为 confirmedEmpty', async () => {
     fetchAiMock.mockResolvedValue([]);
     const { readiness } = renderSection({});

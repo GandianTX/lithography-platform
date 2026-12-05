@@ -1,6 +1,7 @@
 // src/usecases/repair-request/close-repair-request.usecase.ts
 
 import type { UsecaseSession } from '@app-types/auth/session.types';
+import type { PersistenceTransactionContext } from '@app-types/common/transaction.types';
 import {
   RepairRequestHandlingResult,
   RepairRequestHandlingStatus,
@@ -8,12 +9,23 @@ import {
 import { DomainError, REPAIR_REQUEST_ERROR } from '@core/common/errors/domain-error';
 import { isRepairRequestEnded } from '@core/repair-request/policy/repair-process-write.policy';
 import {
+  MAINTENANCE_FACT_FIELD,
+  collectMissingMaintenanceFacts,
+  type MaintenanceFactField,
+} from '@core/repair-request/policy/repair-maintenance-facts-completeness.policy';
+import {
   isTerminalHandlingStatus,
   resolveRepairRequestHandlingStatus,
 } from '@core/repair-request/policy/repair-request-handling.policy';
 import { normalizeClosureReason } from '@core/repair-request/policy/repair-request-write-normalize.policy';
 import { Inject, Injectable } from '@nestjs/common';
-import type { RepairProcessBindingTargetSnapshot } from '@src/modules/lithography/lithography.types';
+import type {
+  RepairMaintenanceFaultPanelView,
+  RepairMaintenanceStepView,
+  RepairProcessBindingTargetSnapshot,
+} from '@src/modules/lithography/lithography.types';
+import { OrganizationQueryService } from '@src/modules/lithography/queries/organization.query.service';
+import { RepairRequestMaintenanceQueryService } from '@src/modules/lithography/queries/repair-request-maintenance.query.service';
 import { TrustedOrganizationContextQueryService } from '@src/modules/lithography/queries/trusted-organization-context.query.service';
 import { LocalWriteHoldService } from '@src/modules/lithography/local-write-hold.service';
 import { RepairRequestService } from '@src/modules/lithography/repair-request.service';
@@ -44,18 +56,43 @@ export type RepairRequestClosureView = {
   handlingEndedAt: Date | null;
 };
 
+/** 结单缺项字段的用户可读名称（顺序与 core 规则一致） */
+const MAINTENANCE_FACT_LABEL: Readonly<Record<MaintenanceFactField, string>> = {
+  [MAINTENANCE_FACT_FIELD.CUSTOMER_FACTORY_NAME]: '客户厂家',
+  [MAINTENANCE_FACT_FIELD.MAINTENANCE_DATE]: '维修日期',
+  [MAINTENANCE_FACT_FIELD.EQUIPMENT_MODEL]: '设备型号',
+  [MAINTENANCE_FACT_FIELD.HANDLING_RESULT]: '维修结果',
+  [MAINTENANCE_FACT_FIELD.STEPS]: '排查步骤（至少一条）',
+  // 按实际规则（任一故障分支至少一条）描述，不暗示必须是 INITIAL 面板
+  [MAINTENANCE_FACT_FIELD.FAULTS]: '故障记录（至少一条）',
+};
+
+/** 结单用到的已保存维修事实（字段口径与工单维修总结同源） */
+type ClosureMaintenanceFacts = {
+  customerFactoryName: string | null;
+  maintenanceDate: string | null;
+  equipmentModelId: number | null;
+  steps: RepairMaintenanceStepView[];
+  panels: RepairMaintenanceFaultPanelView[];
+};
+
 /**
  * 工单结单用例（任务 04 第一轮）。
  *
  * - 仅工单接单工程师本人、同组织可结单；非接单人或跨公司失败关闭；
  * - 四类终结结果经固定策略映射为终结处理状态；中断改由独立用例记录，不在此结单；
  * - 结单与回复互相独立：本用例不删除、不改写任何回复记录，也不依赖回复存在；
- * - 结单后内部过程与回复由各自写用例按 CLOSED_STATE_CONFLICT 拒绝写入。
+ * - 结单后内部过程与回复由各自写用例按 CLOSED_STATE_CONFLICT 拒绝写入；
+ * - 结单前按与工单维修总结相同的必填口径检查已保存维修事实与本次处理结果
+ *   （2026-12 对齐）：存在缺项时一次列出全部缺项，且不写结单状态、处理结果与时间。
+ *   维修记录仍可分次保存，保存路径不做完整性校验。
  */
 @Injectable()
 export class CloseRepairRequestUsecase {
   constructor(
     private readonly repairRequestService: RepairRequestService,
+    private readonly maintenanceQueryService: RepairRequestMaintenanceQueryService,
+    private readonly organizationQueryService: OrganizationQueryService,
     private readonly trustedOrganizationContext: TrustedOrganizationContextQueryService,
     private readonly localWriteHoldService: LocalWriteHoldService,
     @Inject(TRANSACTION_RUNNER)
@@ -95,6 +132,14 @@ export class CloseRepairRequestUsecase {
         transactionContext,
       });
 
+      // 2026-12 对齐：权限/版本/停写校验通过后、写结单事实前，按正式总结同一口径
+      // 检查已保存维修事实与本次处理结果；缺项一次返回，失败不写任何结单字段
+      const maintenanceFacts = await this.readClosureMaintenanceFacts(
+        command.requestId,
+        transactionContext,
+      );
+      this.assertMaintenanceFactsComplete(maintenanceFacts, handlingResult, command.requestId);
+
       const affected = await this.repairRequestService.closeRequest(
         {
           requestId: command.requestId,
@@ -125,6 +170,76 @@ export class CloseRepairRequestUsecase {
         handlingEndedAt,
       };
     });
+  }
+
+  /**
+   * 结单事务内读取与已确认版本一致的维修事实（工单行已加锁，写入已被串行化）。
+   *
+   * - 客户厂家取工单的客户公司名称、机型取工单机型：能从工单取得，不要求重复填写；
+   * - 维修日期与步骤/故障面板取当前已保存维修记录，不以结单时间代填；
+   * - 不读取前端草稿或非事务二次读取；可选项（复位结果/补充说明/原件）不参与判定。
+   */
+  private async readClosureMaintenanceFacts(
+    requestId: number,
+    transactionContext: PersistenceTransactionContext,
+  ): Promise<ClosureMaintenanceFacts> {
+    const request = await this.repairRequestService.findSnapshotById(requestId, transactionContext);
+    if (request === null) {
+      throw new DomainError(REPAIR_REQUEST_ERROR.NOT_FOUND, '维修申请不存在或不可操作', {
+        requestId,
+      });
+    }
+    const [record, steps, panels] = await Promise.all([
+      this.maintenanceQueryService.findRecord(requestId, transactionContext),
+      this.maintenanceQueryService.listSteps(requestId, transactionContext),
+      this.maintenanceQueryService.listFaultPanels(requestId, transactionContext),
+    ]);
+    const customerFactoryName =
+      request.customerOrganizationId === null
+        ? null
+        : await this.organizationQueryService.findOrganizationNameById({
+            organizationId: request.customerOrganizationId,
+            transactionContext,
+          });
+    return {
+      customerFactoryName,
+      maintenanceDate: record?.maintenanceDate ?? null,
+      equipmentModelId: request.equipmentModelId,
+      steps,
+      panels,
+    };
+  }
+
+  /**
+   * 结单前完整性校验：与正式提交工单维修总结共用 core 纯规则。
+   *
+   * 存在多个缺项时一次列出全部（而不是逐个报错）；错误码沿用 INVALID_PARAMS，
+   * 经既有 GraphQL 错误链在生产模式同样可见缺项清单。保存维修记录不经过本校验。
+   */
+  private assertMaintenanceFactsComplete(
+    facts: ClosureMaintenanceFacts,
+    handlingResult: RepairRequestHandlingResult,
+    requestId: number,
+  ): void {
+    const missing = collectMissingMaintenanceFacts({
+      customerFactoryName: facts.customerFactoryName,
+      maintenanceDate: facts.maintenanceDate,
+      equipmentModelId: facts.equipmentModelId,
+      equipmentModelText: null,
+      handlingResult,
+      steps: facts.steps,
+      faults: facts.panels,
+    });
+    if (missing.length === 0) {
+      return;
+    }
+    throw new DomainError(
+      REPAIR_REQUEST_ERROR.INVALID_PARAMS,
+      `维修记录缺少必填内容，请补齐并保存后再结单：${missing
+        .map((field) => MAINTENANCE_FACT_LABEL[field])
+        .join('、')}`,
+      { requestId, missingFields: missing },
+    );
   }
 
   private assertClosableTarget(

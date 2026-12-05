@@ -42,6 +42,8 @@ import { RepairRequestMaintenanceService } from '@src/modules/lithography/repair
 import { RepairRequestMaintenanceQueryService } from '@src/modules/lithography/queries/repair-request-maintenance.query.service';
 import { RepairRequestService } from '@src/modules/lithography/repair-request.service';
 // eslint-disable-next-line local-architecture/no-adapter-to-queryservice-imports -- 测试中用真实 usecase，仅为其依赖提供替身；生产 adapter 不依赖 QueryService
+import { OrganizationQueryService } from '@src/modules/lithography/queries/organization.query.service';
+// eslint-disable-next-line local-architecture/no-adapter-to-queryservice-imports -- 测试中用真实 usecase，仅为其依赖提供替身；生产 adapter 不依赖 QueryService
 import { TrustedOrganizationContextQueryService } from '@src/modules/lithography/queries/trusted-organization-context.query.service';
 import { AcceptRepairRequestUsecase } from '@src/usecases/repair-request/accept-repair-request.usecase';
 import { BindRepairProcessOriginalUsecase } from '@src/usecases/repair-request/bind-repair-process-original.usecase';
@@ -156,6 +158,8 @@ describe('PR#20 RQ 定向验收：GraphQL Resolver + 真实业务用例（仓储
 
   const findProcessWriteTargetForUpdate = jest.fn();
   const closeRequest = jest.fn();
+  const findSnapshotById = jest.fn();
+  const findOrganizationNameById = jest.fn();
   const findTarget = jest.fn();
   const findTargetForUpdate = jest.fn();
   const attachMaintenanceFile = jest.fn();
@@ -215,9 +219,14 @@ describe('PR#20 RQ 定向验收：GraphQL Resolver + 真实业务用例（仓储
           provide: RepairRequestService,
           useValue: {
             findProcessWriteTargetForUpdate,
+            findSnapshotById,
             closeRequest,
             findTarget,
           },
+        },
+        {
+          provide: OrganizationQueryService,
+          useValue: { findOrganizationNameById },
         },
         {
           provide: RepairRequestMaintenanceService,
@@ -306,6 +315,13 @@ describe('PR#20 RQ 定向验收：GraphQL Resolver + 真实业务用例（仓储
     inTransaction = false;
 
     findProcessWriteTargetForUpdate.mockResolvedValue(writeTarget());
+    findSnapshotById.mockResolvedValue({
+      id: REQUEST_ID,
+      requestNo: 'RR-2026-0001',
+      customerOrganizationId: ORGANIZATION_ID,
+      equipmentModelId: 300001,
+    });
+    findOrganizationNameById.mockResolvedValue('客户公司A');
     closeRequest.mockResolvedValue(1);
     findTarget.mockResolvedValue(saveTarget());
     findTargetForUpdate.mockResolvedValue(saveTarget());
@@ -324,8 +340,32 @@ describe('PR#20 RQ 定向验收：GraphQL Resolver + 真实业务用例（仓储
         attachment: null,
       }),
     );
-    listSteps.mockResolvedValue([]);
-    listFaultPanels.mockResolvedValue([]);
+    listSteps.mockResolvedValue([
+      {
+        id: 'step-1',
+        stepNo: 1,
+        errorCode: null,
+        partName: '载台',
+        actionText: '清洁载台并复位',
+        resultCode: 'RESOLVED',
+      },
+    ]);
+    listFaultPanels.mockResolvedValue([
+      {
+        id: 'panel-1',
+        panelType: 'INITIAL',
+        stepId: null,
+        phaseCode: 'PHASE_02',
+        mainError: 'E001',
+        unitError: null,
+        source: null,
+        errorType: null,
+        gpibStatus: null,
+        faultStatus: null,
+        description: '上片失败',
+        action: null,
+      },
+    ]);
     resolveForAccount.mockResolvedValue({ organizationId: ORGANIZATION_ID });
     bindOriginal.mockResolvedValue({});
     userInfoFindOne.mockResolvedValue({ id: 1, realName: '李工' });
@@ -372,16 +412,56 @@ describe('PR#20 RQ 定向验收：GraphQL Resolver + 真实业务用例（仓储
       expect(closeRequest).toHaveBeenCalledTimes(1);
     });
 
-    it('独立 v0 夹具：当前版本 0、提交 0 可结单', async () => {
+    it('独立 v0 夹具（无已保存维修事实）：缺项一次返回，不写结单', async () => {
       findProcessWriteTargetForUpdate.mockResolvedValue(writeTarget({ maintenanceVersionNo: 0 }));
+      findRecord.mockResolvedValue({
+        maintenanceDate: null,
+        engineerName: null,
+        resetResult: null,
+        supplementaryNote: null,
+        versionNo: 0,
+        attachment: null,
+      });
+      listSteps.mockResolvedValue([]);
+      listFaultPanels.mockResolvedValue([]);
 
       const response = await post(CLOSE_MUTATION, {
         input: { requestId: REQUEST_ID, handlingResult: 'PART_PURCHASED', maintenanceVersionNo: 0 },
       }).expect(200);
 
-      expect(response.body.errors).toBeUndefined();
-      expect(response.body.data.closeRepairRequest.closureStatus).toBe('CLOSED');
-      expect(closeRequest).toHaveBeenCalledTimes(1);
+      expect(response.body.data).toBeNull();
+      expect(response.body.errors[0].extensions.code).toBe('BAD_USER_INPUT');
+      expect(response.body.errors[0].message).toContain('维修记录缺少必填内容');
+      expect(response.body.errors[0].message).toContain('维修日期');
+      expect(response.body.errors[0].message).toContain('排查步骤');
+      expect(response.body.errors[0].message).toContain('故障记录（至少一条）');
+      expect(closeRequest).not.toHaveBeenCalled();
+    });
+
+    it('维修日期与步骤同时缺失：生产可见的消息一次列出两项，且不写结单', async () => {
+      findRecord.mockResolvedValue({
+        maintenanceDate: null,
+        engineerName: null,
+        resetResult: null,
+        supplementaryNote: null,
+        versionNo: 4,
+        attachment: null,
+      });
+      listSteps.mockResolvedValue([]);
+
+      const response = await post(CLOSE_MUTATION, {
+        input: { requestId: REQUEST_ID, handlingResult: 'FIXED', maintenanceVersionNo: 4 },
+      }).expect(200);
+
+      expect(response.body.data).toBeNull();
+      expect(response.body.errors[0].extensions.code).toBe('BAD_USER_INPUT');
+      const message = response.body.errors[0].message as string;
+      expect(message).toContain('维修日期');
+      expect(message).toContain('排查步骤（至少一条）');
+      expect(message).not.toContain('故障记录');
+      // 前端展示取 extensions.errorMessage（生产模式同样保留）
+      expect(response.body.errors[0].extensions.errorMessage).toBe(message);
+      expect(closeRequest).not.toHaveBeenCalled();
     });
 
     it('版本字段缺失：GraphQL 必填校验拒绝，不进入 usecase', async () => {

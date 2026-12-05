@@ -255,6 +255,82 @@ describe('维修记录草稿门禁：编辑已有记录', () => {
   }, 15_000);
 });
 
+describe('结单缺项提示：沿用现有 Alert 显示后端缺项清单', () => {
+  const MISSING_FACTS_MESSAGE =
+    '维修记录缺少必填内容，请补齐并保存后再结单：维修日期、排查步骤（至少一条）';
+  const CLOSE_SUCCESS_TEXT = '工单已结单，过程与回复已转为只读。';
+
+  it('同时缺日期和步骤：两项都在现有错误提示里可见，不误报结单成功，可回原编辑器补填后结单', async () => {
+    fetchMock
+      .mockResolvedValueOnce(detailOk(EMPTY_DETAIL))
+      .mockResolvedValueOnce(detailOk(SAVED_DETAIL))
+      .mockResolvedValueOnce(
+        detailOk({
+          ...SAVED_DETAIL,
+          closureStatus: 'CLOSED',
+          closedAt: '2026-11-16T04:00:00.000Z',
+        }),
+      );
+    saveMaintenanceMock.mockResolvedValue(SAVE_OK);
+    closeMock
+      .mockResolvedValueOnce({ ok: false, reason: 'invalid-input', message: MISSING_FACTS_MESSAGE })
+      .mockResolvedValueOnce(CLOSE_OK);
+
+    renderPanel();
+    // v0 空白记录：编辑器直接可用（无需先点编辑）
+    expect(await screen.findByPlaceholderText(NOTE_PLACEHOLDER)).toBeTruthy();
+
+    await selectHandlingResult();
+    clickCloseButton();
+    await act(async () => {
+      fireEvent.click(await screen.findByRole('button', { name: '确认结单' }));
+    });
+
+    // 结单请求已发出但被服务端拒绝：缺项清单完整显示，未显示成功
+    await waitFor(() => expect(closeMock).toHaveBeenCalledTimes(1));
+    expect(await screen.findByText(MISSING_FACTS_MESSAGE)).toBeTruthy();
+    // 两项分别可见（排查步骤一项按后端实际规则描述，不虚指 INITIAL 面板）
+    expect(document.body.textContent).toContain('维修日期');
+    expect(document.body.textContent).toContain('排查步骤（至少一条）');
+    expect(screen.queryByText(CLOSE_SUCCESS_TEXT)).toBeNull();
+    expect(closeMock).toHaveBeenNthCalledWith(
+      1,
+      expect.objectContaining({ maintenanceVersionNo: 0, handlingResult: 'FIXED' }),
+    );
+
+    // 页面与编辑状态保留：仍在原编辑器，可继续补填（不弹新页面、不自动保存）
+    const dateInput = document.querySelector('input[type="date"]') as HTMLInputElement | null;
+    expect(dateInput).not.toBeNull();
+    fireEvent.change(dateInput as HTMLInputElement, { target: { value: '2026-11-20' } });
+    fireEvent.click(screen.getByRole('button', { name: '新增排查步骤' }));
+    const actionInput = (await screen.findByPlaceholderText(
+      STEP_PLACEHOLDER,
+    )) as HTMLTextAreaElement;
+    fireEvent.change(actionInput, { target: { value: '清洁载台并复位' } });
+    // 新步骤结果：点开步骤结果下拉（按占位文案定位，避免与结单结果下拉混淆）
+    fireEvent.mouseDown(screen.getByText('选择本步骤结果'));
+    fireEvent.click(await screen.findByText('故障解决'));
+
+    fireEvent.click(screen.getByRole('button', { name: SAVE_BUTTON }));
+    await waitFor(() => expect(saveMaintenanceMock).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(screen.queryByPlaceholderText(NOTE_PLACEHOLDER)).toBeNull());
+
+    // 保存读回后可再次确认结单，服务端接受后显示既有成功提示
+    clickCloseButton();
+    await act(async () => {
+      fireEvent.click(await screen.findByRole('button', { name: '确认结单' }));
+    });
+    await waitFor(() => expect(closeMock).toHaveBeenCalledTimes(2));
+    expect(closeMock).toHaveBeenNthCalledWith(
+      2,
+      expect.objectContaining({ maintenanceVersionNo: 1, handlingResult: 'FIXED' }),
+    );
+    // 结单成功后详情回读转为只读：结单分区卸载、状态显示已结单
+    await waitFor(() => expect(screen.queryByRole('button', { name: /^结\s*单$/ })).toBeNull());
+    expect((await screen.findAllByText('已结单')).length).toBeGreaterThan(0);
+  }, 20_000);
+});
+
 describe('维修记录草稿门禁：空白 v0', () => {
   it('空白 v0 未修改：不拦截，允许以版本 0 结单', async () => {
     fetchMock
