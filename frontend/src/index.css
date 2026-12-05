@@ -1611,6 +1611,56 @@ body {
     width: 100%;
   }
 
+  /* R03：修订页长标题与返回按钮在 390px 下纵向重排，避免按钮挤压标题。 */
+  .reference-document-revise .ant-card-head-wrapper {
+    align-items: stretch;
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  .reference-document-revise .ant-card-head-title {
+    min-width: 0;
+    overflow-wrap: anywhere;
+    white-space: normal;
+    width: 100%;
+  }
+
+  .reference-document-revise .ant-card-extra {
+    margin-inline-start: 0;
+    max-width: 100%;
+  }
+
+  .reference-document-revise .ant-card-extra .ant-btn,
+  .reference-document-revise .ant-card-body,
+  .reference-document-revise .maintenance-record-editor {
+    max-width: 100%;
+    min-width: 0;
+  }
+
+  .reference-document-revise .ant-card-extra .ant-btn {
+    white-space: normal;
+  }
+
+  .reference-document-revise .ant-alert-actions,
+  .reference-document-revise .ant-alert-actions > div {
+    flex-wrap: wrap;
+    max-width: 100%;
+    min-width: 0;
+  }
+
+  .reference-document-revise .ant-alert-actions .ant-btn,
+  .page-stack--reference-revise .ant-alert-actions,
+  .page-stack--reference-revise .ant-alert-actions > div {
+    flex-wrap: wrap;
+    max-width: 100%;
+    min-width: 0;
+  }
+
+  .page-stack--reference-revise .ant-alert-actions .ant-btn {
+    max-width: 100%;
+    white-space: normal;
+  }
+
   /* 文档数据库与历史维修记录库汇总条窄屏降列：四列/三列在 ≤639px 收为两列，
      单元排版（.kb-summary-*）不变，仅折行避免数值与口径小字互相挤压 */
   .kb-summary,
@@ -4347,6 +4397,18 @@ body {
     overflow-x: auto;
   }
 
+  /* R03：390px 下取消用户表右侧固定列，避免英文长按钮被 sticky 列遮挡。 */
+  .admin-users-table-wrap .ant-table-cell-fix-right,
+  .admin-users-table-wrap .ant-table-header .ant-table-cell-fix-right,
+  .admin-users-table-wrap .ant-table-body .ant-table-cell-fix-right {
+    box-shadow: none !important;
+    position: static !important;
+  }
+
+  .admin-users-table-wrap .ant-table-cell-fix-right-first::after {
+    display: none;
+  }
+
   .ant-table-cell,
   .data-card,
   .ant-alert,
@@ -4756,11 +4818,38 @@ body {
   color: var(--polish-ink);
 }
 
+/* R03：长公司名不得把“公司/Company”标签压成窄列；值允许任意位置断行。 */
+.page-stack--account-settings .account-settings-layout .ant-space {
+  display: flex;
+  min-width: 0;
+  width: 100%;
+}
+
+.page-stack--account-settings .account-settings-layout .ant-space-item:first-child {
+  flex: 0 0 auto;
+}
+
+.page-stack--account-settings .account-settings-readonly-label {
+  white-space: nowrap;
+}
+
+.page-stack--account-settings .account-settings-readonly-value {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
 .account-settings-card-actions {
   display: flex;
   gap: 12px;
   justify-content: flex-end;
   margin-top: 24px;
+}
+
+/* R05：窄屏 L 字号下账号设置主按钮保持实色，避免半透明态被误判为低对比度。 */
+.page-stack--account-settings .ant-btn-primary:not(:disabled) {
+  background: var(--demo-accent) !important;
+  border-color: var(--demo-accent) !important;
+  color: var(--demo-on-accent) !important;
 }
 
 .account-settings-company-value {
@@ -5067,6 +5156,7 @@ body {
 }
 
 .entry-trigger-shell[data-entry-expanded='false']:not(:focus-within) .ant-btn > div {
+  display: none;
   opacity: 0;
 }
 
@@ -5075,7 +5165,7 @@ body {
 }
 
 .app-main[data-route-transition='leaving'] {
-  animation: polish-page-out 0.18s var(--kdm-ease) both;
+  animation: polish-page-out 0.16s var(--kdm-ease) both;
 }
 
 .app-main[data-route-transition='entering'] {
@@ -5084,7 +5174,8 @@ body {
 
 /* 不让 .page-stack 这个唯一直接子级整体入场；只让其中真实页头/卡片分块错峰渐入。
    2026-12-04 第六轮 Q03：按 Demo 实测对齐为 800ms / 70ms 阶梯 / translateY(26px)，
-   缓动沿用 --kdm-ease（cubic-bezier(0.2,0.8,0.2,1)）。退出 180ms 与 80ms 背景停留不变。 */
+   缓动沿用 --kdm-ease（cubic-bezier(0.2,0.8,0.2,1)）。
+   2026-12-05 第七轮 R02：退出对齐 Demo 160ms；入场清除改为覆盖 350ms 延迟 + 800ms 动画。 */
 .app-main[data-route-transition='entering'] > * > * {
   animation: polish-block-in 0.8s var(--kdm-ease) both;
 }

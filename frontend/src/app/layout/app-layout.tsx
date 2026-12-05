@@ -428,17 +428,15 @@ export function AppLayout({ children }: AppLayoutProps = {}) {
     navLeaveTimerRef.current = window.setTimeout(() => {
       navigate(path);
       navLeaveTimerRef.current = null;
-      // 路由已在“离场”态下落地：继续保持旧页透明度为 0，只露出工作区背景。
-      // 80ms 后再切到入场态，避免目标页在背景停留期提前完整闪现。
+      // 第七轮 R02：离场与 Demo 的 160ms 对齐；路由落地后直接进入场态。
+      // 入场最晚一块为 350ms 延迟 + 800ms 动画，清除态不得早于 1150ms。
+      setIsRouteLeaving(false);
+      setIsRouteEntering(true);
       navEnterTimerRef.current = window.setTimeout(() => {
-        setIsRouteLeaving(false);
-        setIsRouteEntering(true);
-        navEnterTimerRef.current = window.setTimeout(() => {
-          setIsRouteEntering(false);
-          navEnterTimerRef.current = null;
-        }, 900);
-      }, 80);
-    }, 180);
+        setIsRouteEntering(false);
+        navEnterTimerRef.current = null;
+      }, 1150);
+    }, 160);
   }
 
   const workspaceClassName = isKnowledgeBasePage

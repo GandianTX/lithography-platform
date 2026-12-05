@@ -536,7 +536,7 @@ export function AdminUserManagementPanel({
   return (
     <>
       <TableContainer>
-        <div className="flex flex-col gap-4">
+        <div className="admin-users-table-wrap flex flex-col gap-4">
           <FilterBar>
             <ToolbarSearchField
               clearLabel={t('adminUsers.clearSearch')}
