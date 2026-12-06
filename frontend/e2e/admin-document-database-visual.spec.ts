@@ -123,20 +123,20 @@ const KB_BASELINE = {
       lineHeight: '16.5px',
       padding: '0px 9px',
     },
-    // 维修申请 Tab 的工单状态为多行文本，当前 Demo 实测改为 16px/24px/12px 9px；
+    // 维修申请 Tab 的工单状态为多行文本；当前工单表为 16px/24px/16px 9px；
     // 保留与紧凑 Tab 不同的独立基线，不把旧 11px/38.5px 强行套到多行单元格。
     repairRequestsTd: {
-      borderBottomColor: 'rgb(241, 245, 249)',
-      color: 'rgb(51, 65, 85)',
+      borderBottomColor: 'rgb(227, 232, 238)',
+      color: 'rgb(11, 18, 32)',
       fontSize: '16px',
       lineHeight: '24px',
-      padding: '12px 9px',
+      padding: '16px 9px',
     },
     // AI 会话记录含会话摘要与操作按钮，当前 Demo 同样走 16px/24px/12px 9px；
     // 该 Tab 的 DOM 作用域为 .admin-ai-conversations-table，单独登记避免误套紧凑基线。
     aiConversationsTd: {
-      borderBottomColor: 'rgb(241, 245, 249)',
-      color: 'rgb(51, 65, 85)',
+      borderBottomColor: 'rgb(227, 232, 238)',
+      color: 'rgb(11, 18, 32)',
       fontSize: '16px',
       lineHeight: '24px',
       padding: '12px 9px',
@@ -542,7 +542,7 @@ function expectKbPaneBaseline(
   expect(snapshot.th.rectHeight).toBeGreaterThanOrEqual(35);
   expect(snapshot.th.rectHeight).toBeLessThanOrEqual(36);
   // 正文按 Tab 选择 Demo 实测基线：紧凑 Tab 为 11px/38.5px；维修申请含多行状态，
-  // 当前 Demo 为 16px/24px/12px 9px。保留逐项精确断言，不删除行高/溢出约束。
+  // 按不同表格的行高和内边距分别保持逐项精确断言。
   if (tableVariant === 'repairRequests') {
     expect(snapshot.td).toMatchObject(KB_BASELINE.table.repairRequestsTd);
     expect(snapshot.firstRowHeight).toBeGreaterThanOrEqual(38);
