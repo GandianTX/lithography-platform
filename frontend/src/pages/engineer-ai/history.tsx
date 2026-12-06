@@ -85,7 +85,7 @@ export function EngineerAiHistoryPage() {
       : t('ai.record.loadedSummary', { loaded: conversations.length, total: String(total) });
 
   return (
-    <div className="ai-shell ai-shell--workspace">
+    <div className="ai-shell ai-shell--workspace ai-shell--history">
       <header className="ai-shell-header">
         <h1 className="ai-shell-title">{t('ai.shell.title')}</h1>
         <nav aria-label={t('ai.shell.navLabel')} className="ai-shell-nav">
@@ -129,6 +129,7 @@ export function EngineerAiHistoryPage() {
               dataSource={conversations}
               pagination={false}
               rowKey="id"
+              scroll={{ x: 996 }}
               size="small"
             />
           )}

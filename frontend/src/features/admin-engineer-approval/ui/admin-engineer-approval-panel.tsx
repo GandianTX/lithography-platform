@@ -260,7 +260,9 @@ export function AdminEngineerApprovalPanel({ adminLevel }: { adminLevel: number 
             </div>
           </FilterBar>
 
-          <p className="polish-scope-note">{resolveAdminEngineerScopeHint(adminLevel)}</p>
+          <p className="polish-scope-note admin-engineer-approval-scope-note">
+            {resolveAdminEngineerScopeHint(adminLevel)}
+          </p>
 
           {state.status === 'failed' && list.isCurrentQueryDomain ? (
             <ErrorState

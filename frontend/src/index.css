@@ -921,23 +921,20 @@ body {
   outline-offset: 2px;
 }
 
-/* 条目两列结构（2026-09-30「状态/操作栏统一布局」）：左列主选择按钮消费全部剩余宽度
-   （minmax(0, 1fr) 防止长编号/型号/错误码撑破列表），右列固定宽 rail —— 待接单与
-   已接单共用同一套列宽，主内容宽度、状态胶囊水平位置不随接单状态变化。
-   rail 宽度 4.5rem（rem 随根字号缩放）：S/M/L 三档均容纳三字状态胶囊与小型删除
-   按钮（含 AntD 内边距）的实际最大宽度，不凭感觉留大空白；已接单 rail 无删除 DOM。
-   仅客户工作台条目消费本组类，不改全局 .activity-item 与工程师工作台条目。 */
+/* 右栏按状态文字宽度伸展，窄屏改为上下排列以保留主内容的可读宽度。 */
 .customer-workspace-item {
   --customer-workspace-item-rail-width: 4.5rem;
   align-items: stretch;
   display: grid;
-  grid-template-columns: minmax(0, 1fr) var(--customer-workspace-item-rail-width);
+  grid-template-columns: minmax(0, 1fr) minmax(
+      var(--customer-workspace-item-rail-width),
+      max-content
+    );
 }
 
-/* rail：顶部状态胶囊与主按钮首行同顶（padding 与主按钮 py-[11px] 对齐）；
-   删除操作在状态下方向下 6px（AntD paddingXS 尺寸语言），内容左对齐-顶部对齐 */
+/* rail：桌面与主按钮首行同顶，状态和操作靠右对齐。 */
 .customer-workspace-item-rail {
-  align-items: flex-start;
+  align-items: flex-end;
   display: flex;
   flex-direction: column;
   gap: 6px;
@@ -947,6 +944,14 @@ body {
 
 .customer-workspace-item-status {
   display: inline-flex;
+  max-width: 100%;
+  min-width: 0;
+}
+
+.customer-workspace-item-status .status-pill {
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  white-space: normal;
 }
 
 /* 创建表单信息架构（2026-09-30 复审）：去掉独立「填写提示」侧栏，字段提示就近挂在
@@ -992,12 +997,18 @@ body {
 .polish-scope-note {
   background: var(--polish-scope-note-bg);
   border-left: 3px solid var(--demo-accent);
-  border-radius: 0 8px 8px 0;
+  border-radius: 8px;
   color: var(--polish-rule-text);
   font-size: 1rem;
   line-height: 1.4;
   margin: 8px 0;
   padding: 8px 12px;
+}
+
+.admin-engineer-approval-scope-note {
+  line-height: 1.6;
+  margin: 0;
+  padding: 10px 14px;
 }
 
 .repair-request-field-rule {
@@ -2806,7 +2817,7 @@ body {
 
 .login-action-link {
   align-items: center;
-  background: var(--panel-bg);
+  background: var(--polish-surface);
   border: 1px solid var(--ant-color-border);
   border-radius: var(--ant-border-radius);
   color: var(--text-strong);
@@ -3163,6 +3174,10 @@ body {
   justify-content: flex-start;
   min-height: 62px;
   padding: 0 20px;
+}
+
+.ai-shell--history .ai-shell-header {
+  box-shadow: var(--panel-shadow);
 }
 
 .ai-shell-title {
@@ -3742,7 +3757,7 @@ body {
   gap: 12px;
   min-height: 0;
   overflow: auto;
-  padding-top: 12px;
+  padding: 20px 24px 104px;
 }
 
 .ai-record-header {
@@ -3750,11 +3765,18 @@ body {
   display: flex;
   gap: 12px;
   justify-content: space-between;
+  margin-bottom: 16px;
+}
+
+.ai-record-header .ai-shell-title {
+  font-size: 20px;
+  line-height: 1.35;
 }
 
 .ai-record-subtitle {
-  color: var(--color-text-secondary);
-  font-size: 12px;
+  color: var(--demo-muted);
+  font-size: 0.95rem;
+  line-height: 1.6;
   margin: 2px 0 0;
 }
 
@@ -3788,6 +3810,7 @@ body {
   display: flex;
   gap: 10px;
   justify-content: space-between;
+  padding: 4px 0;
 }
 
 .ai-record-footer-actions {
@@ -3799,6 +3822,20 @@ body {
 .ai-record-summary {
   color: var(--demo-muted);
   font-size: 0.95rem;
+}
+
+@media (max-width: 767px) {
+  .ai-shell--history .ai-shell-header {
+    padding-bottom: 16px;
+  }
+
+  .ai-record {
+    padding: 16px 16px 90px;
+  }
+
+  .ai-record-footer {
+    flex-wrap: wrap;
+  }
 }
 
 .ai-compose {
@@ -4210,7 +4247,8 @@ body {
   position: relative;
 }
 
-.app-workspace:not(:has(> .app-main > .ai-shell--workspace))::before {
+.app-workspace:not(:has(> .app-main > .ai-shell--workspace))::before,
+.app-workspace:has(> .app-main > .ai-shell--history)::before {
   background-image: var(--polish-wafer-image);
   background-position: right bottom;
   background-size: cover;
@@ -4336,22 +4374,6 @@ body {
   inset: 0;
   position: absolute;
   z-index: var(--z-polish-background-layer);
-}
-
-/* 品牌区底部折线与点阵：Demo 用「线性渐变 + 折线遮罩」绘制（opacity 0.65，
-   遮罩路径 M61 77 H101 L132 49 H169 与三枚 4×4 点阵）。产品沿用同一遮罩素材，
-   渐变两端取 --demo-accent 与 --demo-cyan，保证折线长度与端点位置与 Demo 一致。 */
-.app-sidebar:not(.app-sidebar--collapsed) .app-sidebar-brand::after {
-  background-image: linear-gradient(110deg, var(--demo-accent), var(--demo-cyan));
-  content: '';
-  inset: 0;
-  mask-image: var(--polish-brand-polyline-mask);
-  mask-position: 0 0;
-  mask-repeat: no-repeat;
-  mask-size: 100% 100%;
-  opacity: 0.65;
-  position: absolute;
-  z-index: var(--z-polish-brand-layer);
 }
 
 /* Demo 用 ::before 承载品牌底图（absolute inset:0，背景层级），
@@ -4659,6 +4681,11 @@ body {
 .app-main .ant-card > .ant-card-body {
   border-radius: 0 0 14px 14px;
   line-height: 1.65;
+}
+
+/* 分组资料列表不是 AntD Table；通用无表格卡片 padding 不应覆盖列表外壳。 */
+.app-main .reference-library-card .ant-card > .ant-card-body {
+  padding: 0;
 }
 
 /* Demo「参考 03」实测「基本信息」分区卡片体内边距为 28px 32px。 */
@@ -5048,8 +5075,12 @@ body {
 }
 
 .kb-tabs .ant-tabs .ant-tabs-tab .ant-tabs-tab-btn {
-  color: var(--color-text);
+  color: var(--kb-text-muted);
   font-size: inherit;
+}
+
+.kb-tabs .ant-tabs .ant-tabs-tab.ant-tabs-tab-active .ant-tabs-tab-btn {
+  color: var(--kb-primary);
 }
 
 /* 2026-12-01 Demo 按钮基线：按钮文字统一半粗，行高按 14px/16px 两档收敛 */
@@ -5207,6 +5238,11 @@ body {
   outline-offset: 3px;
 }
 
+.login-panel .ant-btn:focus-visible {
+  outline: 2px solid var(--demo-accent);
+  outline-offset: 3px;
+}
+
 /* N04 链接型 / 描边型操作按钮：Demo「参考 03」实测悬浮时以主色淡染底色与描边，
    并上浮 2px；危险操作按钮保持红色语义（客户明确不使用绿色）。 */
 .app-main .ant-btn-link:not(:disabled),
@@ -5308,7 +5344,9 @@ body {
 }
 
 .ant-input::placeholder,
-.ant-select-selection-placeholder {
+.ant-picker-input > input::placeholder,
+.ant-select-selection-placeholder,
+.ant-select .ant-select-placeholder {
   color: var(--polish-muted);
   opacity: 0.75;
 }
@@ -5955,39 +5993,10 @@ body {
   word-break: break-word;
 }
 
-.reference-grouped-item > div {
-  display: contents;
-}
-
-.reference-grouped-title-field {
-  order: 1;
+.reference-grouped-title-field,
+.reference-grouped-item > .reference-grouped-field:nth-child(6),
+.reference-grouped-item > .reference-grouped-field:nth-child(7) {
   grid-column: span 2;
-}
-.reference-grouped-item > div:nth-child(2) > :nth-child(2) {
-  order: 2;
-}
-.reference-grouped-item > div:nth-child(3) > :nth-child(1) {
-  order: 3;
-}
-.reference-grouped-item > div:nth-child(1) > :nth-child(2) {
-  order: 4;
-}
-.reference-grouped-item > div:nth-child(2) > :nth-child(1) {
-  order: 5;
-}
-.reference-grouped-item > div:nth-child(2) > :nth-child(3) {
-  order: 6;
-  grid-column: span 2;
-}
-.reference-grouped-item > div:nth-child(1) > :nth-child(3) {
-  order: 7;
-  grid-column: span 2;
-}
-.reference-grouped-item > div:nth-child(3) > :nth-child(2) {
-  order: 8;
-}
-.reference-grouped-item > div:nth-child(3) > :nth-child(3) {
-  order: 9;
 }
 
 .reference-grouped-field {
@@ -6029,7 +6038,7 @@ body {
 }
 
 .kb-tabs .ant-tabs-nav-list {
-  gap: 8px;
+  gap: 0;
 }
 
 /* 窄屏四页签必须可横向滚动，否则后续页签会落在视口外无法点击。 */
@@ -6273,6 +6282,13 @@ body {
   .ant-btn:not(:disabled):is(:hover, :active) {
     transform: none;
   }
+
+  .quick-entry:hover,
+  .activity-item:hover,
+  .reference-grouped-item:hover,
+  .reference-grouped-item:focus-within {
+    transform: none;
+  }
 }
 
 @media (max-width: 1024px) {
@@ -6322,21 +6338,85 @@ body {
 }
 
 @media (max-width: 640px) {
+  .login-layout {
+    width: 100%;
+  }
+
+  .login-action-link {
+    font-size: 12px;
+    padding: 0 6px;
+  }
+
+  .customer-workspace-item {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .customer-workspace-item-rail {
+    flex-direction: row;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    padding: 0 12px 11px;
+  }
+
+  .app-main .ant-descriptions-bordered .ant-descriptions-view table {
+    table-layout: fixed;
+    width: 100%;
+  }
+
+  .app-main .ant-descriptions-bordered .ant-descriptions-item-label {
+    min-width: 0;
+    overflow-wrap: anywhere;
+    white-space: normal;
+    width: 42%;
+  }
+
+  .app-main
+    .ant-descriptions-bordered
+    :is(.ant-descriptions-item-label, .ant-descriptions-item-content) {
+    padding: 8px;
+  }
+
+  .app-main .ant-descriptions-item-content .status-pill,
+  .app-main .ant-space-item > .ant-tag {
+    max-width: 100%;
+    overflow-wrap: anywhere;
+    white-space: normal;
+  }
+
+  .app-main .ant-space-item {
+    min-width: 0;
+    max-width: 100%;
+  }
+
   .login-panel .data-card,
   .login-panel .ant-card {
-    padding: 20px;
+    padding: 24px;
   }
 
   .login-workspace:has(.register-layout) {
+    align-items: flex-start;
     padding-left: 20px;
     padding-top: 16px;
+  }
+
+  .register-subtitle {
+    font-size: 14px;
+    line-height: 20px;
+  }
+
+  .register-panel .data-card {
+    padding: 18px;
+  }
+
+  .register-panel .data-card .register-form .ant-form {
+    padding: 20px;
   }
 
   .reference-grouped-item {
     grid-template-columns: 1fr;
   }
 
-  .reference-grouped-item > div:nth-child(n) > .reference-grouped-field {
+  .reference-grouped-item > .reference-grouped-field:nth-child(n) {
     grid-column: auto;
   }
 
