@@ -364,6 +364,7 @@ describe('ReferenceDocumentList', () => {
       (label) => label.textContent?.trim(),
     );
     expect(labelTexts).toEqual([
+      '文档标题',
       '生效版本',
       '原始文件名',
       '适用型号',

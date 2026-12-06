@@ -203,7 +203,7 @@ export function MyRecordsList({
               <Button
                 onClick={() => void navigate(draftEntry.path as string)}
                 size="small"
-                type="link"
+                type="primary"
               >
                 {resumeLabel}
               </Button>

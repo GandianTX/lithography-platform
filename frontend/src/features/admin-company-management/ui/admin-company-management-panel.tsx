@@ -617,13 +617,13 @@ export function AdminCompanyManagementPanel({
       fixed: 'right',
       render: (_, row) => (
         <Space size={0} wrap>
-          <Button size="small" type="link" onClick={() => void detail.open(row.organizationId)}>
+          <Button autoInsertSpace={false} onClick={() => void detail.open(row.organizationId)}>
             {t('adminCompanies.action.detail')}
           </Button>
-          <Button size="small" type="link" onClick={() => openEditDialog(row)}>
+          <Button autoInsertSpace={false} onClick={() => openEditDialog(row)}>
             {t('adminCompanies.action.edit')}
           </Button>
-          <Button size="small" type="link" onClick={() => openAccountDialog(row.organizationId)}>
+          <Button onClick={() => openAccountDialog(row.organizationId)}>
             {t('adminCompanies.action.levelTwo')}
           </Button>
         </Space>
@@ -642,7 +642,7 @@ export function AdminCompanyManagementPanel({
   return (
     <>
       <TableContainer>
-        <div className="flex flex-col gap-4">
+        <div className="admin-companies-table-wrap flex flex-col gap-4">
           <FilterBar>
             <ToolbarSearchField
               clearLabel={t('adminCompanies.clearSearch')}

@@ -215,6 +215,7 @@ export const ZH_CN_MESSAGES = {
   'referenceDocuments.empty.filtered': '没有符合筛选条件的历史维修记录。',
   'referenceDocuments.empty': '暂无历史维修记录。',
   'referenceDocuments.currentPageEmpty': '当前页暂无数据，请翻页返回。',
+  'referenceDocuments.grouped.title': '文档标题',
   'referenceDocuments.grouped.version': '生效版本',
   'referenceDocuments.grouped.originalVersion': '原始版本',
   'referenceDocuments.grouped.originalFilename': '原始文件名',

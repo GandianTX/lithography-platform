@@ -263,8 +263,13 @@ export function ReferenceDocumentList({ variant = 'default' }: ReferenceDocument
                     tabIndex={0}
                   >
                     <div>
-                      <div className="reference-grouped-title" title={item.title}>
-                        {item.title}
+                      <div className="reference-grouped-field reference-grouped-title-field">
+                        <span className="reference-grouped-label">
+                          {t('referenceDocuments.grouped.title')}
+                        </span>
+                        <span className="reference-grouped-title" title={item.title}>
+                          {item.title}
+                        </span>
                       </div>
                       <div className="reference-grouped-field">
                         <span className="reference-grouped-label">

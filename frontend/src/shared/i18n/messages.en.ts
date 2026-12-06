@@ -224,6 +224,7 @@ export const EN_MESSAGES = {
   'referenceDocuments.empty': 'No maintenance records yet.',
   'referenceDocuments.currentPageEmpty':
     'No records on this page. Please go back to a previous page.',
+  'referenceDocuments.grouped.title': 'Document title',
   'referenceDocuments.grouped.version': 'Effective version',
   'referenceDocuments.grouped.originalVersion': 'Original version',
   'referenceDocuments.grouped.originalFilename': 'Original file',

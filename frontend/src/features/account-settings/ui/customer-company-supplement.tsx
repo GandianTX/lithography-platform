@@ -85,7 +85,7 @@ export function CustomerCompanySupplement({
     return (
       <div className="flex flex-col gap-2">
         <ReadonlyCompany name={settings.trustedCompanyName} />
-        <Typography.Text type="secondary">{t('account.companyReadonly')}</Typography.Text>
+        <div className="account-settings-note">{t('account.companyReadonly')}</div>
       </div>
     );
   }

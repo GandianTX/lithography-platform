@@ -208,7 +208,7 @@ export function MyRecordDetailPanel({
   ];
 
   return (
-    <div className="flex flex-col gap-4">
+    <div className="my-record-detail-panel flex flex-col gap-4">
       {draft ? (
         <Alert
           action={

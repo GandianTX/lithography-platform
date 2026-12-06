@@ -96,9 +96,9 @@ function AccountSettingsOverview({ settings }: { settings: AccountSettingsView }
           {t(`status.account.${settings.status}`)}
         </StatusPill>
       </ReadonlyField>
-      <Typography.Text type="secondary">
+      <div className="account-settings-note">
         {t('account.field.updatedAt', { time: formatDateTimeText(settings.updatedAt) })}
-      </Typography.Text>
+      </div>
     </div>
   );
 }

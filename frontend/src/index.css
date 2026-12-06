@@ -130,6 +130,8 @@
   --kb-workspace-bg: #f5f8fa;
   --kb-card-bg: #ffffff;
   --kb-card-border: #e0e6ed;
+  --kb-card-head-border: #ebeff7;
+  --demo-table-action-ink: #33465e;
   --kb-card-radius: 18px;
   --kb-card-shadow:
     0 2px 5px color-mix(in srgb, var(--polish-ink) 3.5%, transparent),
@@ -450,10 +452,15 @@ body {
   display: none;
 }
 
-/* 字号档位控件：有意偏差——原型侧栏底部只有用户卡（nav-engineer-card 87.5px 区域），
-   本项目的 S/M/L 控件安置在用户区上方独立行，不占用 footer 几何（逐条复核报告 20260916
-   修复建议 3），在 gkj-visual-baseline.md 中登记为声明式偏差 */
+/* Demo「参考 03」实测字号 / 语言控件区：10px 8px 外边距、3px 4px 内边距、
+   1px 中性描边、10px 圆角、--polish-surface-soft 底色；字号档位在左、语言紧随其后。 */
 .app-font-scale-area {
+  align-items: center;
+  background: var(--polish-surface-soft);
+  border: 1px solid var(--polish-line);
+  border-radius: 10px;
+  display: flex;
+  gap: 3px;
   margin: 10px 8px;
   padding: 3px 4px;
 }
@@ -462,28 +469,29 @@ body {
 .app-controls-row {
   align-items: center;
   display: flex;
-  gap: 4px;
-  justify-content: space-between;
+  gap: 3px;
   min-width: 0;
 }
 
 .app-font-scale-area .app-font-scale-control {
-  flex: 1 1 auto;
+  background: transparent;
+  border: 0;
+  flex: 0 0 auto;
   min-width: 0;
   order: 0;
+  padding: 0;
 }
 
-.app-font-scale-area .ant-segmented-item-label {
+.app-font-scale-area .ant-segmented .ant-segmented-item-label {
   line-height: 24px;
   min-height: 24px;
   padding: 0 5px;
 }
 
-/* 语言切换：展开态位于控件行右侧；双按钮组的原生焦点环由 AntD 主题承担 */
+/* 语言切换：紧随字号档位右侧；双按钮组的原生焦点环由 AntD 主题承担 */
 .app-font-scale-area .app-language-row {
   display: flex;
   flex: 0 0 auto;
-  justify-content: flex-end;
   margin: 0;
   min-width: 0;
   order: 1;
@@ -494,10 +502,35 @@ body {
   gap: 2px;
 }
 
-.app-font-scale-area .language-switch .ant-btn {
+.app-font-scale-area .language-switch .ant-btn:not(.ant-btn-primary) {
+  background: transparent;
+  border-color: currentColor;
+  border-width: 0;
+  box-shadow: none;
+  padding-inline: 4px;
+}
+
+.app-font-scale-area .language-switch .ant-btn:not(.ant-btn-primary) {
+  color: var(--polish-text);
   font-size: 0.875rem;
   height: 24px;
   padding-inline: 4px;
+}
+
+.app-font-scale-area .language-switch .ant-btn-primary {
+  background: var(--demo-accent);
+  /* Demo 实测语言切换按钮无描边（仅描边宽度为 0，描边色随主色）。 */
+  border-color: var(--demo-accent);
+  border-width: 0;
+  box-shadow: var(--polish-shadow-button);
+  color: var(--demo-on-accent);
+  padding-inline: 4px;
+}
+
+/* Demo 实测字号档位与语言按钮的文字色为 --polish-text。 */
+.app-font-scale-area .ant-segmented,
+.app-font-scale-area .language-switch .ant-btn:not(.ant-btn-primary) {
+  color: var(--polish-text);
 }
 
 .language-switch {
@@ -564,6 +597,8 @@ body {
 }
 
 .app-user-card-info {
+  /* Demo 实测：昵称与角色文字在信息列内居中（角色胶囊宽度随文字收缩）。 */
+  align-items: center;
   display: flex;
   flex-direction: column;
   min-width: 0;
@@ -834,6 +869,10 @@ body {
 .customer-workspace-list-pane > .data-card > .data-card-header,
 .customer-workspace-detail-pane > .data-card > .data-card-header {
   flex: 0 0 auto;
+  /* Demo「参考 03」实测客户工作区详情卡头：间距 14px、下外边距 16px、底部留白 16px。 */
+  gap: 14px;
+  margin-bottom: 16px;
+  padding-bottom: 16px;
 }
 
 /* 列表卡内体吸收剩余高度（申请列表区域 flex: 1） */
@@ -917,14 +956,28 @@ body {
   align-items: baseline;
   display: inline-flex;
   flex-wrap: wrap;
-  gap: 2px 8px;
+  /* Demo「新建报修」实测：字段名 16px / 行高 1.6，与提示文字间距 12px。 */
+  font-size: 1rem;
+  gap: 2px 12px;
+  line-height: 1.6;
 }
 
 .repair-request-field-hint {
   color: var(--ant-color-text-tertiary);
-  font-size: 0.75rem;
+  font-size: 0.8rem;
   font-weight: 400;
+  line-height: 1.8;
+}
+
+/* Demo「新建报修」实测：字数限制等辅助说明为纯文本（12px / 行高 16px / 45% 黑），
+   与带底色的业务规则提示区分；与字段名间距 8px。 */
+.repair-request-field-hint--plain {
+  font-size: 0.75rem;
   line-height: 1rem;
+}
+
+.repair-request-field-label:has(> .repair-request-field-hint--plain) {
+  gap: 2px 8px;
 }
 
 .repair-request-form-actions {
@@ -953,8 +1006,9 @@ body {
   border-radius: 0 6px 6px 0;
   color: var(--polish-rule-text);
   font-size: 0.8rem;
-  line-height: 1.2;
-  padding: 4px 8px;
+  /* Demo「新建报修」实测提示条：行高 1.8（23.04px）、内边距 2px 6px。 */
+  line-height: 1.8;
+  padding: 2px 6px;
 }
 
 .repair-request-form-rule {
@@ -1015,14 +1069,6 @@ body {
   margin-left: auto;
   max-width: 100%;
   min-width: 0;
-}
-
-/* 2026-12-01 Demo「新建报修」实测主按钮高 44px，避免全局 auto 高度算出 45.14px。 */
-.app-main .repair-request-form-buttons .ant-btn-primary {
-  height: 44px !important;
-  line-height: 44px !important;
-  min-height: 44px !important;
-  padding: 0 18px !important;
 }
 
 /* 任务 03：表单按「故障信息 / 维修安排 / 附加原件」分段，段标题为低强调小标题，
@@ -1212,6 +1258,21 @@ body {
   margin-top: 0.25rem;
 }
 
+/* 文档数据库汇总条使用 Demo 的标题和数值层级；独立资料库保留紧凑汇总。 */
+.kb-summary .kb-summary-label {
+  color: var(--polish-muted);
+  font-size: 0.875rem;
+  font-weight: 650;
+  letter-spacing: normal;
+}
+
+.kb-summary .kb-summary-value {
+  color: var(--ant-color-primary-active);
+  font-size: 1.25rem;
+  font-weight: 750;
+  line-height: 1.45;
+}
+
 /* 历史维修记录汇总条取值可能含长型号串：允许在单元格内换行折断，避免窄视口撑破页面
    （仅本路由，不改知识库汇总条既有值） */
 .reference-library-summary-value {
@@ -1288,7 +1349,13 @@ body {
 /* 紧凑表格主题：仅作用于挂 .kb-table-scope / .reference-library-table-scope 的容器内 AntD Table
    （原型 .kb-table 密度）；4 类选择器稳赢 AntD cssinjs 的 :where() 低特异性注入样式。
    PR5 S3-1 起两个作用域共用同一份数值定义：独立资料页只换类名，不复制密度值。 */
-.kb-table-scope .ant-table,
+.kb-table-scope .ant-table {
+  /* Demo「参考 03」实测管理端表格底为白面、正文 --polish-ink。 */
+  background: var(--polish-surface);
+  color: var(--polish-ink);
+  font-size: 0.6875rem;
+}
+
 .reference-library-table-scope .ant-table {
   background: transparent;
   color: var(--kb-text-body);
@@ -1319,13 +1386,26 @@ body {
   font-size: 0.94rem;
   font-weight: 650;
   height: 35.5px;
+  /* Demo 实测紧凑表头行高 1.55（表体单元格为 1.6）。 */
   line-height: 1.55;
   padding: 0 0.5625rem;
   vertical-align: middle;
   white-space: nowrap;
 }
 
-.kb-table-scope .ant-table .ant-table-tbody > tr > td.ant-table-cell,
+.kb-table-scope .ant-table .ant-table-tbody > tr > td.ant-table-cell {
+  border-bottom: 1px solid var(--kb-divider);
+  color: var(--polish-ink);
+  height: 38.5px;
+  line-height: 1.5;
+  max-height: 38.5px;
+  overflow: hidden;
+  padding: 0 0.5625rem;
+  text-overflow: ellipsis;
+  vertical-align: middle;
+  white-space: nowrap;
+}
+
 .reference-library-table-scope .ant-table .ant-table-tbody > tr > td.ant-table-cell {
   border-bottom: 1px solid var(--kb-divider);
   color: var(--kb-text-body);
@@ -1346,8 +1426,14 @@ body {
   max-height: none;
   overflow: visible;
   overflow-wrap: anywhere;
-  padding: 12px 0.5625rem;
+  /* Demo「参考 03」实测工单管理表单元格上下内边距为 16px。 */
+  padding: 16px 0.5625rem;
   white-space: normal;
+}
+
+/* Demo「参考 03」实测用户管理表单元格上下内边距为 16px。 */
+.app-shell .admin-users-table-wrap .ant-table .ant-table-tbody > tr > td.ant-table-cell {
+  padding-block: 16px;
 }
 
 .admin-work-order-status {
@@ -1378,6 +1464,13 @@ body {
   overflow: visible;
   padding: 12px 0.5625rem;
   white-space: normal;
+}
+
+/* Demo「参考 03」实测 AI 会话记录表头：左右 18px、上下 15px、行高 1.55（高 54.31px）。 */
+.admin-ai-conversations-table .kb-table-scope .ant-table .ant-table-thead > tr > th.ant-table-cell {
+  height: auto;
+  line-height: 1.55;
+  padding: 15px 18px;
 }
 
 .admin-ai-conversations-table .ant-table :is(th, td):not(:last-child) {
@@ -1411,9 +1504,9 @@ body {
 
 /* 表格内所有操作按钮统一按紧凑控件 6px 圆角收敛；整页视觉变体的
    --radius-control=10px 不得泄漏进表格操作区（Demo 基准 6.5）。 */
-.kb-table-scope .ant-table .ant-table-tbody > tr > td.ant-table-cell .ant-btn,
-/* 表格内链接按钮按紧凑行高收敛，避免 44px 链接按钮把 38.5px 行撑高。 */
-.kb-table-scope .ant-table .ant-table-tbody > tr > td.ant-table-cell .ant-btn-link,
+/* 表格内链接按钮按紧凑行高收敛，避免 44px 链接按钮把 38.5px 行撑高。
+   仅独立资料库（紧凑表格）适用；管理端表格按 Demo 的 44px 行内按钮呈现。 */
+.reference-library-table-scope .ant-table .ant-table-tbody > tr > td.ant-table-cell .ant-btn,
 .reference-library-table-scope .ant-table .ant-table-tbody > tr > td.ant-table-cell .ant-btn-link {
   border-radius: 6px;
   height: 24px;
@@ -1702,6 +1795,10 @@ body {
   margin-left: 0.25rem;
 }
 
+.kb-summary .kb-summary-hint {
+  font-size: 0.875rem;
+}
+
 /* 页头右上主操作（仅历史维修记录 Tab 激活时渲染）：原型 bg-blue-600 / rounded-lg / shadow-sm；
    包一层 wrapper 覆盖 AntD Button 默认样式（命名规则禁止给 AntD 组件加类名） */
 .kb-primary-action .ant-btn.ant-btn-color-primary.ant-btn-variant-solid {
@@ -1739,6 +1836,8 @@ body {
 
 .kb-tabs .ant-tabs-tab .ant-tabs-tab-btn {
   color: var(--kb-text-muted);
+  /* AntD v6 的标签按钮自带 15px 字号，需继承标签的 12px（与 Demo 一致）。 */
+  font-size: inherit;
 }
 
 .kb-tabs .ant-tabs-tab.ant-tabs-tab-active .ant-tabs-tab-btn {
@@ -1889,10 +1988,12 @@ body {
 
 .entry-trigger-shell {
   border-radius: 999px;
-  bottom: 32px;
+  /* Demo「参考 03」实测：贴边 AI 入口右下角 24px，折叠态仅露出 20px 竖排「AI」标签。 */
+  bottom: 24px;
   box-shadow: var(--ant-box-shadow-secondary);
   position: fixed;
-  right: 32px;
+  right: 0;
+  transition: transform 0.3s var(--kdm-ease);
   z-index: var(--z-index-sidecar-container);
 }
 
@@ -2288,8 +2389,10 @@ body {
   border: 1px solid var(--panel-border);
   border-radius: var(--panel-radius);
   box-shadow: var(--panel-shadow);
-  color: var(--ant-color-text);
+  /* Demo「参考 03」实测表格容器与卡片头文字为 --polish-ink。 */
+  color: var(--polish-ink);
   min-width: 0;
+  position: relative;
 }
 
 /* 卡片体内边距：消费 --panel-padding（默认 16px；任务 09 目标页按 V44 覆盖为 24px）。
@@ -2331,6 +2434,7 @@ body {
 .data-card-title {
   font-size: 0.875rem;
   font-weight: 700;
+  line-height: 1.4;
   margin: 0;
 }
 
@@ -2629,12 +2733,13 @@ body {
 /* 注册卡按 V44 卡片节奏：56px 卡头（16px / 600 标题、24px 横向内边距）
    + 24px 表单内边距；内容由字段自然撑高，窄屏只随可用空间收缩 */
 .register-panel .data-card {
-  padding: 0;
+  border-color: var(--kb-card-border);
+  padding: 24px;
 }
 
 .register-panel .data-card-header {
   align-items: center;
-  border-bottom: 1px solid var(--panel-border);
+  border-bottom: 1px solid var(--polish-line);
   margin-bottom: 0;
   min-height: 56px;
   padding: 0 24px;
@@ -2642,13 +2747,22 @@ body {
 
 .register-panel .data-card-title {
   font-size: 1rem;
-  font-weight: 600;
-  line-height: 1.5715;
+  font-weight: 700;
+  line-height: 1.4;
 }
 
+/* Demo 注册表单实测：表单区 28px 内边距（产品侧表单被 .register-form 包裹，
+   因此不能使用直接子选择器）。 */
+.register-panel .data-card .register-form .ant-form,
 .register-panel .data-card > .ant-form,
 .register-panel .data-card > .register-success {
-  padding: 24px;
+  padding: 28px;
+}
+
+/* Demo 注册页实测：字段项允许收缩（min-width:0），卡片因此固定为 760px 宽、
+   两列等宽（列间距 24px），不会因标签文字把容器撑宽。 */
+.register-panel .ant-form-item {
+  min-width: 0;
 }
 
 /* 注册入口靠左、登录靠右；空间不足时允许自然换行。 */
@@ -2657,6 +2771,8 @@ body {
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
+  /* Demo 实测：登录动作行与上方输入框之间留 16px 间距。 */
+  padding-top: 16px;
 }
 
 .login-actions > button {
@@ -2664,8 +2780,10 @@ body {
 }
 
 /* 动作行是表单最后一项，去掉 AntD 默认下外边距，使卡片高度随内容收敛 */
-.login-panel .ant-form-item:last-child {
+.login-panel .ant-form-item:last-child,
+#auth-login > .ant-form-item:last-child {
   margin-bottom: 0;
+  margin-top: 0;
 }
 
 .login-action-link {
@@ -2907,8 +3025,11 @@ body {
   --ai-btn-active-bg: #dbe8fc;
   --ai-accent-hover: #174fbf;
   --ai-accent-active: #123d99;
-  --ai-btn-disabled-bg: #e7edf5;
-  --ai-btn-disabled-ink: #63738b;
+  --ai-btn-disabled-bg: #e9f1f3;
+  --ai-btn-disabled-line: #cadadd;
+  --ai-btn-disabled-ink: #667f8a;
+  --ai-btn-primary-disabled-bg: #e9eaf2;
+  --ai-btn-primary-disabled-ink: #697c90;
   /* V44 场景区最终生效渐变（.ai36-shell .ai33-scene 实测三分色标 5%/65%/100%） */
   --ai-scene-bg-start: #f4f8fb;
   --ai-scene-bg-mid: #e8eff5;
@@ -3232,9 +3353,10 @@ body {
 /* V44 原型 .ai36-shell .ai33-compose textarea：76px 最小高度、9px 圆角、1.55 行高 */
 .ai-compose textarea {
   border-color: var(--ai-select-line);
-  border-radius: 9px;
-  line-height: 1.55;
-  min-height: 76px;
+  /* Demo「参考 03」实测 AI 输入框圆角 10px。 */
+  border-radius: 10px;
+  line-height: 1.6;
+  min-height: 78px;
   padding: 10px 12px;
 }
 
@@ -3517,7 +3639,8 @@ body {
 .ai-compose-actions {
   align-items: center;
   display: flex;
-  gap: 8px;
+  /* Demo「参考 03」实测 AI 操作行间距 12px。 */
+  gap: 12px;
 }
 
 .ai-compose-actions .ai-send {
@@ -3525,17 +3648,18 @@ body {
   margin-left: auto;
 }
 
-/* V44 原型 .ai36-shell .ai33-workspace button：工作区按钮统一 13px 字号、7px 圆角；
-   次要按钮 32px 高、白底描边，主按钮（发送 / 新建对话）37px 高、主色底白字。 */
+/* Demo「参考 03」实测 AI 面板次要按钮：16px / 行高 23.2px / 高 44px / 圆角 10px
+   （与主区按钮基线一致，不再沿用旧原型的 13px / 32px）。 */
 .ai-panel .ant-btn:not(.ant-btn-primary):not(.ant-btn-link) {
   background: var(--ai-white);
   border-color: var(--ai-btn-line);
-  border-radius: 7px;
+  border-radius: 10px;
   color: var(--ai-btn-ink);
-  font-size: 13px;
+  font-size: 1rem;
   font-weight: 600;
-  min-height: 32px;
-  padding: 5px 10px;
+  line-height: 1.45;
+  min-height: 44px;
+  padding: 9px 18px;
 }
 
 .ai-panel .ant-btn:not(.ant-btn-primary):not(.ant-btn-link):not(:disabled):hover {
@@ -3548,9 +3672,10 @@ body {
   background: var(--ai-btn-active-bg);
 }
 
+/* Demo「参考 03」实测 AI 面板禁用态次要按钮（底 / 描边 / 字色见下方令牌）。 */
 .ai-panel .ant-btn:not(.ant-btn-primary):not(.ant-btn-link):disabled {
   background: var(--ai-btn-disabled-bg);
-  border-color: var(--ai-btn-disabled-bg);
+  border-color: var(--ai-btn-disabled-line);
   color: var(--ai-btn-disabled-ink);
 }
 
@@ -3558,12 +3683,20 @@ body {
 .ai-panel .ant-btn-primary {
   background: var(--ai-accent);
   border-color: var(--ai-accent);
-  border-radius: 7px;
+  border-radius: 10px;
   color: var(--ai-white);
-  font-size: 13px;
+  font-size: 1rem;
   font-weight: 600;
-  min-height: 37px;
-  padding: 6px 15px;
+  line-height: 1.45;
+  min-height: 44px;
+  padding: 9px 18px;
+}
+
+/* Demo「参考 03」实测 AI 面板禁用态主按钮（底 / 字色见下方令牌）。 */
+.ai-panel .ant-btn-primary:disabled {
+  background: var(--ai-btn-primary-disabled-bg);
+  border-color: var(--ai-btn-primary-disabled-bg);
+  color: var(--ai-btn-primary-disabled-ink);
 }
 
 .ai-panel .ant-btn-primary:not(:disabled):hover {
@@ -3635,6 +3768,8 @@ body {
 .ai-compose .ant-input-textarea-affix-wrapper {
   background: var(--ai-input-bg);
   border: 1px solid var(--ai-input-line);
+  /* Demo「参考 03」实测 AI 输入区与操作行的垂直间距 22px。 */
+  margin-bottom: 22px;
   border-radius: 9px;
   padding: 10px 12px;
 }
@@ -3652,9 +3787,11 @@ body {
   /* AntD 在包装层与 textarea 之间存在一档 14px 容器，`inherit` 会取到 14px；
      这里显式取根字号（16px），与 V44 基准一致 */
   font-size: 1rem;
-  line-height: 1.55;
+  line-height: 1.6;
   min-height: 74px;
   padding: 0;
+  /* Demo「参考 03」实测 AI 输入框圆角 10px。 */
+  border-radius: 10px;
   resize: vertical;
 }
 
@@ -3667,10 +3804,10 @@ body {
 .ai-compose textarea.ant-input {
   background: var(--ai-input-bg);
   border: 1px solid var(--ai-input-line);
-  border-radius: 9px;
+  border-radius: 10px;
   font-size: inherit;
-  line-height: 1.55;
-  min-height: 76px;
+  line-height: 1.6;
+  min-height: 78px;
   padding: 10px 12px;
   resize: vertical;
 }
@@ -3780,7 +3917,7 @@ body {
   box-shadow: 0 8px 24px color-mix(in srgb, var(--ai-geo-outline-fault) 27%, transparent);
   color: var(--ai-fault-card-text);
   font-size: 12px;
-  line-height: 1.55;
+  line-height: 1.6;
   opacity: 0;
   padding: 11px 13px;
   pointer-events: none;
@@ -3854,6 +3991,38 @@ body {
   --demo-page: #f5f8fa;
   --demo-brand-text: #4334a9;
   --demo-brand-subtext: #43576f;
+  /* 可交互条目（快捷入口 / 可点击列表项）的悬浮投影：Demo「参考 03 KnowDesk 细化」实测值。
+     普通容器不消费此变量——它们悬浮保持静止。 */
+  --demo-lift-hover: 0 18px 36px -18px rgba(15, 23, 42, 0.333), 0 1px 3px rgba(15, 23, 42, 0.094);
+  /* 侧栏徽章：Demo 品牌区的多边形金属徽章（外壳 / 深色内芯 / 底部青色光栅 / 文字投影）。 */
+  --brand-badge-shell-a: #f0f5fc;
+  --brand-badge-shell-b: #8294aa;
+  --brand-badge-shell-c: #e5edf6;
+  --brand-badge-shell-d: #72849a;
+  --brand-badge-shell-e: #dbe6f4;
+  --brand-badge-shell: linear-gradient(
+    145deg,
+    var(--brand-badge-shell-a) 0%,
+    var(--brand-badge-shell-b) 23%,
+    var(--brand-badge-shell-c) 48%,
+    var(--brand-badge-shell-d) 76%,
+    var(--brand-badge-shell-e) 100%
+  );
+  --brand-badge-core: linear-gradient(145deg, #10243d, #1b3557 55%, #101e34);
+  --brand-badge-hatch: repeating-linear-gradient(90deg, #7feaff 0 3px, transparent 3px 5px);
+  --brand-badge-shadow: 0 1px 4px rgba(7, 18, 34, 0.85);
+  --brand-badge-core-inset: inset 0 1px 2px rgba(255, 255, 255, 0.6);
+  /* 工作区固定背景层的遮罩：Demo「参考 03 KnowDesk 细化」用黑色渐变做交集遮罩，
+     背景图因此只在右下角淡出区可见，不得改为白色遮罩（会铺满右下整片）。 */
+  --demo-mask-ink: rgb(0, 0, 0);
+  --demo-workspace-mask:
+    linear-gradient(to bottom, transparent, var(--demo-mask-ink) 52%),
+    linear-gradient(to right, transparent, var(--demo-mask-ink) 50%);
+  /* 表格行分隔线：Demo 实测为中性冷灰（见 --demo-table-line），
+     不得使用带紫倾向的 --demo-border。 */
+  --demo-table-line: #edf1f7;
+  /* 登录 / 注册表单默认态内阴影（Demo 实测：1px 内阴影描边 + 白色高光）。 */
+  --demo-input-inset: inset 0 1px 3px rgba(23, 46, 74, 0.043), 0 1px 1px rgb(255, 255, 255);
   --kdm-accent: var(--demo-accent);
   --kdm-ink: #0b1220;
   --kdm-ease: cubic-bezier(0.2, 0.8, 0.2, 1);
@@ -3885,7 +4054,7 @@ body {
   --polish-alert-line: var(--polish-line-strong);
   --polish-shadow-card:
     0 2px 5px color-mix(in srgb, var(--polish-ink) 3.5%, transparent),
-    0 16px 32px -10px color-mix(in srgb, var(--polish-ink) 12%, transparent),
+    0 16px 32px -10px color-mix(in srgb, var(--polish-ink) 11.8%, transparent),
     0 30px 60px -22px color-mix(in srgb, var(--polish-navy) 14%, transparent);
   --polish-shadow-hover:
     0 28px 56px -20px color-mix(in srgb, var(--polish-ink) 26%, transparent),
@@ -3921,8 +4090,34 @@ body {
   --app-workspace-pad-bottom: 104px;
   --status-ok-bg: color-mix(in srgb, var(--demo-accent) 12%, white);
   --status-ok-text: #5046e5;
-  --status-warn-bg: color-mix(in srgb, var(--polish-warning) 12%, white);
-  --status-warn-text: var(--ant-color-warning-text);
+  /* Demo「参考 03」实测状态胶囊：正常为蓝底蓝字，中性为黑 4% 底 / 黑 65% 字；
+     紫色主题不得用淡紫底代替。 */
+  --status-info-bg: #dbeafe;
+  --status-info-text: #1e40af;
+  --status-neutral-bg: rgba(0, 0, 0, 0.04);
+  --status-neutral-text: rgba(0, 0, 0, 0.65);
+  /* Demo「参考 03」实测 AntD 标签配色（KnowDesk 细化覆盖 AntD v5 默认色）。 */
+  --demo-tag-info-bg: #e6f4ff;
+  --demo-tag-info-text: #214d78;
+  --demo-tag-success-bg: #e9f2ff;
+  --demo-tag-success-border: #c9dcf7;
+  --demo-tag-success-text: #245593;
+  --demo-tag-gold-text: #d48806;
+  --demo-tag-warning-bg: #fef3c7;
+  --demo-tag-warning-text: #d97706;
+  /* Demo「参考 03」实测字号档位选中项配色。 */
+  --demo-scale-selected-bg: #f6f9fc;
+  --demo-scale-selected-text: #0a2540;
+  /* Demo「参考 03」实测贴边 AI 标签的文字色。 */
+  --demo-accent-ink: #0b3035;
+  /* Demo「参考 03」实测记录页统计卡描边的混色基色。 */
+  --demo-card-mix-line: #dbe4ed;
+  /* Demo「参考 03」实测空态说明文字色（45% 黑）。 */
+  --demo-muted-ink: rgba(0, 0, 0, 0.45);
+  /* 账号设置提示条文字色（Demo 实测为中性灰蓝，取 --polish-scope-note-text）。 */
+  --polish-scope-note-text: #4c6370;
+  /* 警示胶囊沿用基线琥珀色（Demo 实测 amber-100 / amber-800）：
+     不得改用淡紫底，也不得引用不存在的 --ant-color-warning-text（会回退成黑色文字）。 */
   --status-critical-bg: color-mix(in srgb, var(--polish-error) 10%, white);
   --status-critical-text: var(--polish-error);
   --color-ai-accent: var(--demo-accent);
@@ -3955,9 +4150,7 @@ body {
   content: '';
   height: 72vh;
   mask-composite: intersect;
-  mask-image:
-    linear-gradient(to bottom, transparent, var(--polish-surface) 52%),
-    linear-gradient(to right, transparent, var(--polish-surface) 50%);
+  mask-image: var(--demo-workspace-mask);
   opacity: 0.22;
   pointer-events: none;
   position: fixed;
@@ -3978,13 +4171,12 @@ body {
   background-image: none;
 }
 
-/* Demo 工作台主体从侧栏右侧 24px 起铺满余宽；产品取消旧 1280px 居中上限。 */
-.app-workspace {
-  justify-content: flex-start;
-}
+/* Demo 工作台主体从侧栏右侧 24px 起铺满余宽；产品取消旧 1280px 居中上限。
+   水平居中由 .app-workspace 基线规则承担（见文件头部），知识库 / 独立资料库
+   变体各自铺满余宽，不在此重复声明，避免覆盖变体的 flex-start。 */
 
 .app-main {
-  font-size: 15px;
+  font-size: 16px;
   line-height: 1.6;
   max-width: none;
 }
@@ -3994,7 +4186,7 @@ body {
 }
 
 .page-header {
-  align-items: flex-end;
+  align-items: flex-start;
   gap: 16px;
   padding: 7px 0 16px;
 }
@@ -4013,10 +4205,16 @@ body {
 }
 
 /* 英文页头动作文案较长时允许折行，避免桌面宽度下撑出整页横向滚动。 */
-.app-shell .app-main .page-header-extra .ant-btn,
-.app-shell .app-main .ant-table-cell .ant-btn {
+.app-shell .app-main .page-header-extra .ant-btn {
   max-width: 240px;
   white-space: normal;
+}
+
+/* Demo「参考 03」实测表格内操作按钮不换行（超长文案由 max-width + overflow 截断）。 */
+.app-shell .app-main .ant-table-cell .ant-btn {
+  max-width: 240px;
+  overflow: hidden;
+  white-space: nowrap;
 }
 
 .page-eyebrow {
@@ -4056,15 +4254,34 @@ body {
     box-shadow 0.32s;
 }
 
+/* 品牌区底图：Demo「参考 03 KnowDesk 细化」按原比例放大到同高、两侧裁切
+   （background-size:auto 100% / position:-4px center），不得拉伸变形。 */
 .app-sidebar-brand {
-  background: var(--polish-surface) var(--polish-brand-image) center / 100% 100% no-repeat;
+  background: var(--polish-surface);
   border-color: var(--polish-line);
   isolation: isolate;
   overflow: hidden;
 }
 
+/* Demo 用 ::before 承载品牌底图（absolute inset:0，背景层级），
+   产品沿用同一层级结构，避免底图压在品牌文字之上。 */
+.app-sidebar-brand::before {
+  background-image: var(--polish-brand-image);
+  background-position: -4px 50%;
+  background-repeat: no-repeat;
+  background-size: auto 100%;
+  content: '';
+  inset: 0;
+  position: absolute;
+  z-index: var(--z-polish-background-layer);
+}
+
 .app-sidebar-brand-link {
+  /* Demo 实测：品牌链接本身取主色（文字颜色由名称 / 副标题各自覆盖）。 */
+  color: var(--demo-accent);
+  gap: 14px;
   position: relative;
+  transform: translateY(-5px);
   z-index: var(--z-polish-content-layer);
 }
 
@@ -4073,22 +4290,47 @@ body {
   right: 8px;
   top: 50%;
   transform: translateY(-50%);
-  z-index: var(--z-polish-content-layer);
+  /* Demo 实测折叠按钮层级为 2（高于品牌文字，低于高亮层）。 */
+  z-index: var(--z-polish-highlight-layer);
 }
 
+/* 侧栏徽章：Demo 的多边形金属徽章——切角外壳 + 深色内芯 + 底部青色光栅（见 --brand-badge-*）。 */
 .app-sidebar-brand .brand-mark {
-  background: linear-gradient(
-    145deg,
-    color-mix(in srgb, var(--polish-navy) 100%, transparent),
-    color-mix(in srgb, var(--demo-accent) 38%, var(--polish-navy))
-  );
-  border: 1px solid color-mix(in srgb, var(--demo-accent) 50%, var(--polish-line));
-  border-radius: 10px;
-  box-shadow:
-    var(--polish-shadow-button),
-    0 0 0 3px color-mix(in srgb, var(--demo-accent) 12%, transparent);
+  background: var(--brand-badge-shell);
+  /* Demo 徽标由品牌底图绘制，实测可见外轮廓约 38px；产品以 33px 盒 + 1.15 缩放等效还原。 */
+  clip-path: polygon(20% 0, 80% 0, 100% 20%, 100% 80%, 80% 100%, 20% 100%, 0 80%, 0 20%);
   color: var(--demo-on-accent);
-  font-weight: 800;
+  flex: 0 0 33px;
+  font-weight: 850;
+  height: 33px;
+  isolation: isolate;
+  letter-spacing: 0.015em;
+  position: relative;
+  text-shadow: var(--brand-badge-shadow);
+  transform: scale(1.15);
+  width: 33px;
+}
+
+.app-sidebar-brand .brand-mark::before {
+  background: var(--brand-badge-core);
+  box-shadow: var(--brand-badge-core-inset);
+  clip-path: polygon(18% 0, 82% 0, 100% 18%, 100% 82%, 82% 100%, 18% 100%, 0 82%, 0 18%);
+  content: '';
+  inset: 3px;
+  position: absolute;
+  z-index: var(--z-polish-background-layer);
+}
+
+.app-sidebar-brand .brand-mark::after {
+  background: var(--brand-badge-hatch);
+  bottom: 5px;
+  box-shadow: 0 0 5px color-mix(in srgb, var(--demo-accent) 70%, transparent);
+  content: '';
+  height: 3px;
+  left: 50%;
+  position: absolute;
+  transform: translateX(-50%) skewX(-25deg);
+  width: 15px;
 }
 
 .app-sidebar-brand-name {
@@ -4097,6 +4339,36 @@ body {
   font-weight: 800;
   letter-spacing: normal;
   line-height: 1.35;
+  /* Demo 实测：品牌名称位于品牌底图之上。 */
+  position: relative;
+  z-index: var(--z-polish-content-layer);
+}
+
+/* 品牌文字块：Demo 展开态为 1px 2px 内边距并左移 1px，使名称与徽章的相对位置对齐。 */
+.app-sidebar-brand .app-sidebar-brand-text {
+  margin-left: -1px;
+  padding: 1px 2px;
+}
+
+/* 侧栏底部用户区与折叠按钮：Demo「参考 03 KnowDesk 细化」实测为
+   名称 --polish-ink、角色 --kb-table-head-text、折叠按钮 --polish-text、
+   底部按钮白底 + --polish-line-strong 描边。 */
+.app-user-card-name {
+  color: var(--polish-ink);
+}
+
+.app-user-card-role {
+  color: var(--kb-table-head-text);
+}
+
+.app-sidebar-collapse-button .ant-btn {
+  color: var(--polish-text);
+}
+
+.app-sidebar-footer .ant-btn:not(.ant-btn-primary) {
+  background: var(--polish-surface);
+  border-color: var(--polish-line-strong);
+  color: var(--polish-text);
 }
 
 .app-sidebar-brand-subname {
@@ -4105,18 +4377,29 @@ body {
   font-weight: 650;
   letter-spacing: 0.1em;
   line-height: 1.15;
+  /* Demo 英文副标题限宽 70px 后折成两行（SERVICE / PLATFORM）。 */
+  max-width: 70px;
+  white-space: normal;
 }
 
 .app-nav-item {
   border-radius: 11px;
   color: var(--polish-text);
   font-size: 14px;
+  font-weight: 500;
   min-height: 44px;
+  position: relative;
   transition:
     background 0.25s,
     color 0.25s,
     transform 0.3s var(--kdm-ease),
     box-shadow 0.3s;
+}
+
+/* 侧栏导航区间距：Demo 实测 padding 16px 12px、行距 5px。 */
+.app-sidebar-nav {
+  gap: 5px;
+  padding: 16px 12px;
 }
 
 .app-nav-item:hover {
@@ -4132,15 +4415,20 @@ body {
   color: var(--polish-ink);
 }
 
-.app-font-scale-area,
+.app-font-scale-area {
+  background: var(--polish-surface-soft);
+  border-color: var(--polish-line);
+}
+
 .app-sidebar-footer {
   background: var(--polish-surface);
   border-color: var(--polish-line);
 }
 
 .app-font-scale-area .ant-segmented-item-selected {
-  background: var(--demo-accent);
-  color: var(--demo-on-accent);
+  /* Demo 实测选中档位为浅色底 + 深藏青字（不是主色实心）。 */
+  background: var(--demo-scale-selected-bg);
+  color: var(--demo-scale-selected-text);
 }
 
 .data-card,
@@ -4149,27 +4437,171 @@ body {
 .surface-panel,
 .kb-card {
   background: var(--demo-surface);
-  border-color: var(--demo-border);
+  /* Demo「参考 03」实测卡片描边统一为中性 --kb-card-border；
+     带紫倾向的 --demo-border 只用于可交互条目（如 activity-item）。 */
+  border-color: var(--kb-card-border);
   border-radius: var(--panel-radius);
   box-shadow: var(--polish-shadow-card);
-  color: var(--demo-text);
+  /* Demo「参考 03」实测卡片与表格容器文字为 --polish-ink。 */
+  color: var(--polish-ink);
 }
 
 /* 业务工作区主卡片使用 Demo 的白底和随视口变化的留白。 */
 .app-main :is(.data-card, .surface-panel) {
   background: var(--polish-surface);
   border-color: var(--kb-card-border);
-  padding: var(--panel-padding, clamp(22px, 1.7vw, 32px));
+  /* Demo「参考 03」实测卡片内边距为 clamp(22px, 1.7vw, 32px)，
+     窄屏（≤760px）降为 20px；不得回落为 --panel-padding 的 16px。 */
+  padding: clamp(22px, 1.7vw, 32px);
 }
 
 .app-main .ant-card {
   background: var(--polish-surface);
   border-color: var(--kb-card-border);
+  color: var(--polish-ink);
+}
+
+/* 紫青卡片体：Demo「参考 03」实测卡片体 padding 为 clamp(22px, 1.7vw, 32px)
+   （含表格的卡片沿用 AntD 默认），卡头横向内边距同值、纵向 10px。 */
+/* Demo「参考 03」实测记录页统计卡：白色到主色 6% 的渐变底 + 主色 16% 描边。 */
+.app-main .min-w-36.flex-1 > .ant-card {
+  background: linear-gradient(
+    145deg,
+    var(--polish-surface) 45%,
+    color-mix(in srgb, var(--demo-accent) 6%, var(--polish-surface))
+  );
+  border-color: color-mix(in srgb, var(--demo-accent) 16%, var(--demo-card-mix-line));
+}
+
+.app-main .ant-card:not(:has(.ant-table)) > .ant-card-body {
+  padding: clamp(22px, 1.7vw, 32px);
+}
+
+/* Demo「参考 03」实测无卡头卡片的卡片体四角圆角 14px（有卡头时为 0 0 14px 14px）。 */
+.app-main .ant-card:not(:has(> .ant-card-head)) > .ant-card-body {
+  border-radius: 14px;
+}
+
+/* Demo「参考 03」实测空态说明文字为 45% 黑。 */
+.app-main .ant-empty {
+  color: var(--demo-muted-ink);
+}
+
+.app-main .ant-card > .ant-card-head {
+  padding-inline: clamp(22px, 1.7vw, 32px);
+  padding-block: 10px;
+  /* Demo「参考 03」实测卡片头：最小高 60px、圆角 14px、描边 --kb-card-head-border、底边 --polish-line。 */
+  border-bottom-color: var(--polish-line);
+  border-radius: 14px 14px 0 0;
+  border-top-color: var(--kb-card-head-border);
+  min-height: 60px;
+}
+
+/* 含表格的卡片头左右内边距与卡片体一致（24px），小号卡片头为 12px。 */
+.app-main .ant-card:has(.ant-table) > .ant-card-head {
+  padding-inline: 24px;
+}
+
+.app-main .ant-card.ant-card-small:has(.ant-table) > .ant-card-head {
+  padding-inline: 12px;
+}
+
+/* Demo「参考 03」实测表格内操作按钮：白底、描边 --polish-line / 字 --polish-ink
+   （主按钮与链接按钮沿用各自语义样式，不在此覆盖）。 */
+.app-main .ant-table-cell .ant-btn:not(.ant-btn-link):not(.ant-btn-primary) {
+  background: var(--polish-surface);
+  border-color: var(--polish-line);
+  color: var(--polish-ink);
+}
+
+/* Demo「参考 03」实测表格内链接类操作按钮：透明底、描边 --nav-border / 字 --demo-table-action-ink。 */
+.app-main .ant-table-cell .ant-btn-link {
+  background: transparent;
+  border-color: var(--nav-border);
+  color: var(--demo-table-action-ink);
+}
+
+/* Demo「参考 03」实测管理端表格（知识库表格作用域）内的行操作为链接化描边按钮：
+   透明底、描边 --nav-border / 字 --demo-table-action-ink。 */
+.app-shell
+  :is(.kb-table-scope, .admin-users-table-wrap, .admin-companies-table-wrap)
+  .ant-table-cell
+  .ant-btn:not(.ant-btn-link):not(.ant-btn-primary) {
+  background: transparent;
+  border-color: var(--nav-border);
+  color: var(--demo-table-action-ink);
+  overflow: hidden;
+}
+
+/* Demo「参考 03」实测问答记录表内的「查看对话」为链接化描边按钮：
+   透明底、描边 --nav-border / 字 --demo-table-action-ink。 */
+.app-main .ai-record .ant-table-cell .ant-btn:not(.ant-btn-primary) {
+  background: transparent;
+  border-color: var(--nav-border);
+  color: var(--demo-table-action-ink);
+  overflow: hidden;
+}
+
+/* Demo「参考 03」实测主区提示条圆角为 0（不在 18px 卡片族内）。 */
+.app-main .ant-alert {
+  border-radius: 0;
+}
+
+/* Demo「参考 03」实测维修记录与资料记录页提示条圆角为 14px（其余主区提示条为 0）。 */
+.app-main :is(.maintenance-report-top-actions, .my-record-detail-panel) .ant-alert {
+  border-radius: 14px;
+}
+
+/* Demo「参考 03」实测卡片体：下圆角 14px、行高 1.65。 */
+.app-main .ant-card > .ant-card-body {
+  border-radius: 0 0 14px 14px;
+  line-height: 1.65;
+}
+
+/* Demo「参考 03」实测「基本信息」分区卡片体内边距为 28px 32px。 */
+#maintenance-report-section-basic .ant-card-body {
+  padding: 28px 32px !important;
 }
 
 .app-main .table-container {
   background: var(--polish-surface);
   border-color: var(--kb-card-border);
+}
+
+/* 紫青表格单元格：Demo「参考 03 KnowDesk 细化」实测为白底、中性描边
+   （--polish-line）与正文色 --kdm-ink；不得沿用带紫色倾向的 --demo-border，
+   否则行分隔线整体发紫。AntD v6 用 border-block-* 逻辑属性画分隔线，
+   这里必须用 !important 才能压过物理属性。 */
+/* Demo「参考 03」实测表格容器描边为 --polish-line / 正文 --polish-ink。 */
+.app-main .ant-table {
+  border-color: var(--polish-line);
+  color: var(--polish-ink);
+}
+
+.app-main .ant-table .ant-table-tbody > tr > td {
+  background: var(--polish-surface);
+  border-color: var(--polish-line) !important;
+  color: var(--kdm-ink);
+  /* Demo「参考 03」实测主区表格正文为 16px / 行高 1.6（表头仍为 15.04px / 1.55）。 */
+  font-size: 1rem;
+  line-height: 1.6;
+}
+
+/* Demo「参考 03」实测问答记录表内含操作按钮的单元格上下内边距为 10px（行高 65px）。 */
+.ai-record .ant-table .ant-table-tbody > tr > td:has(.ant-btn) {
+  padding-block: 10px;
+}
+
+/* 量测行（隐藏）保持 AntD 默认字号与行高，与 Demo 一致。 */
+.app-main .ant-table .ant-table-tbody > tr.ant-table-measure-row > td {
+  font-size: 0.875rem;
+  line-height: 22px;
+}
+
+/* Demo「参考 03」实测独立资料库页的表格单元格沿用 15.04px / 1.55。 */
+.app-main .reference-library-page .ant-table .ant-table-tbody > tr > td {
+  font-size: 0.94rem;
+  line-height: 1.6;
 }
 
 .app-main :is(.admin-user-contact, .admin-user-dates) :is(span, a) {
@@ -4179,7 +4611,7 @@ body {
 
 @media (max-width: 760px) {
   .app-main :is(.data-card, .surface-panel) {
-    padding: var(--panel-padding, 20px);
+    padding: 20px;
   }
 }
 
@@ -4221,9 +4653,10 @@ body {
 .quick-entry,
 .activity-item {
   position: relative;
+  /* Demo「参考 03」实测卡片 / 快捷入口的过渡时长为 0.4s。 */
   transition:
-    transform 0.45s var(--kdm-ease),
-    box-shadow 0.45s,
+    transform 0.4s var(--kdm-ease),
+    box-shadow 0.4s,
     border-color 0.3s;
 }
 
@@ -4248,14 +4681,22 @@ body {
   z-index: var(--z-polish-highlight-layer);
 }
 
+/* 普通容器悬浮保持静止：Demo「参考 03 KnowDesk 细化」实测下
+   .data-card / .ant-card / .surface-panel / .table-container / .kb-card 悬浮时
+   不上浮、不改描边、保持基础投影；此处不得再套用上浮、描边与阴影。 */
 .data-card:hover,
 .ant-card:hover,
 .surface-panel:hover,
-.kb-card:hover,
+.table-container:hover,
+.kb-card:hover {
+  transform: none;
+}
+
+/* 可交互条目保留 Demo 的悬浮上浮与描边 / 投影。 */
 .quick-entry:hover,
 .activity-item:hover {
   border-color: color-mix(in srgb, var(--demo-accent) 45%, var(--polish-line));
-  box-shadow: var(--polish-shadow-hover);
+  box-shadow: var(--demo-lift-hover);
   transform: translateY(-4px);
 }
 
@@ -4268,23 +4709,9 @@ body {
   opacity: 1;
 }
 
-/* 主表单、表格容器与维修记录编辑器保持静止；只有可操作卡片上浮。 */
-.customer-workspace-detail-pane .data-card,
-.table-container,
-.ant-card:has(.ant-form),
-.maintenance-record-editor .data-card,
-.maintenance-record-editor .ant-card {
-  box-shadow: var(--polish-shadow-card);
-  transform: none;
-}
-
-.customer-workspace-detail-pane .data-card::after,
-.table-container::after,
-.ant-card:has(.ant-form)::after,
-.maintenance-record-editor .data-card::after,
-.maintenance-record-editor .ant-card::after {
-  display: none;
-}
+/* 主表单、表格容器与维修记录编辑器同样保持静止，且保留 Demo 的悬浮指针高光
+   （Demo 对 .data-card / .ant-card / .surface-panel / .table-container / .kb-card
+     一律在悬浮时显示 ::after 高光）。 */
 
 .maintenance-report-top-actions,
 .maintenance-report-bottom-actions {
@@ -4358,9 +4785,10 @@ body {
 
 .data-card-header {
   align-items: center;
-  border-bottom: 1px solid var(--demo-border);
+  /* Demo 实测卡片头描边为中性 --polish-line，下外边距 12px。 */
+  border-bottom: 1px solid var(--polish-line);
   gap: 12px;
-  margin-bottom: 16px;
+  margin-bottom: 12px;
   padding-bottom: 14px;
 }
 
@@ -4375,6 +4803,14 @@ body {
   color: var(--kdm-ink);
   font-size: 17px;
   font-weight: 700;
+  /* Demo 实测：主区外（登录 / 注册）卡片标题字距为 -0.01em。 */
+  letter-spacing: -0.01em;
+  /* Demo 实测卡片标题行高为 1.4（17px → 23.8px）。 */
+  line-height: 1.4;
+}
+
+/* Demo 实测：主区（.app-main）内 17px 标题字距为 -0.204px（即 -0.012em）。 */
+.app-main :is(.data-card-title, .ant-card-head-title, .ai-panel-title) {
   letter-spacing: -0.012em;
 }
 
@@ -4401,6 +4837,21 @@ body {
   padding-inline: 10px;
 }
 
+/* Demo「参考 03」实测标签为 flex 盒并居中对齐（AntD v6 默认 inline-block）。 */
+.app-theme .app-main .ant-tag {
+  align-items: center;
+  display: inline-flex;
+}
+
+/* Demo「参考 03」实测标签配色：蓝底 --demo-tag-info-bg / 字 --demo-tag-info-text
+   （AntD v6 的 filled 标签规则为运行时注入，需更高特异性覆盖）。 */
+.app-theme .app-main .ant-tag.ant-tag-filled.ant-tag-blue:not(.ant-tag-disabled),
+.app-theme .app-main .ant-tag.ant-tag-filled.ant-tag-processing:not(.ant-tag-disabled),
+.app-theme .app-main .ant-tag.ant-tag-filled.ant-tag-cyan:not(.ant-tag-disabled) {
+  background: var(--demo-tag-info-bg);
+  color: var(--demo-tag-info-text);
+}
+
 /* 2026-12-01 四视口基准：窄屏允许长英文提示与操作按钮断行，表格只在容器内滚动。 */
 @media (max-width: 900px) {
   .app-main .ant-btn:not(.ant-btn-icon-only),
@@ -4422,13 +4873,19 @@ body {
 
   /* R03：390px 下取消用户表右侧固定列，避免英文长按钮被 sticky 列遮挡。 */
   .admin-users-table-wrap .ant-table-cell-fix-right,
+  .admin-users-table-wrap .ant-table-cell-fix-end,
+  .admin-companies-table-wrap .ant-table-cell-fix-right,
+  .admin-companies-table-wrap .ant-table-cell-fix-end,
   .admin-users-table-wrap .ant-table-header .ant-table-cell-fix-right,
   .admin-users-table-wrap .ant-table-body .ant-table-cell-fix-right {
     box-shadow: none !important;
     position: static !important;
   }
 
-  .admin-users-table-wrap .ant-table-cell-fix-right-first::after {
+  .admin-users-table-wrap .ant-table-cell-fix-right-first::after,
+  .admin-users-table-wrap .ant-table-cell-fix-end-shadow::after,
+  .admin-companies-table-wrap .ant-table-cell-fix-right-first::after,
+  .admin-companies-table-wrap .ant-table-cell-fix-end-shadow::after {
     display: none;
   }
 
@@ -4463,6 +4920,7 @@ body {
 
 .kb-tabs .ant-tabs .ant-tabs-tab .ant-tabs-tab-btn {
   color: var(--color-text);
+  font-size: inherit;
 }
 
 /* 2026-12-01 Demo 按钮基线：按钮文字统一半粗，行高按 14px/16px 两档收敛 */
@@ -4471,10 +4929,21 @@ body {
   line-height: 1.5;
 }
 
+/* Demo「参考 03」实测主区主按钮溢出裁剪（次要按钮不裁剪）。 */
+:is(.app-main, .ant-modal) .ant-btn-primary:not(:disabled) {
+  overflow: hidden;
+}
+
+:is(.app-main, .ant-modal) .ant-btn:not(.ant-btn-primary):not(.ant-btn-link) {
+  overflow: visible;
+}
+
 :is(.app-main, .ant-modal) .ant-btn:not(.ant-btn-icon-only) {
   border-radius: var(--radius-action);
   font-size: 1rem;
   height: auto;
+  /* Demo 实测主区大号按钮行高 23.2px（16px 字号 × 1.45）。 */
+  line-height: 1.45;
   min-height: 44px;
   padding: 9px 18px;
   white-space: nowrap;
@@ -4512,8 +4981,11 @@ body {
 
 .ant-btn-default {
   background: var(--polish-surface);
-  border-color: var(--polish-line-strong);
-  box-shadow: inset 0 1px var(--polish-surface);
+  /* Demo 实测默认按钮描边为中性 --polish-line（非 --polish-line-strong）。 */
+  border-color: var(--polish-line);
+  box-shadow:
+    inset 0 1px 0 var(--polish-surface),
+    0 2px 4px color-mix(in srgb, var(--polish-navy) 5%, transparent);
   color: var(--polish-text);
 }
 
@@ -4533,6 +5005,11 @@ body {
   font-size: 0.875rem;
 }
 
+/* Demo「参考 03」实测大号按钮行高 23.2px（16px 字号 × 1.45），默认按钮为 1.5。 */
+.ant-btn-lg {
+  line-height: 1.45;
+}
+
 /* 2026-12-01 Demo 控件基线：白底、中性描边、深色正文；不再用淡紫填充。 */
 .ant-input,
 .ant-input-affix-wrapper,
@@ -4545,8 +5022,46 @@ body {
   color: var(--kdm-ink);
 }
 
-.app-main :is(.ant-input:not(textarea), .ant-picker, .ant-select-selector) {
-  min-height: 42px;
+/* Demo「参考 03」实测工作区内的独立输入框与下拉框最小高度为 38px
+   （AntD v6 的下拉视觉盒是 .ant-select 根元素；带前缀/后缀的输入框由外层 affix-wrapper 决定高度）。 */
+.app-main :is(.ant-input:not(textarea), .ant-picker, .ant-select-selector),
+.app-main .ant-select {
+  min-height: 38px;
+}
+
+/* Demo「参考 03」实测输入框默认态内阴影描边在主区同样生效。 */
+.app-main :is(.ant-input, .ant-picker, .ant-select) {
+  box-shadow: var(--demo-input-inset);
+}
+
+.app-main :is(input.ant-input:not(.ant-input-affix-wrapper > input), .ant-picker) {
+  min-height: 38px;
+}
+
+/* Demo「参考 03」实测主区搜索框：外框 44px、输入行自适应、搜索按钮 46×44（15px 字号）。 */
+.app-main .ant-space-compact:has(> .ant-input-affix-wrapper) {
+  height: 44px;
+}
+
+.app-main .ant-space-compact:has(> .ant-input-affix-wrapper) > .ant-input-affix-wrapper {
+  height: 44px;
+}
+
+.app-main
+  .ant-space-compact:has(> .ant-input-affix-wrapper)
+  > .ant-input-affix-wrapper
+  > .ant-input {
+  min-height: 0;
+}
+
+.app-main .ant-space-compact:has(> .ant-input-affix-wrapper) > .ant-btn {
+  font-size: 15px;
+  height: 44px;
+  width: 46px;
+}
+
+.app-main .ant-space-compact:has(> .ant-input-affix-wrapper) > .ant-btn .anticon {
+  font-size: 17px;
 }
 
 .app-main textarea.ant-input,
@@ -4557,8 +5072,8 @@ body {
   line-height: 1.6;
 }
 
-.ant-input-affix-wrapper > .ant-input,
-.ant-input-affix-wrapper-focused > .ant-input {
+.ant-input-affix-wrapper > input.ant-input,
+.ant-input-affix-wrapper-focused > input.ant-input {
   background: transparent;
   border: 0;
   box-shadow: none;
@@ -4570,9 +5085,15 @@ body {
   opacity: 0.75;
 }
 
+/* Demo「参考 03 KnowDesk 细化」实测登录 / 注册表单的表单项下外边距为 22px；
+   主区表单沿用 AntD 默认 24px。 */
+.login-workspace .ant-form-item,
+.register-layout .ant-form-item {
+  margin-bottom: 22px;
+}
+
 .ant-form-item .ant-form-item-label > label {
   color: var(--kdm-ink);
-  font-size: 0.875rem;
   font-weight: 600;
 }
 
@@ -4581,6 +5102,36 @@ body {
 .ant-typography-secondary {
   color: var(--polish-muted);
   font-size: 0.9rem;
+  line-height: 1.6;
+}
+
+/* Demo「参考 03 KnowDesk 细化」实测主区（.app-main / .ant-modal）正文统一 16px / 行高 1.6：
+   输入框、下拉占位、字段标签与辅助说明；表格单元格另有 15.04px 基准，不在此列。 */
+.app-main
+  :is(
+    .ant-input,
+    .ant-picker-input > input,
+    .ant-select-selection-item,
+    .ant-select-selection-placeholder,
+    .ant-select-content,
+    .ant-form-item-label > label,
+    .ant-form-item-extra,
+    .ant-form-item-explain,
+    .text-sm
+  ),
+.ant-modal
+  :is(
+    .ant-input,
+    .ant-picker-input > input,
+    .ant-select-selection-item,
+    .ant-select-selection-placeholder,
+    .ant-select-content,
+    .ant-form-item-label > label,
+    .ant-form-item-extra,
+    .ant-form-item-explain,
+    .text-sm
+  ) {
+  font-size: 1rem;
   line-height: 1.6;
 }
 
@@ -4593,10 +5144,12 @@ body {
 }
 
 .app-main .ant-table-thead > tr > th.ant-table-cell {
-  font-size: 0.9375rem !important;
+  font-size: 0.94rem !important;
+  /* Demo 实测表头行高 1.55（正文单元格为 1.6）。 */
+  line-height: 1.55;
 }
 
-/* 知识库/资料库紧凑表头保留 Demo 实测 15.04px，不被通用表格 15px 覆盖。 */
+/* 知识库/资料库紧凑表头与通用表头同为 Demo 实测 15.04px。 */
 .kb-table-scope .ant-table-thead > tr > th.ant-table-cell,
 .reference-library-table-scope .ant-table-thead > tr > th.ant-table-cell {
   font-size: 0.94rem !important;
@@ -4618,10 +5171,14 @@ body {
   line-height: 1.5;
 }
 
-.status-pill--ok,
+.status-pill--ok {
+  background: var(--status-info-bg);
+  color: var(--status-info-text);
+}
+
 .status-pill--neutral {
-  background: var(--status-ok-bg);
-  color: var(--status-ok-text);
+  background: var(--status-neutral-bg);
+  color: var(--status-neutral-text);
 }
 
 .status-pill--warn {
@@ -4634,26 +5191,56 @@ body {
   color: var(--status-critical-text);
 }
 
-.ant-alert-success,
-.ant-tag-success,
-.ant-tag-green {
+.ant-alert-success {
   background: var(--status-ok-bg);
   border-color: var(--status-ok-text);
   color: var(--status-ok-text);
   font-size: 0.9375rem;
 }
 
+/* Demo「参考 03」实测 AntD 标签配色（KnowDesk 细化覆盖 AntD v5 默认色）。 */
+.app-main :is(.ant-tag-success, .ant-tag-green) {
+  background: var(--demo-tag-success-bg);
+  border-color: var(--demo-tag-success-border);
+  color: var(--demo-tag-success-text);
+}
+
+.app-main :is(.ant-tag-processing, .ant-tag-blue, .ant-tag-cyan) {
+  background: var(--demo-tag-info-bg);
+  color: var(--demo-tag-info-text);
+}
+
+.app-main .ant-tag-gold {
+  color: var(--demo-tag-gold-text);
+}
+
+.app-main .ant-tag-warning {
+  background: var(--demo-tag-warning-bg);
+  color: var(--demo-tag-warning-text);
+}
+
 /* AntD filled Tag 的 :where() 规则按同源顺序覆盖单类选择器；此处按同一语义 token 收紧。 */
 .app-theme .ant-tag-success:not(.ant-tag-disabled).ant-tag-filled,
 .app-theme .ant-tag-green:not(.ant-tag-disabled).ant-tag-filled {
-  background: var(--status-ok-bg);
-  border-color: var(--status-ok-text);
-  color: var(--status-ok-text);
+  background: var(--demo-tag-success-bg);
+  border-color: var(--demo-tag-success-border);
+  color: var(--demo-tag-success-text);
 }
 
-.app-theme .ant-tag-gold:not(.ant-tag-disabled).ant-tag-filled,
+.app-theme .ant-tag-processing:not(.ant-tag-disabled).ant-tag-filled,
+.app-theme .ant-tag-blue:not(.ant-tag-disabled).ant-tag-filled,
+.app-theme .ant-tag-cyan:not(.ant-tag-disabled).ant-tag-filled {
+  background: var(--demo-tag-info-bg);
+  color: var(--demo-tag-info-text);
+}
+
+.app-theme .ant-tag-gold:not(.ant-tag-disabled).ant-tag-filled {
+  color: var(--demo-tag-gold-text);
+}
+
 .app-theme .ant-tag-warning:not(.ant-tag-disabled).ant-tag-filled {
-  color: var(--ant-color-warning-text);
+  background: var(--demo-tag-warning-bg);
+  color: var(--demo-tag-warning-text);
 }
 
 .app-theme .ant-pagination-item a,
@@ -4736,7 +5323,50 @@ body {
   background: var(--polish-surface);
 }
 
-.login-brand-name,
+/* Demo「参考 03」实测登录 / 注册表单控件：正文 14px、最小高度 31px，
+   默认态用内阴影描边，聚焦过渡 0.18s；聚焦态仍由 AntD 的强调环接管。 */
+.login-workspace :is(.ant-input:not(textarea), .ant-input-affix-wrapper),
+.register-layout :is(.ant-input:not(textarea), .ant-input-affix-wrapper) {
+  font-size: 14px;
+  transition:
+    border-color 0.18s,
+    box-shadow 0.18s;
+}
+
+/* Demo 实测：独立输入框与多行文本域行高 1.5（内容 21px，控件总高 31px / 两行 52px）。 */
+.login-workspace :is(.ant-input),
+.register-layout :is(.ant-input) {
+  line-height: 1.5;
+}
+
+/* Demo 实测：affix-wrapper 行高 22px（内层 input 拉伸到 22px，控件总高 32px）。 */
+.login-workspace :is(.ant-input-affix-wrapper),
+.register-layout :is(.ant-input-affix-wrapper) {
+  line-height: 22px;
+}
+
+/* Demo 的独立输入框高度由「行高 21px + 上下内边距 + 1px 描边」决定（31px），
+   不使用 AntD 的固定控件高度。 */
+.login-workspace input.ant-input:not(.ant-input-affix-wrapper > input),
+.register-layout input.ant-input:not(.ant-input-affix-wrapper > input) {
+  height: auto;
+}
+
+.login-workspace
+  :is(.ant-input:not(textarea):not(:focus), .ant-input-affix-wrapper:not(:focus-within)),
+.register-layout
+  :is(.ant-input:not(textarea):not(:focus), .ant-input-affix-wrapper:not(:focus-within)) {
+  box-shadow: var(--demo-input-inset);
+}
+
+/* 带前缀 / 后缀的输入框由外层 affix-wrapper 承担描边与高度，内层 input 不重复描边。 */
+.login-workspace .ant-input-affix-wrapper > input.ant-input,
+.register-layout .ant-input-affix-wrapper > input.ant-input {
+  border-radius: var(--radius-control);
+  box-shadow: none;
+  min-height: 0;
+}
+
 .login-intro-title {
   color: var(--kdm-ink);
   font-size: clamp(28px, 2.4vw, 40px);
@@ -4746,8 +5376,10 @@ body {
 }
 
 .login-intro-subtitle {
-  color: var(--polish-muted);
-  font-size: 15px;
+  /* Demo 实测：说明文字 1.1rem / 行高 1.6、次级色 --kb-table-head-text。 */
+  color: var(--kb-table-head-text);
+  font-size: 1.1rem;
+  line-height: 1.6;
 }
 
 .login-intro-rule {
@@ -4782,6 +5414,8 @@ body {
   column-gap: 24px;
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
+  /* Demo 注册表单实测：行间距 2px，配合表单项 22px 下外边距。 */
+  row-gap: 2px;
 }
 
 .register-form--two-column .ant-form > .mb-4,
@@ -4789,16 +5423,17 @@ body {
   grid-column: 1 / -1;
 }
 
+/* Demo 注册页实测：卡片内边距 24px（与 .register-panel 的卡片节奏一致）。 */
 .register-layout .data-card {
-  padding: 36px;
+  padding: 24px;
 }
 
 .register-form--two-column .ant-form-item {
-  margin-bottom: 28px;
+  margin-bottom: 22px;
 }
 
 .register-form--two-column .register-actions {
-  gap: 12px;
+  gap: 8px;
   justify-content: flex-end;
   margin-top: 8px;
 }
@@ -4806,7 +5441,8 @@ body {
 /* Demo 账号设置页实测：主容器 x234 / width1050，两张卡片上下排列、间距 20px、
    白底 32px 内边距；主页面不铺开修改表单，只保留只读事实与两个弹窗入口。 */
 .app-workspace:has(> .app-main > .page-stack--account-settings) {
-  justify-content: flex-start;
+  /* Demo 实测账号设置页工作区水平居中（内容窄于工作区时可见）。 */
+  justify-content: center;
   padding-left: 24px;
 }
 
@@ -4824,7 +5460,8 @@ body {
   --panel-bg: var(--polish-surface);
   --panel-padding: 32px;
   background: var(--polish-surface) !important;
-  border-color: var(--polish-line) !important;
+  /* Demo 实测账号设置静态卡描边与全局卡片一致（--kb-card-border）。 */
+  border-color: var(--kb-card-border) !important;
 }
 
 /* Demo 弹窗基准：520px 宽、16px 表单字号、深色标题；只作用于账户设置两弹窗。 */
@@ -4881,9 +5518,10 @@ body {
 
 .account-settings-card-actions {
   display: flex;
-  gap: 12px;
+  /* Demo 实测操作区：间距 10px、上外边距 26px。 */
+  gap: 10px;
   justify-content: flex-end;
-  margin-top: 24px;
+  margin-top: 26px;
 }
 
 /* R05：窄屏 L 字号下账号设置主按钮保持实色，避免半透明态被误判为低对比度。 */
@@ -4911,7 +5549,7 @@ body {
 }
 
 .login-layout .ant-form-item {
-  margin-bottom: 24px;
+  margin-bottom: 22px;
 }
 
 .login-panel .data-card,
@@ -5035,8 +5673,9 @@ body {
   border-radius: 12px;
   cursor: pointer;
   display: grid;
-  gap: 18px;
-  grid-template-columns: minmax(220px, 1.3fr) minmax(200px, 1fr) minmax(160px, 0.7fr);
+  column-gap: 0;
+  row-gap: 8px;
+  grid-template-columns: minmax(0, 2fr) repeat(3, minmax(0, 1fr));
   overflow: hidden;
   padding: 16px 18px;
   position: relative;
@@ -5089,13 +5728,45 @@ body {
 }
 
 .reference-grouped-item > div {
-  min-width: 0;
+  display: contents;
+}
+
+.reference-grouped-title-field {
+  order: 1;
+  grid-column: span 2;
+}
+.reference-grouped-item > div:nth-child(2) > :nth-child(2) {
+  order: 2;
+}
+.reference-grouped-item > div:nth-child(3) > :nth-child(1) {
+  order: 3;
+}
+.reference-grouped-item > div:nth-child(1) > :nth-child(2) {
+  order: 4;
+}
+.reference-grouped-item > div:nth-child(2) > :nth-child(1) {
+  order: 5;
+}
+.reference-grouped-item > div:nth-child(2) > :nth-child(3) {
+  order: 6;
+  grid-column: span 2;
+}
+.reference-grouped-item > div:nth-child(1) > :nth-child(3) {
+  order: 7;
+  grid-column: span 2;
+}
+.reference-grouped-item > div:nth-child(3) > :nth-child(2) {
+  order: 8;
+}
+.reference-grouped-item > div:nth-child(3) > :nth-child(3) {
+  order: 9;
 }
 
 .reference-grouped-field {
-  align-items: baseline;
+  align-items: flex-start;
   display: flex;
-  gap: 0.5rem;
+  flex-direction: column;
+  gap: 0;
   min-width: 0;
   line-height: 1.7;
 }
@@ -5105,6 +5776,18 @@ body {
   flex: none;
   font-size: 0.75rem;
   min-width: 3.25rem;
+}
+
+.account-settings-note {
+  /* Demo「参考 03」实测归属提示条：12px 16px 内边距、10px 圆角、accent 左线，
+     背景 --polish-alert-bg，上外边距 12px、下外边距 0。 */
+  background: var(--polish-alert-bg);
+  border-left: 3px solid var(--demo-accent);
+  border-radius: 10px;
+  color: var(--polish-scope-note-text);
+  line-height: 1.6;
+  margin: 12px 0 0;
+  padding: 12px 16px;
 }
 
 .reference-grouped-value {
@@ -5167,38 +5850,45 @@ body {
 .entry-trigger-shell:focus-within,
 .entry-trigger-shell[data-entry-expanded='true'] {
   max-width: min(240px, calc(100vw - 16px));
-  right: 16px;
+  transform: translateX(0);
 }
 
 .entry-trigger-shell .ant-btn {
-  border-radius: 999px 0 0 999px;
+  /* Demo「参考 03」实测 AI 入口按钮：14px / 行高 21px / 圆角 10px
+     （AntD v6 的 shape="round" 以运行时样式注入，需 !important 覆盖）。 */
+  border-radius: 10px !important;
   box-sizing: border-box;
+  font-size: 0.875rem;
+  line-height: 1.5;
   max-width: 100%;
   min-width: 0;
   width: 100%;
 }
 
-.entry-trigger-shell[data-entry-expanded='false']:not(:focus-within) .ant-btn {
-  padding: 0;
+/* 折叠态：整枚按钮停在视口右侧之外，仅留 20px 竖排「AI」标签（Demo 贴边效果）。 */
+.entry-trigger-shell[data-entry-expanded='false']:not(:focus-within) {
+  transform: translateX(calc(100% - 20px));
 }
 
 .entry-trigger-shell[data-entry-expanded='false']:not(:focus-within)::before {
-  color: var(--demo-on-accent);
+  align-items: center;
+  background: var(--demo-accent);
+  border-radius: 10px 0 0 10px;
+  bottom: 0;
+  color: var(--demo-accent-ink);
   content: 'AI';
+  display: flex;
   font-size: 10px;
   font-weight: 700;
-  left: 50%;
+  justify-content: center;
+  left: 0;
+  line-height: 1;
   pointer-events: none;
   position: absolute;
-  top: 50%;
-  transform: translate(-50%, -50%);
+  top: 0;
+  width: 20px;
   writing-mode: vertical-rl;
   z-index: var(--z-polish-content-layer);
-}
-
-.entry-trigger-shell[data-entry-expanded='false']:not(:focus-within) .ant-btn > div {
-  display: none;
-  opacity: 0;
 }
 
 .entry-trigger-shell:not(:hover):not(:focus-within) .entry-trigger-shortcut {
@@ -5406,6 +6096,10 @@ body {
 
   .reference-grouped-item {
     grid-template-columns: 1fr;
+  }
+
+  .reference-grouped-item > div:nth-child(n) > .reference-grouped-field {
+    grid-column: auto;
   }
 
   .ant-btn:not(.ant-btn-icon-only) {

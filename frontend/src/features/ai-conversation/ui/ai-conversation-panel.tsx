@@ -240,7 +240,6 @@ export function AiConversationPanel(props: AiConversationPanelProps) {
             disabled={!props.canExportPdf || props.exporting}
             loading={props.exporting}
             onClick={props.onExportPdf}
-            size="small"
           >
             {t('ai.panel.exportPdf')}
           </Button>

@@ -67,11 +67,7 @@ export function EngineerAiHistoryPage() {
       {
         dataIndex: 'id',
         render: (_value, record) => (
-          <Button
-            onClick={() => navigate(`/engineer/ai?conversation=${record.id}`)}
-            size="small"
-            type="link"
-          >
+          <Button onClick={() => navigate(`/engineer/ai?conversation=${record.id}`)}>
             {t('ai.record.open')}
           </Button>
         ),
