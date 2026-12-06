@@ -1937,6 +1937,9 @@ export const ZH_CN_MESSAGES = {
   'refDocDetail.action.revise': '管理修订',
   'refDocDetail.action.offline': '下架资料',
   'refDocDetail.action.delete': '删除资料',
+  'refDocDetail.action.deleteAsAuthor': '删除我创建的资料',
+  'refDocDetail.note.authorDeleteScope':
+    '仅可删除本人创建的资料，与管理员的「删除资料」为不同操作。',
   'refDocDetail.action.ownership': '上传归属管理',
   'refDocDetail.action.saveOwnership': '保存归属更正',
   'refDocDetail.label.source': '来源',

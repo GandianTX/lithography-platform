@@ -396,7 +396,20 @@ export function AdminRepairRequestsTab({
         title: t('adminOrders.model'),
         width: 168,
       },
-      { dataIndex: 'errorCode', key: 'errorCode', title: t('adminOrders.error'), width: 92 },
+      {
+        dataIndex: 'errorCode',
+        key: 'errorCode',
+        // 2026-12-06 P22：错误码为变长文本，需与其余文本列同样 ellipsis + Tooltip，
+        // 否则长错误码换行会把整行撑到 300px 以上（实测长文本数据下行高 321px）。
+        ellipsis: true,
+        render: (value: string) => (
+          <Tooltip title={value}>
+            <span>{value}</span>
+          </Tooltip>
+        ),
+        title: t('adminOrders.error'),
+        width: 92,
+      },
       {
         dataIndex: 'isAccepted',
         key: 'isAccepted',
@@ -524,7 +537,10 @@ export function AdminRepairRequestsTab({
                 dataSource={state.items}
                 pagination={false}
                 rowKey="id"
-                scroll={{ x: 1040 }}
+                scroll={{ x: 1144 }}
+                // 2026-12-06 P22：固定列宽布局，按列定义宽度渲染并由 ellipsis 省略，
+                // 避免超长字段换行把行高撑高（与工程师维修申请列表口径一致）。
+                tableLayout="fixed"
               />
             </div>
             <div className="kb-card-footer">

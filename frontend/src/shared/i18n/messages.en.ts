@@ -2121,6 +2121,9 @@ export const EN_MESSAGES = {
   'refDocDetail.action.revise': 'Manage revision',
   'refDocDetail.action.offline': 'Take offline',
   'refDocDetail.action.delete': 'Delete document',
+  'refDocDetail.action.deleteAsAuthor': 'Delete document I created',
+  'refDocDetail.note.authorDeleteScope':
+    'Only documents you created can be deleted here; this is a different action from the administrator "Delete document".',
   'refDocDetail.action.ownership': 'Ownership correction',
   'refDocDetail.action.saveOwnership': 'Save ownership correction',
   'refDocDetail.label.source': 'Source',

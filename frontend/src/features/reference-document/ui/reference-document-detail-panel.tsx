@@ -693,10 +693,16 @@ function ReferenceDocumentManagementSection({
             {/* N10：作者删除入口是必要的业务操作（带二次确认），但原实现为
                「danger + primary」填充按钮，且在纵向 flex 容器里被拉伸成通栏紫色块，
                视觉上盖过页面主内容。此处改为与一级管理员一致的描边危险按钮，
-               并按内容宽度显示，保留原有权限与确认流程。 */}
+               并按内容宽度显示，保留原有权限与确认流程。
+
+               2026-12-06 P31 / P34：查看者同时是一级管理员且为原作者时，
+               管理员「删除资料」与作者删除会同时出现同名按钮，权限与确认语义不同。
+               此处把作者入口改为可区分的名称「删除我创建的资料」，并补一行作用域说明；
+               业务语义、授权判定与确认流程均不变，两个入口仍然并存。 */}
+            <div className="polish-scope-note">{t('refDocDetail.note.authorDeleteScope')}</div>
             <div className="flex justify-start">
               <Button danger onClick={() => setConfirmAction('author-delete')}>
-                {t('refDocDetail.action.delete')}
+                {t('refDocDetail.action.deleteAsAuthor')}
               </Button>
             </div>
           </div>
