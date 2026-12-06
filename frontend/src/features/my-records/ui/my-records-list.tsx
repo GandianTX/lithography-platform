@@ -232,7 +232,9 @@ export function MyRecordsList({
           <div key={card.key} className="min-w-36 flex-1">
             <Card size="small" title={card.title}>
               <div className="flex items-baseline gap-2">
-                <span className="text-lg">{card.value === null ? '—' : card.value}</span>
+                <span className="my-records-stat-value">
+                  {card.value === null ? '—' : card.value}
+                </span>
                 {card.hint ? (
                   <span className="text-text-secondary text-xs">
                     {t('myRecords.stats.notConnectedHint')}

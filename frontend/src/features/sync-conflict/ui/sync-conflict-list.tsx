@@ -24,18 +24,21 @@ export function SyncConflictList({ onOpen }: { onOpen: (conflictId: string) => v
       key: 'resourceType',
       render: (value: string) => <Tag>{t(resolveSyncConflictResourceTypeKey(value))}</Tag>,
       title: t('syncConflict.column.resourceType'),
+      width: 120,
     },
     {
       dataIndex: 'localVersion',
       key: 'localVersion',
       render: (value: number | null) => (value === null ? '-' : value),
       title: t('syncConflict.column.localVersion'),
+      width: 110,
     },
     {
       dataIndex: 'cloudVersion',
       key: 'cloudVersion',
       render: (value: number | null) => (value === null ? '-' : value),
       title: t('syncConflict.column.cloudVersion'),
+      width: 110,
     },
     {
       dataIndex: 'status',
@@ -46,16 +49,21 @@ export function SyncConflictList({ onOpen }: { onOpen: (conflictId: string) => v
         </Tag>
       ),
       title: t('syncConflict.column.status'),
+      width: 120,
     },
     {
       dataIndex: 'conflictReason',
       key: 'conflictReason',
+      // N09：冲突原因可能很长，限定列宽并省略，避免长内容压缩其它列。
+      ellipsis: true,
       title: t('syncConflict.column.reason'),
+      width: 360,
     },
     {
       dataIndex: 'createdAt',
       key: 'createdAt',
       title: t('syncConflict.column.createdAt'),
+      width: 180,
     },
     {
       key: 'actions',
@@ -65,6 +73,7 @@ export function SyncConflictList({ onOpen }: { onOpen: (conflictId: string) => v
         </Button>
       ),
       title: t('syncConflict.column.actions'),
+      width: 120,
     },
   ];
 
@@ -105,6 +114,7 @@ export function SyncConflictList({ onOpen }: { onOpen: (conflictId: string) => v
         }}
         rowKey="conflictId"
         size="small"
+        tableLayout="fixed"
       />
       {state.truncated === true ? (
         <Space size={4}>

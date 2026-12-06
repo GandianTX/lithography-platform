@@ -278,7 +278,7 @@ export function AppLayout({ children }: AppLayoutProps = {}) {
 
     function handlePointerMove(event: PointerEvent) {
       const target = (event.target as HTMLElement | null)?.closest<HTMLElement>(
-        '.data-card,.ant-card,.surface-panel,.kb-card,.quick-entry,.activity-item,.reference-grouped-item',
+        '.quick-entry,.activity-item,.reference-grouped-item',
       );
 
       if (!target) {

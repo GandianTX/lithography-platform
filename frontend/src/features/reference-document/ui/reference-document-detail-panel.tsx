@@ -690,9 +690,15 @@ function ReferenceDocumentManagementSection({
             {isLevelOneAdmin ? null : (
               <div className="polish-scope-note">{t('refDocDetail.note.readonlyForAuthor')}</div>
             )}
-            <Button danger onClick={() => setConfirmAction('author-delete')} type="primary">
-              {t('refDocDetail.action.delete')}
-            </Button>
+            {/* N10：作者删除入口是必要的业务操作（带二次确认），但原实现为
+               「danger + primary」填充按钮，且在纵向 flex 容器里被拉伸成通栏紫色块，
+               视觉上盖过页面主内容。此处改为与一级管理员一致的描边危险按钮，
+               并按内容宽度显示，保留原有权限与确认流程。 */}
+            <div className="flex justify-start">
+              <Button danger onClick={() => setConfirmAction('author-delete')}>
+                {t('refDocDetail.action.delete')}
+              </Button>
+            </div>
           </div>
         ) : null}
       </div>

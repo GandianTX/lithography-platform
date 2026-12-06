@@ -3136,7 +3136,10 @@ body {
   align-items: center;
   /* V44 原型 .ai36-shell .ai34-header：白底、62px 高、左右 20px、间距 30px */
   background: var(--ai-white);
-  border-bottom: 1px solid var(--ai-panel-line);
+  /* N08：Demo「参考 03」实测顶部导航为 18px 圆角的白色卡片（1px 描边），
+     产品原为通栏 + 仅下边框，与 Demo 不一致。 */
+  border: 1px solid var(--kb-card-border);
+  border-radius: var(--panel-radius);
   display: flex;
   gap: 30px;
   justify-content: flex-start;
@@ -3160,10 +3163,13 @@ body {
 }
 
 .ai-shell-tab {
-  border-radius: 8px;
-  color: var(--ai-muted);
+  /* N08：Demo「参考 03」实测导航项为 14px / 600 字重、9px 圆角、42px 高；
+     未选中态为中性深灰蓝，选中态为深墨色 + 2px 主色下划线。 */
+  border-radius: 9px;
+  color: var(--demo-ai-tab-ink);
   font-size: 14px;
-  padding: 8px 12px;
+  font-weight: 600;
+  padding: 11px 12px;
   position: relative;
   text-decoration: none;
 }
@@ -3188,7 +3194,7 @@ body {
 
 .ai-shell-tab[aria-current='page'] {
   background: transparent;
-  color: var(--ai-blue);
+  color: var(--kdm-ink);
 }
 
 .ai-shell-tab:is(:hover, :focus-visible, [aria-current='page'])::after {
@@ -3735,8 +3741,28 @@ body {
 }
 
 .ai-record-back {
-  font-size: 12px;
+  /* N08：Demo「参考 03」实测「返回对话」为按钮样式的链接（白底 + 1px 描边 +
+     10px 圆角 + 轻投影），且位于列表底部右侧、与「已加载 N / N」同一行；
+     产品原为标题行右侧的纯文字链接，位置与外观均不一致。 */
+  align-items: center;
+  background: var(--polish-surface);
+  border: 1px solid var(--nav-border);
+  border-radius: 10px;
+  box-shadow: 0 2px 8px color-mix(in srgb, var(--polish-navy) 5%, transparent);
+  color: var(--demo-tag-info-text);
+  display: inline-flex;
+  font-size: 1rem;
+  font-weight: 600;
+  min-height: 46px;
+  padding: 9px 18px;
+  text-decoration: none;
   white-space: nowrap;
+}
+
+.ai-record-back:is(:hover, :focus-visible) {
+  background: var(--demo-surface-alt);
+  border-color: color-mix(in srgb, var(--demo-accent) 45%, var(--polish-line-strong));
+  color: var(--demo-tag-info-text);
 }
 
 .ai-record-footer {
@@ -3746,9 +3772,15 @@ body {
   justify-content: space-between;
 }
 
+.ai-record-footer-actions {
+  align-items: center;
+  display: flex;
+  gap: 10px;
+}
+
 .ai-record-summary {
-  color: var(--color-text-secondary);
-  font-size: 12px;
+  color: var(--demo-muted);
+  font-size: 0.95rem;
 }
 
 .ai-compose {
@@ -4112,6 +4144,15 @@ body {
   --demo-accent-ink: #0b3035;
   /* Demo「参考 03」实测记录页统计卡描边的混色基色。 */
   --demo-card-mix-line: #dbe4ed;
+  /* N07：Demo「参考 03」实测「我的资料记录」统计卡数值为 24px / 700 字重的紫色，
+     占位横线（—）同色；产品原为 18px 深灰，与 Demo 明显不一致。 */
+  --demo-stat-value: #4f50c9;
+  /* N08：Demo「参考 03」实测 AI 外壳导航项未选中态文字色（中性深灰蓝）。 */
+  --demo-ai-tab-ink: #344256;
+  /* N04：危险链接按钮配色（Demo「参考 03」实测为红色系，客户明确不使用绿色）。 */
+  --demo-btn-danger-ink: #b42318;
+  --demo-btn-danger-line: #e8aaa4;
+  --demo-btn-danger-hover-line: #d9887f;
   /* Demo「参考 03」实测空态说明文字色（45% 黑）。 */
   --demo-muted-ink: rgba(0, 0, 0, 0.45);
   /* 账号设置提示条文字色（Demo 实测为中性灰蓝，取 --polish-scope-note-text）。 */
@@ -4264,8 +4305,10 @@ body {
 }
 
 /* Demo 用 ::before 承载品牌底图（absolute inset:0，背景层级），
-   产品沿用同一层级结构，避免底图压在品牌文字之上。 */
-.app-sidebar-brand::before {
+   产品沿用同一层级结构，避免底图压在品牌文字之上。
+   Demo「参考 03」实测该底图只作用于展开态（折叠态品牌区为纯白），
+   故此处同样限定为展开态，避免折叠后仍残留底图水波纹。 */
+.app-sidebar:not(.app-sidebar--collapsed) .app-sidebar-brand::before {
   background-image: var(--polish-brand-image);
   background-position: -4px 50%;
   background-repeat: no-repeat;
@@ -4646,10 +4689,21 @@ body {
   padding: 0 12px;
 }
 
+/* 2026-12-06 N01/N02：指针高光只保留在真正可点击的条目上。
+   普通容器（.data-card / .ant-card / .surface-panel / .kb-card）承载主表单、
+   统计与信息展示，悬浮时保持静止且不再绘制鼠标光晕（保留输入控件自身的
+   聚焦反馈）；快捷入口（.quick-entry）、动态条目（.activity-item）与分组卡
+   （.reference-grouped-item）继续按 Demo「参考 03」保留上浮与指针高光。 */
 .data-card,
 .ant-card,
 .surface-panel,
-.kb-card,
+.kb-card {
+  position: relative;
+  transition:
+    box-shadow 0.4s,
+    border-color 0.3s;
+}
+
 .quick-entry,
 .activity-item {
   position: relative;
@@ -4660,10 +4714,6 @@ body {
     border-color 0.3s;
 }
 
-.data-card::after,
-.ant-card::after,
-.surface-panel::after,
-.kb-card::after,
 .quick-entry::after,
 .activity-item::after {
   background: radial-gradient(
@@ -4700,10 +4750,6 @@ body {
   transform: translateY(-4px);
 }
 
-.data-card:hover::after,
-.ant-card:hover::after,
-.surface-panel:hover::after,
-.kb-card:hover::after,
 .quick-entry:hover::after,
 .activity-item:hover::after {
   opacity: 1;
@@ -4763,10 +4809,33 @@ body {
   }
 }
 
+/* ==========================================================================
+   2026-12-06 N09 长文本可读性
+   - 维修申请详情等描述列表：长值把字段标签挤成逐字换行（Demo「参考 03」实测
+     标签整词单行显示），此处锁定标签不换行并给出最小宽度，值列允许换行。
+   - 表格长内容列由各表列宽约束（见组件列定义），此处只保证单元格不断字溢出。
+   ========================================================================== */
+.app-main .ant-descriptions-bordered .ant-descriptions-item-label {
+  min-width: 6em;
+  white-space: nowrap;
+}
+
+.app-main .ant-descriptions-bordered .ant-descriptions-item-content {
+  overflow-wrap: anywhere;
+}
+
 /* 我的资料记录操作列：导出、查看、续填、正式资料同排等高，窄屏自然换行。 */
 .my-records-row-actions {
   align-items: center;
   justify-content: flex-start;
+}
+
+/* N07：Demo「参考 03」实测统计卡数值为 24px / 700 字重的紫色，占位横线同色。 */
+.my-records-stat-value {
+  color: var(--demo-stat-value);
+  font-size: 1.5rem;
+  font-weight: 700;
+  line-height: 1.2;
 }
 
 .my-records-row-actions .ant-btn {
@@ -4959,7 +5028,10 @@ body {
   position: relative;
 }
 
-.app-main .ant-btn-primary:not(:disabled)::after {
+/* 2026-12-06 N03：主按钮扫光不限定在 .app-main。
+   Demo「参考 03 KnowDesk 细化」实测作用域为 .ant-btn-primary:not(:disabled)，
+   登录 / 注册 / 弹窗内的主按钮同样有扫光，故此处去掉 .app-main 前缀。 */
+.ant-btn-primary:not(:disabled)::after {
   background: linear-gradient(
     110deg,
     transparent 25%,
@@ -4971,11 +5043,11 @@ body {
   pointer-events: none;
   position: absolute;
   transform: translateX(-135%);
-  transition: transform 0.75s;
+  transition: transform 0.75s ease;
   z-index: var(--z-polish-content-layer);
 }
 
-.app-main .ant-btn-primary:not(:disabled):is(:hover, :focus-visible)::after {
+.ant-btn-primary:not(:disabled):is(:hover, :focus-visible)::after {
   transform: translateX(135%);
 }
 
@@ -5008,6 +5080,77 @@ body {
 /* Demo「参考 03」实测大号按钮行高 23.2px（16px 字号 × 1.45），默认按钮为 1.5。 */
 .ant-btn-lg {
   line-height: 1.45;
+}
+
+/* ==========================================================================
+   2026-12-06 N03 / N04 按钮动效（基准：Demo「参考 03 KnowDesk 细化」实测值）
+
+     .ant-btn:not(:disabled)  transition: transform .3s var(--kdm-ease),
+                                box-shadow .3s ease, background-color .25s,
+                                border-color .25s
+     :hover                  transform: translateY(-2px) + 内高光 / 长投影 /
+                                4px 主色光环
+     :active                 transform: scale(.97) + 内凹阴影
+     :focus-visible          2px 主色描边 + 3px 偏移
+
+   适用范围覆盖主区、登录 / 注册页、弹窗与表格行操作按钮；
+   禁用态不参与（:not(:disabled)），保持 AntD 的禁用语义与灰态。
+   ========================================================================== */
+.ant-btn:not(:disabled) {
+  transition:
+    transform 0.3s var(--kdm-ease),
+    box-shadow 0.3s ease,
+    background-color 0.25s,
+    border-color 0.25s;
+}
+
+.ant-btn:not(:disabled):hover {
+  box-shadow:
+    inset 0 1px 0 color-mix(in srgb, var(--demo-on-accent) 40%, transparent),
+    0 16px 32px -12px color-mix(in srgb, var(--demo-accent) 70%, transparent),
+    0 0 0 4px color-mix(in srgb, var(--demo-accent) 14%, transparent);
+  transform: translateY(-2px);
+}
+
+.ant-btn:not(:disabled):active {
+  box-shadow: inset 0 2px 5px color-mix(in srgb, var(--polish-navy) 20%, transparent);
+  transform: scale(0.97);
+}
+
+.ant-btn:focus-visible {
+  outline: 2px solid var(--demo-accent);
+  outline-offset: 3px;
+}
+
+/* N04 链接型 / 描边型操作按钮：Demo「参考 03」实测悬浮时以主色淡染底色与描边，
+   并上浮 2px；危险操作按钮保持红色语义（客户明确不使用绿色）。 */
+.app-main .ant-btn-link:not(:disabled),
+.ant-modal .ant-btn-link:not(:disabled) {
+  border: 1px solid var(--nav-border);
+}
+
+.app-main .ant-btn-link:not(:disabled):is(:hover, :focus-visible),
+.ant-modal .ant-btn-link:not(:disabled):is(:hover, :focus-visible) {
+  background: color-mix(in srgb, var(--demo-accent) 9%, white);
+  border-color: color-mix(in srgb, var(--demo-accent) 45%, var(--polish-line-strong));
+  box-shadow:
+    0 1px 2px color-mix(in srgb, var(--polish-ink) 5%, transparent),
+    0 8px 24px -12px color-mix(in srgb, var(--polish-ink) 14%, transparent);
+  color: var(--polish-ink);
+  transform: translateY(-2px);
+}
+
+.app-main .ant-btn-link.ant-btn-dangerous:not(:disabled),
+.ant-modal .ant-btn-link.ant-btn-dangerous:not(:disabled) {
+  border-color: var(--demo-btn-danger-line);
+  color: var(--demo-btn-danger-ink);
+}
+
+.app-main .ant-btn-link.ant-btn-dangerous:not(:disabled):is(:hover, :focus-visible),
+.ant-modal .ant-btn-link.ant-btn-dangerous:not(:disabled):is(:hover, :focus-visible) {
+  background: color-mix(in srgb, var(--demo-btn-danger-ink) 9%, white);
+  border-color: var(--demo-btn-danger-hover-line);
+  color: var(--demo-btn-danger-ink);
 }
 
 /* 2026-12-01 Demo 控件基线：白底、中性描边、深色正文；不再用淡紫填充。 */
@@ -6034,6 +6177,16 @@ body {
   .activity-item::after,
   .reference-grouped-item::after {
     display: none;
+  }
+
+  /* N03/N04：按钮的位移 / 缩放与扫光在减少动效偏好下全部关闭，
+     但保留可见的焦点描边与悬浮配色，避免操作反馈丢失。 */
+  .ant-btn:not(:disabled) {
+    transition: none;
+  }
+
+  .ant-btn:not(:disabled):is(:hover, :active) {
+    transform: none;
   }
 }
 
