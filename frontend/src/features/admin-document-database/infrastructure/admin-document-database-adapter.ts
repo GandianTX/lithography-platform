@@ -650,7 +650,7 @@ export async function fetchAdminRepairRequestSummary(
 
     return { ok: true, detail: data.adminRepairRequestSummary };
   } catch (error) {
-    return toNotFoundResult(error, '维修申请不存在或不可查看。');
+    return toNotFoundResult(error, translateNow('adminRepairRequest.detail.notFound'));
   }
 }
 
@@ -714,7 +714,7 @@ export async function fetchAdminAiReportDetail(
 
     return { ok: true, detail: data.adminAiReport };
   } catch (error) {
-    return toNotFoundResult(error, 'AI 报告不存在或不可查看。');
+    return toNotFoundResult(error, translateNow('p07.docDb.aiReportNotFound'));
   }
 }
 
@@ -738,13 +738,19 @@ export async function downloadAdminRepairProcessFile(
       {},
     );
   } catch {
-    return { ok: false, message: '原件下载失败，请检查网络后重试。' };
+    return {
+      ok: false,
+      message: translateNow('customer.downloadError.downloadFailed'),
+    };
   }
 
   if (!response.ok) {
     return {
       ok: false,
-      message: response.status === 403 ? '当前账号无权下载该原件。' : '原件下载失败，请稍后重试。',
+      message:
+        response.status === 403
+          ? translateNow('customer.downloadError.insufficientPermission')
+          : translateNow('engineerDetail.downloadFailed'),
     };
   }
 
@@ -755,6 +761,6 @@ export async function downloadAdminRepairProcessFile(
       `repair-process-${fileId}`;
     return { ok: true, blob, filename };
   } catch {
-    return { ok: false, message: '原件下载失败，请稍后重试。' };
+    return { ok: false, message: translateNow('engineerDetail.downloadFailed') };
   }
 }

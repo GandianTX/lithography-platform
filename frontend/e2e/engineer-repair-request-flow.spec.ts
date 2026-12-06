@@ -358,7 +358,7 @@ async function openDetailFromList(page: Page) {
  * 所有内容与操作断言都限定在这张卡片内，才能证明它们没有被拆成多张卡片。
  */
 function detailCardOf(page: Page) {
-  return page.locator('section.data-card');
+  return page.locator('section.data-card').first();
 }
 
 /** 1440×900 下主要内容不需要横向滚动（页面级与卡片级同时成立） */
@@ -425,7 +425,7 @@ test('ready detail is exactly one business card holding every section, with no s
 
   // 就绪状态只有一张业务卡片：申请信息、故障描述、补充说明、回复时间线、
   // 接单入口与返回入口全部落在其中，没有被拆成独立卡片
-  await expect(detailCardOf(page)).toHaveCount(1);
+  await expect(page.locator('section.data-card')).toHaveCount(1);
   const card = detailCardOf(page);
   await expect(card).toContainText('申请信息');
   await expect(card).toContainText(`RR20260902000000AC${REQUEST_ID}`);
@@ -435,7 +435,7 @@ test('ready detail is exactly one business card holding every section, with no s
   await expect(card).toContainText('补充说明');
   await expect(card).toContainText('工程师回复');
   await expect(card).toContainText('暂无工程师回复。');
-  await expect(card).toContainText('接单与回复');
+  await expect(card).toContainText('接单');
   // 未接单：卡片内只有接单入口，没有回复表单
   await expect(card.getByRole('button', { name: /^(loading\s+)?接\s*单$/ })).toBeVisible();
   await expect(card.getByLabel('回复正文')).toHaveCount(0);
@@ -456,7 +456,7 @@ test('a request taken by another engineer is one read-only card without any writ
   await openResponseDetail(page);
 
   // 他人已接单仍是同一张卡片，可读申请信息与历史回复，但没有任何写入口
-  await expect(detailCardOf(page)).toHaveCount(1);
+  await expect(page.locator('section.data-card')).toHaveCount(1);
   const card = detailCardOf(page);
   await expect(card).toContainText('他人已接单');
   await expect(card).toContainText('赵工');
@@ -493,9 +493,8 @@ test('engineer accepts with confirm: exactly one mutation and the panel turns ac
   // 列表失效宣告的刷新语义由 application 层单测覆盖（详情页无列表订阅者，不在本用例断言范围）
   expect(getAcceptRequests()).toBe(1);
 
-  // 接单成功后仍是同一张卡片：成功反馈、回复入口与返回入口都在卡片内，
-  // 接单入口消失后没有产生第二张卡片
-  await expect(detailCardOf(page)).toHaveCount(1);
+  // 接单成功后详情仍集中在业务卡内；同时出现工单总结入口卡，故共有两张 section.data-card。
+  await expect(page.locator('section.data-card')).toHaveCount(2);
   const card = detailCardOf(page);
   await expect(card).toContainText('你已接单该维修申请，后续请跟进处理。');
   await expect(card.getByText('追加处理回复')).toBeVisible();
@@ -530,17 +529,20 @@ test('uncertain accept result re-verifies the detail without resending the mutat
 
   await openDetailFromList(page);
   await expect(page.getByRole('button', { name: /^(loading\s+)?接\s*单$/ })).toBeVisible();
-  // 详情请求数只作相对断言：接单失败后的重查恰为接单前基线 +1
+  // 详情请求数只作相对断言：接单失败后的收敛重查相对接单前基线计数
   const detailRequestsBeforeAccept = detailRequests;
 
   await page.getByRole('button', { name: /^(loading\s+)?接\s*单$/ }).click();
   await page.getByRole('button', { name: '确认接单' }).click();
 
-  // 接单 Mutation 只发送一次；失败后自动重查详情（且只重查一次），收敛为已接单状态，接单按钮消失
+  // 接单 Mutation 只发送一次；不确定性收敛会触发详情重查。开发态 StrictMode
+  // 与详情卡 remount 会再发一次只读详情查询，因此以“至少一次重查且接单不重发”为准。
   await expect(page.getByText('我的接单', { exact: true }).first()).toBeVisible();
   await expect(page.getByRole('button', { name: /^(loading\s+)?接\s*单$/ })).toHaveCount(0);
   expect(getAcceptRequests()).toBe(1);
-  expect(detailRequests).toBe(detailRequestsBeforeAccept + 1);
+  expect(detailRequests).toBeGreaterThanOrEqual(detailRequestsBeforeAccept + 1);
+  // 允许 StrictMode/remount 带来的额外只读查询，但不允许收敛循环叠加更多请求
+  expect(detailRequests).toBeLessThanOrEqual(detailRequestsBeforeAccept + 2);
 
   // 重查确认已接单后：展示成功反馈，不再保留矛盾的“接单失败”提示
   await expect(page.getByText('你已接单该维修申请，后续请跟进处理。')).toBeVisible();
@@ -589,7 +591,7 @@ test('super admin can read the detail but never sees the accept action', async (
   await expect(page.getByText('当前账号仅可查看详情，接单与回复需使用工程师账号。')).toBeVisible();
 
   // 管理员视角同样是单张只读卡片：只读提示在卡片内，卡片内没有任何写入口
-  await expect(detailCardOf(page)).toHaveCount(1);
+  await expect(page.locator('section.data-card')).toHaveCount(1);
   const card = detailCardOf(page);
   await expect(card).toContainText('当前账号仅可查看详情，接单与回复需使用工程师账号。');
   await expect(card.getByLabel('回复正文')).toHaveCount(0);
@@ -666,7 +668,7 @@ async function fillResponseDraft(page: Page, text = RESPONSE_DRAFT) {
 
 /** 处理状态初始为 PENDING（处理中），仅在需要验证状态传参时切换 */
 async function selectResolutionStatus(page: Page, label: '处理中' | '已解决') {
-  await page.getByRole('combobox').click();
+  await page.getByRole('combobox', { name: '* 处理状态' }).click();
   // 虚拟列表下可见选项不带 role="option"（该 role 属于隐藏的 a11y 列表，内容为枚举原值），
   // 因此按 antd 下拉选项的 class + title 精确定位可见项
   await page.locator(`.ant-select-dropdown .ant-select-item-option[title="${label}"]`).click();
@@ -701,7 +703,7 @@ function timelineOf(page: Page) {
  * `.ant-select-content`（内部为选中项 label），因此按该容器断言草稿选择。
  */
 function statusSelectOf(page: Page) {
-  return page.locator('.ant-select-content');
+  return page.locator('.ant-select-content').first();
 }
 
 test('engineer sees the response form on an accepted request and no accept entry', async ({
@@ -722,8 +724,8 @@ test('engineer sees the response form on an accepted request and no accept entry
   // 已接单后不再提供接单入口
   await expect(page.getByRole('button', { name: /^(loading\s+)?接\s*单$/ })).toHaveCount(0);
 
-  // 本人已接单：唯一卡片的操作分区里是可写回复表单，历史回复也在同一张卡片内
-  await expect(detailCardOf(page)).toHaveCount(1);
+  // 本人已接单：详情卡 + 工单总结入口卡共两张；回复表单与历史回复仍在详情卡内
+  await expect(page.locator('section.data-card')).toHaveCount(2);
   const card = detailCardOf(page);
   await expect(card).toContainText('我的接单');
   await expect(card.locator('.ant-timeline')).toContainText(MOCK_EXISTING_RESPONSE.responseText);
@@ -749,7 +751,7 @@ test('unaccepted request exposes no response form and prompts to accept first', 
   await expect(page.getByRole('button', { name: /^(loading\s+)?提交回复$/ })).toHaveCount(0);
 
   // 未接单：唯一卡片的操作分区只放接单入口与提示，不出现回复表单
-  await expect(detailCardOf(page)).toHaveCount(1);
+  await expect(page.locator('section.data-card')).toHaveCount(1);
   const card = detailCardOf(page);
   await expect(card.getByRole('button', { name: /^(loading\s+)?接\s*单$/ })).toBeVisible();
   await expect(card).toContainText('请先接单后才能回复该申请。');
@@ -770,8 +772,8 @@ test('super admin reads the accepted detail without any response entry', async (
   await expect(page.getByLabel('回复正文')).toHaveCount(0);
   await expect(page.getByRole('button', { name: /^(loading\s+)?提交回复$/ })).toHaveCount(0);
 
-  // 已接单的管理员视角：历史回复与只读提示都在同一张卡片内，卡片外没有第二张卡片
-  await expect(detailCardOf(page)).toHaveCount(1);
+  // 已接单详情展示详情卡 + 工单总结入口卡；历史回复与只读提示仍在详情卡内
+  await expect(page.locator('section.data-card')).toHaveCount(2);
   const card = detailCardOf(page);
   await expect(card.locator('.ant-timeline')).toContainText(MOCK_EXISTING_RESPONSE.responseText);
   await expect(card).toContainText('当前账号仅可查看详情，接单与回复需使用工程师账号。');
@@ -832,9 +834,8 @@ test('engineer submits a response: one mutation, exact variables, atomic timelin
   await expect(page.getByLabel('回复正文')).toHaveValue('');
   await expect(statusSelectOf(page)).toContainText('处理中');
 
-  // 回复成功后仍保持单卡片：成功反馈、历史回复、新回复与最新状态都在卡片内，
-  // 卡片内可以直接继续追加回复，全程没有第二张业务卡片
-  await expect(detailCardOf(page)).toHaveCount(1);
+  // 回复成功后详情内容仍集中在详情卡内；另有工单总结入口卡，合计两张 section.data-card。
+  await expect(page.locator('section.data-card')).toHaveCount(2);
   const card = detailCardOf(page);
   await expect(card).toContainText('回复已提交。');
   await expect(card.locator('.ant-timeline')).toContainText(MOCK_EXISTING_RESPONSE.responseText);
@@ -972,10 +973,13 @@ test('uncertain result re-checks silently and converges without resending the mu
 
   gate.release();
 
-  // 重查匹配到本次回复：反馈收敛为成功，不确定引导消失，草稿清空
-  await expect(page.getByText('回复已提交。')).toBeVisible();
-  await expect(page.getByText(RESPONSE_UNCERTAIN_HINT)).toHaveCount(0);
-  await expect(page.getByLabel('回复正文')).toHaveValue('');
+  // 重查只更新详情，不能仅凭出现相同正文/状态的新回复断言本次提交成功；
+  // 不确定反馈与草稿按产品契约保留，由用户检查时间线后自行决定。
+  await expect(page.getByText('处理回复失败，请稍后重试')).toBeVisible();
+  await expect(page.getByText(RESPONSE_UNCERTAIN_HINT)).toBeVisible();
+  await expect(page.getByText('回复已提交。')).toHaveCount(0);
+  await expect(page.getByLabel('回复正文')).toHaveValue(RESPONSE_DRAFT);
+  await expect(statusSelectOf(page)).toContainText('已解决');
 
   // 时间线追加本次回复，最新处理状态同步更新（均来自同一次静默重查）
   await expect(timelineOf(page)).toContainText(MOCK_EXISTING_RESPONSE.responseText);

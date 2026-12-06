@@ -84,7 +84,7 @@ async function installMocks(page: Page, detailRejected = false): Promise<void> {
 
 async function openAiConversationTab(page: Page): Promise<void> {
   await page.goto(PAGE_PATH);
-  await page.getByRole('tab', { name: 'AI 会话' }).click();
+  await page.getByRole('tab', { name: 'AI 会话记录', exact: true }).click();
   await expect(page.getByText('RR20260901090001A1B2C3')).toBeVisible({ timeout: 10_000 });
 }
 

@@ -165,6 +165,7 @@ export function ReferenceDocumentRevisePanel({
     <div className="flex flex-col gap-1">
       <div className="font-medium">{t('refDocRevise.label.reason')}</div>
       <Input.TextArea
+        aria-label={t('refDocRevise.label.reason')}
         maxLength={500}
         onChange={(event) => setReason(event.target.value)}
         placeholder={t('refDocRevise.placeholder.reason')}
@@ -270,7 +271,7 @@ export function ReferenceDocumentRevisePanel({
             : t('refDocRevise.title.flat', { title: editState.content.title })
         }
       >
-        <div className="text-text-secondary text-sm">{t('refDocRevise.note.preamble')}</div>
+        <div className="polish-scope-note">{t('refDocRevise.note.preamble')}</div>
       </Card>
 
       {editState.faultCaseProtected ? (
@@ -284,6 +285,7 @@ export function ReferenceDocumentRevisePanel({
               <div className="flex flex-col gap-1">
                 <div className="font-medium">{t('refDocRevise.label.title')}</div>
                 <Input
+                  aria-label={t('refDocRevise.label.title')}
                   maxLength={255}
                   onChange={(event) => setForm({ ...form, title: event.target.value })}
                   value={form.title}
@@ -292,6 +294,7 @@ export function ReferenceDocumentRevisePanel({
               <div className="flex flex-col gap-1">
                 <div className="font-medium">{t('refDocRevise.label.description')}</div>
                 <Input.TextArea
+                  aria-label={t('refDocRevise.label.description')}
                   maxLength={2000}
                   onChange={(event) => setForm({ ...form, description: event.target.value })}
                   rows={2}
@@ -301,6 +304,7 @@ export function ReferenceDocumentRevisePanel({
               <div className="flex flex-col gap-1">
                 <div className="font-medium">{t('refDocRevise.label.customerFactory')}</div>
                 <Input
+                  aria-label={t('refDocRevise.label.customerFactory')}
                   maxLength={200}
                   onChange={(event) =>
                     setForm({ ...form, customerFactoryName: event.target.value })
@@ -326,9 +330,7 @@ export function ReferenceDocumentRevisePanel({
                   style={{ maxWidth: 480 }}
                   value={form.equipmentModelId === null ? undefined : form.equipmentModelId}
                 />
-                <div className="text-text-secondary text-sm">
-                  {t('refDocRevise.note.modelRules')}
-                </div>
+                <div className="polish-scope-note">{t('refDocRevise.note.modelRules')}</div>
               </div>
             </div>
           </Card>
@@ -343,6 +345,7 @@ export function ReferenceDocumentRevisePanel({
                 <div className="font-medium">{t('refDocRevise.label.handlingResult')}</div>
                 <Select
                   allowClear
+                  aria-label={t('refDocRevise.label.handlingResult')}
                   onChange={(value) => setForm({ ...form, handlingResult: value ?? '' })}
                   options={REVISE_HANDLING_RESULT_OPTIONS.map((option) => ({
                     label: t(option.messageKey),
@@ -357,6 +360,7 @@ export function ReferenceDocumentRevisePanel({
                   <div className="flex flex-col gap-1">
                     <div className="font-medium">{t('refDocRevise.label.closureReason')}</div>
                     <Input.TextArea
+                      aria-label={t('refDocRevise.label.closureReason')}
                       maxLength={10000}
                       onChange={(event) => setForm({ ...form, closureReason: event.target.value })}
                       rows={2}
@@ -367,6 +371,7 @@ export function ReferenceDocumentRevisePanel({
                 <div className="flex flex-col gap-1">
                   <div className="font-medium">{t('refDocDetail.field.actualCause')}</div>
                   <Input.TextArea
+                    aria-label={t('refDocDetail.field.actualCause')}
                     maxLength={2000}
                     onChange={(event) => setForm({ ...form, actualCause: event.target.value })}
                     rows={2}
@@ -376,6 +381,7 @@ export function ReferenceDocumentRevisePanel({
                 <div className="flex flex-col gap-1">
                   <div className="font-medium">{t('refDocDetail.field.repairActions')}</div>
                   <Input.TextArea
+                    aria-label={t('refDocDetail.field.repairActions')}
                     maxLength={10000}
                     onChange={(event) => setForm({ ...form, repairActions: event.target.value })}
                     rows={2}
@@ -385,6 +391,7 @@ export function ReferenceDocumentRevisePanel({
                 <div className="flex flex-col gap-1">
                   <div className="font-medium">{t('refDocDetail.field.verificationResult')}</div>
                   <Input.TextArea
+                    aria-label={t('refDocDetail.field.verificationResult')}
                     maxLength={2000}
                     onChange={(event) =>
                       setForm({ ...form, verificationResult: event.target.value })
@@ -400,12 +407,12 @@ export function ReferenceDocumentRevisePanel({
           <Card size="small" title={t('refDocRevise.section.submit')}>
             <div className="flex flex-col gap-3">
               {reasonInput}
-              <div className="flex gap-2">
-                <Button loading={busy} onClick={() => void handleSaveStructured()} type="primary">
-                  {t('refDocRevise.action.save')}
-                </Button>
+              <div className="flex flex-wrap justify-end gap-2">
                 <Button disabled={busy} onClick={handleCancel}>
                   {t('common.cancel')}
+                </Button>
+                <Button loading={busy} onClick={() => void handleSaveStructured()} type="primary">
+                  {t('refDocRevise.action.save')}
                 </Button>
               </div>
             </div>
@@ -419,6 +426,7 @@ export function ReferenceDocumentRevisePanel({
             <div className="flex flex-col gap-1">
               <div className="font-medium">{t('refDocRevise.label.flatTitle')}</div>
               <Input
+                aria-label={t('refDocRevise.label.flatTitle')}
                 maxLength={255}
                 onChange={(event) => setFlatForm({ ...flatForm, title: event.target.value })}
                 value={flatForm.title}
@@ -427,6 +435,7 @@ export function ReferenceDocumentRevisePanel({
             <div className="flex flex-col gap-1">
               <div className="font-medium">{t('refDocRevise.label.flatDescription')}</div>
               <Input.TextArea
+                aria-label={t('refDocRevise.label.flatDescription')}
                 maxLength={2000}
                 onChange={(event) => setFlatForm({ ...flatForm, description: event.target.value })}
                 rows={2}
@@ -436,6 +445,7 @@ export function ReferenceDocumentRevisePanel({
             <div className="flex flex-col gap-1">
               <div className="font-medium">{t('refDocRevise.label.flatContentText')}</div>
               <Input.TextArea
+                aria-label={t('refDocRevise.label.flatContentText')}
                 maxLength={200000}
                 onChange={(event) => setFlatForm({ ...flatForm, contentText: event.target.value })}
                 rows={8}
@@ -443,12 +453,12 @@ export function ReferenceDocumentRevisePanel({
               />
             </div>
             {reasonInput}
-            <div className="flex gap-2">
-              <Button loading={busy} onClick={() => void handleSaveFlat()} type="primary">
-                {t('refDocRevise.action.saveFlat')}
-              </Button>
+            <div className="flex flex-wrap justify-end gap-2">
               <Button disabled={busy} onClick={handleCancel}>
                 {t('common.cancel')}
+              </Button>
+              <Button loading={busy} onClick={() => void handleSaveFlat()} type="primary">
+                {t('refDocRevise.action.saveFlat')}
               </Button>
             </div>
           </div>

@@ -47,7 +47,7 @@ function getSubmitButton() {
 }
 
 function getResetButton() {
-  return screen.getByRole('button', { name: /重\s*置/ });
+  return screen.getByRole('button', { name: /清\s*空\s*输\s*入\s*内\s*容/ });
 }
 
 function fillPasswords(current: string, next: string, confirm: string) {
@@ -174,8 +174,8 @@ describe('ChangePasswordForm 客户端拦截', () => {
     fireEvent.click(getSubmitButton());
 
     expect(await screen.findByText('请输入当前密码')).toBeInTheDocument();
-    expect(screen.getByText('请输入新密码')).toBeInTheDocument();
-    expect(screen.getByText('请再次输入新密码')).toBeInTheDocument();
+    expect(await screen.findByText('请输入新密码')).toBeInTheDocument();
+    expect(await screen.findByText('请再次输入新密码')).toBeInTheDocument();
     expect(onSubmit).not.toHaveBeenCalled();
   });
 

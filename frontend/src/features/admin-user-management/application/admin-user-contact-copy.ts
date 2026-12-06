@@ -9,6 +9,8 @@
  * 也不复制账号 ID、所属公司、角色与账号状态。
  */
 
+import type { Translate } from '@/shared/i18n';
+
 import type { AdminUserRow } from './admin-user-management.types';
 
 /**
@@ -21,15 +23,17 @@ export function normalizeAdminUserContactValue(value: string | null): string | n
   return trimmed === '' ? null : trimmed;
 }
 
-/** 区块内的三行联系方式：标签 + 取值，顺序即列内展示顺序 */
-export const ADMIN_USER_CONTACT_LINES: readonly {
+/** 区块内的三行联系方式：标签 key + 取值，顺序即列内展示顺序 */
+export function adminUserContactLines(t: Translate): readonly {
   label: string;
   read: (row: AdminUserRow) => string | null;
-}[] = [
-  { label: '登录邮箱', read: (row) => row.loginEmail },
-  { label: '联系邮箱', read: (row) => row.contactEmail },
-  { label: '电话', read: (row) => row.phone },
-];
+}[] {
+  return [
+    { label: t('adminUsers.contact.loginEmail'), read: (row) => row.loginEmail },
+    { label: t('adminUsers.contact.contactEmail'), read: (row) => row.contactEmail },
+    { label: t('adminUsers.contact.phone'), read: (row) => row.phone },
+  ];
+}
 
 function formatLine(label: string, value: string | null): string | null {
   const normalized = normalizeAdminUserContactValue(value);
@@ -40,11 +44,11 @@ function formatLine(label: string, value: string | null): string | null {
 /**
  * 复制文本：固定顺序 用户名 → 登录名 → 登录邮箱 → 联系邮箱 → 电话，空字段整行省略。
  */
-export function buildAdminUserContactCopyText(row: AdminUserRow): string {
+export function buildAdminUserContactCopyText(row: AdminUserRow, t: Translate): string {
   return [
-    formatLine('用户名', row.nickname),
-    formatLine('登录名', row.loginName),
-    ...ADMIN_USER_CONTACT_LINES.map((line) => formatLine(line.label, line.read(row))),
+    formatLine(t('adminUsers.contact.nickname'), row.nickname),
+    formatLine(t('adminUsers.contact.loginName'), row.loginName),
+    ...adminUserContactLines(t).map((line) => formatLine(line.label, line.read(row))),
   ]
     .filter((line): line is string => line !== null)
     .join('\n');

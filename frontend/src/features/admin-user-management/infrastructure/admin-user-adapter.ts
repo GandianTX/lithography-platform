@@ -17,6 +17,7 @@
  */
 
 import { executeGraphQL, readGraphQLErrorDetail } from '@/shared/graphql';
+import { type MessageKey, translateNow } from '@/shared/i18n';
 
 import type {
   AdminBoundLevelTwoAdminListQuery,
@@ -191,13 +192,13 @@ const RESET_PASSWORD_REASON_BY_CATEGORY_CODE: CommandReasonMap = {
   INTERNAL_SERVER_ERROR: 'reset-failed',
 };
 
-const FALLBACK_MESSAGE_BY_REASON: Record<AdminUserCommandFailureReason, string> = {
-  forbidden: '当前身份无权执行该操作。',
-  'invalid-input': '输入不符合要求，请检查后重新提交。',
-  'not-found': '目标账号不存在或已被删除，请刷新列表。',
-  'reset-failed': '密码重置失败，请稍后重试。',
-  'status-conflict': '目标账号当前状态不允许该操作，请刷新列表后重试。',
-  'update-failed': '操作失败，请稍后重试。',
+const FALLBACK_MESSAGE_KEY_BY_REASON: Record<AdminUserCommandFailureReason, MessageKey> = {
+  forbidden: 'adminUsers.error.forbidden',
+  'invalid-input': 'adminUsers.error.invalidInput',
+  'not-found': 'adminUsers.error.notFound',
+  'reset-failed': 'adminUsers.error.resetFailed',
+  'status-conflict': 'adminUsers.error.statusConflict',
+  'update-failed': 'adminUsers.error.updateFailed',
 };
 
 function toCommandFailure(
@@ -216,7 +217,7 @@ function toCommandFailure(
   return {
     ok: false,
     reason,
-    message: detail.errorMessage ?? FALLBACK_MESSAGE_BY_REASON[reason],
+    message: detail.errorMessage ?? translateNow(FALLBACK_MESSAGE_KEY_BY_REASON[reason]),
   };
 }
 

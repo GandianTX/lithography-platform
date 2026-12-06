@@ -1,9 +1,13 @@
 // src/entities/assistant-session/index.ts
 
+import type { MessageKey } from '@/shared/i18n';
+
 export type AssistantMessageRole = 'assistant' | 'user';
 
 export type AssistantMessage = {
   content: string;
+  /** 固定助手文案的词条键：存在时按当前语言渲染，切换语言即重译 */
+  contentKey?: MessageKey;
   id: string;
   role: AssistantMessageRole;
 };
@@ -25,5 +29,6 @@ export type AssistantRouteSuggestion = {
 
 export type AssistantReply = {
   content: string;
+  contentKey?: MessageKey;
   suggestions: AssistantRouteSuggestion[];
 };

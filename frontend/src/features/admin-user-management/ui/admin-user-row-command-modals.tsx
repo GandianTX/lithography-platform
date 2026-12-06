@@ -16,6 +16,7 @@
 
 import { Alert, Form, Modal, Radio } from 'antd';
 
+import { useI18n } from '@/shared/i18n';
 import { useStaleSubmitGuard } from '@/shared/ui/dialog-session';
 
 import type {
@@ -25,7 +26,8 @@ import type {
 } from '../application/admin-user-management.types';
 import {
   ADMIN_USER_STATUS_FILTER_OPTIONS,
-  ADMIN_USER_STATUS_LABELS,
+  adminUserDisplayStatus,
+  adminUserStatusLabel,
   isAdminUserStatusWritable,
 } from '../application/admin-user-management-policy';
 
@@ -60,6 +62,7 @@ export function AdminUserStatusModal({
   row,
   submitting,
 }: AdminUserStatusModalProps) {
+  const { t } = useI18n();
   const [form] = Form.useForm<StatusFormValues>();
   const {
     captureSubmitSeq,
@@ -91,12 +94,12 @@ export function AdminUserStatusModal({
 
   return (
     <Modal
-      cancelText="取消"
+      cancelText={t('common.cancel')}
       confirmLoading={submitting}
       destroyOnHidden
-      okText="确认"
+      okText={t('adminUsers.statusModal.confirm')}
       open={row !== null}
-      title={`启用 / 停用：${row?.nickname ?? ''}`}
+      title={t('adminUsers.statusModal.titleWithName', { name: row?.nickname ?? '' })}
       onCancel={() => {
         // 同步推进代次：关闭与「立刻重开同一个 accountId」可能落在同一个事件循环窗口内
         invalidateInFlightSubmit();
@@ -105,13 +108,14 @@ export function AdminUserStatusModal({
       onOk={() => void form.submit()}
     >
       {row ? (
-        <p>
-          当前状态：
-          {isAdminUserStatusWritable(row.status)
-            ? ADMIN_USER_STATUS_LABELS[row.status]
-            : row.status}
-          。停用后，目标用户的下一次受保护请求将立即失效。
-        </p>
+        <div className="flex flex-col gap-1">
+          <p>
+            {t('adminUsers.statusModal.currentLine', {
+              status: adminUserDisplayStatus(row.status, t),
+            })}
+          </p>
+          <p>{t('adminUsers.statusModal.noticeFull')}</p>
+        </div>
       ) : null}
 
       <Form
@@ -125,14 +129,14 @@ export function AdminUserStatusModal({
         onFinish={(values) => void handleFinish(values)}
       >
         <Form.Item<StatusFormValues>
-          label="目标状态"
+          label={t('adminUsers.statusModal.target')}
           name="status"
-          rules={[{ required: true, message: '请选择目标状态' }]}
+          rules={[{ required: true, message: t('adminUsers.statusModal.targetRequired') }]}
         >
           <Radio.Group
             options={ADMIN_USER_STATUS_FILTER_OPTIONS.map((status) => ({
               value: status,
-              label: ADMIN_USER_STATUS_LABELS[status],
+              label: adminUserStatusLabel(status, t),
             }))}
           />
         </Form.Item>
@@ -161,6 +165,7 @@ export function AdminUserResetPasswordModal({
   row,
   submitting,
 }: AdminUserResetPasswordModalProps) {
+  const { t } = useI18n();
   const {
     captureSubmitSeq,
     invalidateInFlightSubmit,
@@ -191,12 +196,12 @@ export function AdminUserResetPasswordModal({
 
   return (
     <Modal
-      cancelText="取消"
+      cancelText={t('common.cancel')}
       confirmLoading={submitting}
       destroyOnHidden
-      okText="重置为默认密码"
+      okText={t('adminUsers.resetModal.confirm')}
       open={row !== null}
-      title={`重置密码：${row?.nickname ?? ''}`}
+      title={t('adminUsers.resetModal.titleWithName', { name: row?.nickname ?? '' })}
       onCancel={() => {
         // 同步推进代次：关闭与「立刻重开同一个 accountId」可能落在同一个事件循环窗口内
         invalidateInFlightSubmit();
@@ -206,13 +211,8 @@ export function AdminUserResetPasswordModal({
     >
       {row ? (
         <div className="flex flex-col gap-3">
-          <p>
-            目标账号：{row.nickname}（账号 ID：{row.accountId}）。
-          </p>
-          <p>
-            确认后，该账号密码将重置为系统默认密码，并要求用户下次登录后立即修改密码；
-            已签发的登录态不会立即失效，将在 Access Token 过期后自然退出。
-          </p>
+          <p>{t('adminUsers.resetModal.accountLine', { name: row.nickname, id: row.accountId })}</p>
+          <p>{t('adminUsers.resetModal.body')}</p>
         </div>
       ) : null}
 

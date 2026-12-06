@@ -24,10 +24,10 @@ const TONE_STYLES = {
     codeColor: 'var(--ant-color-error)',
   },
   neutral: {
-    codeColor: 'var(--ant-color-text-quaternary)',
+    codeColor: 'var(--ant-color-text-tertiary)',
   },
   warning: {
-    codeColor: 'var(--ant-color-warning)',
+    codeColor: 'var(--ant-color-warning-text)',
   },
 };
 

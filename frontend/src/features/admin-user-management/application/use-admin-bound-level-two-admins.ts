@@ -12,6 +12,7 @@
 import { useCallback, useEffect, useReducer, useRef, useState } from 'react';
 
 import { isGraphQLIngressError } from '@/shared/graphql';
+import { translateNow } from '@/shared/i18n';
 
 import { fetchAdminBoundLevelTwoAdmins } from '../infrastructure/admin-user-adapter';
 
@@ -59,7 +60,7 @@ function reducer(
 function toListUserMessage(error: unknown): string {
   return isGraphQLIngressError(error)
     ? error.userMessage
-    : '已绑定二级管理员加载失败，请稍后重试。';
+    : translateNow('adminUsers.boundAdmins.loadFailed');
 }
 
 export function useAdminBoundLevelTwoAdmins(params: { enabled: boolean; pageSize?: number }) {

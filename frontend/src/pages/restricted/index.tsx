@@ -124,7 +124,7 @@ export function RestrictedPage() {
   }
 
   return (
-    <div className="page-stack">
+    <div className="page-stack page-stack--restricted">
       <PageHeader
         description={t('restricted.headerDescription')}
         eyebrow="Restricted Session"

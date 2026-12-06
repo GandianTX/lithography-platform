@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useReducer, useRef } from 'react';
 
 import { isGraphQLIngressError } from '@/shared/graphql';
+import { translateNow } from '@/shared/i18n';
 
 import type { ReferenceDocumentRevisions } from '../infrastructure/reference-document.types';
 import { fetchReferenceDocumentRevisions } from '../infrastructure/reference-document-adapter';
@@ -19,10 +20,10 @@ type RevisionsAction =
   | { type: 'load-invalid-id'; requestSeq: number };
 
 function toUserMessage(error: unknown): string {
-  return isGraphQLIngressError(error) ? error.userMessage : '历史版本加载失败，请稍后重试。';
+  return isGraphQLIngressError(error)
+    ? error.userMessage
+    : translateNow('p07.refDoc.revisionsLoadFailed');
 }
-
-const INVALID_ID_MESSAGE = '历史维修记录不存在或不可查看。';
 
 function revisionsReducer(state: RevisionsState, action: RevisionsAction): RevisionsState {
   switch (action.type) {
@@ -45,7 +46,7 @@ function revisionsReducer(state: RevisionsState, action: RevisionsAction): Revis
       return {
         status: 'failed',
         requestSeq: action.requestSeq,
-        message: INVALID_ID_MESSAGE,
+        message: translateNow('p07.refDoc.invalidIdRevisions'),
       };
   }
 }

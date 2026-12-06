@@ -18,7 +18,7 @@ import { expect, test } from '@playwright/test';
 import { installAdminDocumentKbGraphqlMocks } from './helpers/admin-document-kb-mocks';
 import { seedAuthSession, type SeededAuthSessionRole } from './helpers/auth-session-seed';
 
-const EYEBROW_BLUE = 'rgb(37, 99, 235)'; // --eyebrow-text #2563eb
+const EYEBROW_BLUE = 'color(srgb 0.307922 0.314196 0.789176)'; // 2026-12-01 Demo --eyebrow-text
 
 type EyebrowCase = {
   eyebrow: string;
@@ -29,8 +29,8 @@ type EyebrowCase = {
     adminLevel?: number | null;
     adminOrganizationId?: number | null;
   };
-  /** false = 该页面已下线，用例只登记不执行（不计入通过） */
-  enabled?: boolean;
+  /** true = 该页面已下线，改为断言 404 与无页头，而不是跳过。 */
+  retired?: boolean;
 };
 
 const ADMIN_FACTS = { adminLevel: 1, adminOrganizationId: 910003 } as const;
@@ -53,9 +53,9 @@ const CASES: readonly EyebrowCase[] = [
   },
   {
     // /reference-documents/new 路由已在任务 07 收口时下线（改为受控上传/修订通道），
-    // 无页头可断言；保留登记但跳过，不计入通过。
-    enabled: false,
-    eyebrow: 'New Reference Document',
+    // 断言真实 404，不能再以“无页头可断言”为由跳过。
+    retired: true,
+    eyebrow: 'Page not found',
     facts: ADMIN_FACTS,
     path: '/reference-documents/new',
     role: 'SUPER_ADMIN',
@@ -80,13 +80,80 @@ const CASES: readonly EyebrowCase[] = [
 
 for (const item of CASES) {
   test(`眉题覆盖：${item.path} → ${item.eyebrow}`, async ({ page }) => {
-    test.skip(item.enabled === false, `${item.path} 页面已下线，无页头眉题可断言`);
-
     await installAdminDocumentKbGraphqlMocks(page);
+    if (item.path.startsWith('/engineer/repair-requests/')) {
+      await page.route('**/graphql', async (route) => {
+        const body = route.request().postDataJSON() as { operationName?: string } | null;
+        if (body?.operationName === 'MyWorkOrderSummary') {
+          return route.fulfill({
+            body: JSON.stringify({
+              errors: [{ message: '当前工单暂无总结资格', extensions: { code: 'FORBIDDEN' } }],
+            }),
+            contentType: 'application/json',
+            status: 200,
+          });
+        }
+        const engineerDetail = {
+          id: 901,
+          requestNo: 'RR20260901090001A1B2C3',
+          equipmentModel: { id: 47, modelCode: 'LITHO-200', modelName: '光刻机 200 型' },
+          errorCode: 'E-201',
+          faultDescription: '设备报 E-201 故障码，无法继续曝光作业。',
+          contentMd: '## 故障现象\n\n设备报 E-201 故障码。',
+          createdAt: '2026-09-01 09:00:00',
+          isAccepted: true,
+          acceptedAt: '2026-09-01 10:00:00',
+          latestResolutionStatus: 'RESOLVED',
+          customerNickname: '客户甲',
+          customerCompanyName: '示例精工有限公司',
+          acceptanceViewStatus: 'MINE',
+          acceptedEngineerNickname: '林工程师',
+          closureStatus: 'CLOSED',
+          closedAt: '2026-09-01 10:30:00',
+          closureReason: '已完成处理',
+          handlingResult: 'RESOLVED',
+          handlingStatus: 'COMPLETED',
+          processEntries: [],
+          maintenance: null,
+          maintenanceSteps: [],
+          maintenanceFaultPanels: [],
+          intake: {
+            intakeId: 1,
+            faultDescription: '设备报 E-201 故障码，无法继续曝光作业。',
+            customerFile: null,
+            analysis: null,
+          },
+          canEditMaintenance: true,
+          responses: [],
+        };
+        const data: Record<string, unknown> | undefined = {
+          EngineerRepairRequest: { engineerRepairRequest: engineerDetail },
+          EngineerRepairRequestRevisionHistory: { engineerRepairRequestRevisionHistory: [] },
+          MyWorkOrderSummaryCandidates: {
+            myWorkOrderSummaryCandidates: { items: [], total: 0, page: 1, pageSize: 20 },
+          },
+        }[body?.operationName ?? ''] as Record<string, unknown> | undefined;
+        if (data === undefined) return route.fallback();
+        return route.fulfill({
+          body: JSON.stringify({ data }),
+          contentType: 'application/json',
+          status: 200,
+        });
+      });
+    }
     // 眉题断言的基准是英文，固定界面语言，避免依赖运行环境的 navigator.language
     await page.addInitScript(() => window.localStorage.setItem('ui-language', 'en'));
     await seedAuthSession(page, item.role, item.facts);
     await page.goto(item.path);
+
+    if (item.retired) {
+      await expect(
+        page.getByRole('heading', { name: 'Page not found' }),
+        '已下线旧入口应真实返回 404',
+      ).toBeVisible();
+      await expect(page.locator('.page-eyebrow'), '404 页面不应带业务页眉题').toHaveCount(0);
+      return;
+    }
 
     const eyebrow = page.locator('.page-eyebrow');
     await expect(eyebrow, '页面应渲染语义对应的英文眉题').toHaveText(item.eyebrow);

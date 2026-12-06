@@ -10,7 +10,8 @@
 
 import { useCallback, useRef, useState } from 'react';
 
-import { isGraphQLIngressError } from '@/shared/graphql';
+import { isGraphQLIngressError, localizedIngressUserMessage } from '@/shared/graphql';
+import { translateNow } from '@/shared/i18n';
 
 import { fetchAdminCompanyDetail } from '../infrastructure/admin-company-adapter';
 
@@ -22,7 +23,7 @@ export type AdminCompanyDetailState =
   | { status: 'ready'; organization: AdminCompanyRow }
   | { status: 'failed'; message: string; organizationId: number };
 
-const FALLBACK_MESSAGE = '公司档案加载失败，请稍后重试。';
+const FALLBACK_MESSAGE_KEY = 'adminCompanies.error.detailLoadFailed' as const;
 
 export function useAdminCompanyDetail() {
   const [state, setState] = useState<AdminCompanyDetailState>({ status: 'idle' });
@@ -57,7 +58,9 @@ export function useAdminCompanyDetail() {
 
       setState({
         status: 'failed',
-        message: isGraphQLIngressError(error) ? error.userMessage : FALLBACK_MESSAGE,
+        message: isGraphQLIngressError(error)
+          ? localizedIngressUserMessage(error)
+          : translateNow(FALLBACK_MESSAGE_KEY),
         organizationId,
       });
     }

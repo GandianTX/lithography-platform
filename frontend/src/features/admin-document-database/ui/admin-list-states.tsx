@@ -3,6 +3,7 @@
 import { Alert, Button, Skeleton } from 'antd';
 import type { ReactNode } from 'react';
 
+import { useI18n } from '@/shared/i18n';
 import { EmptyState } from '@/shared/ui/empty-state';
 
 import type { AdminListState } from '../application/use-admin-document-list';
@@ -42,6 +43,7 @@ export function AdminListStates<TItem>({
   variant = 'default',
   children,
 }: AdminListStatesProps<TItem>) {
+  const { t } = useI18n();
   const isKnowledgeBase = variant === 'knowledge-base';
   const wrap = (node: ReactNode) =>
     isKnowledgeBase ? <div className="kb-card-state">{node}</div> : node;
@@ -54,7 +56,7 @@ export function AdminListStates<TItem>({
             <Alert
               action={
                 <Button onClick={onRetry} size="small">
-                  重试
+                  {t('common.retry')}
                 </Button>
               }
               title={state.message}
@@ -71,9 +73,12 @@ export function AdminListStates<TItem>({
           {state.items.length === 0
             ? wrap(
                 <Alert
-                  description={`第 ${state.page} 页没有数据（共 ${state.total} 条），可能是数据已变动或翻页越界；请用下方分页返回其他页，或调整筛选条件。`}
+                  description={t('adminOrders.noPageDetail', {
+                    page: state.page,
+                    total: state.total,
+                  })}
                   showIcon
-                  title="当前页无数据"
+                  title={t('adminOrders.noPage')}
                   type="warning"
                 />,
               )

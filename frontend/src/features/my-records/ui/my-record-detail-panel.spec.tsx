@@ -273,7 +273,7 @@ describe('MyRecordDetailPanel', () => {
 
     expect(await screen.findByText('AI 评分')).toBeTruthy();
     expect(screen.getByText('4')).toBeTruthy();
-    expect(screen.getByText('CORRECT')).toBeTruthy();
+    expect(screen.getByText('正确')).toBeTruthy();
     expect(screen.getByText('5')).toBeTruthy();
     expect(screen.getByText('AI 提示检查光源模块')).toBeTruthy();
   });
@@ -283,7 +283,7 @@ describe('MyRecordDetailPanel', () => {
 
     render(<MyRecordDetailPanel recordId={960001} />);
 
-    expect(await screen.findByText('NOT_USED')).toBeTruthy();
+    expect(await screen.findByText('未使用')).toBeTruthy();
     expect(screen.queryByText('AI 评分')).toBeNull();
     expect(screen.queryByText('AI 准确性')).toBeNull();
     expect(screen.queryByText('AI 帮助性')).toBeNull();

@@ -38,9 +38,6 @@ const DETAIL_ID = 981001;
 const DETAIL_PATH = `/reference-documents/${DETAIL_ID}`;
 const NEW_PATH = '/reference-documents/new';
 
-/** 上传 REST 出错的延迟：留出「上传中」断言与截图窗口（不模拟真实字节进度） */
-const UPLOAD_FAILURE_DELAY_MS = 5_000;
-
 /**
  * S4-3 长文本夹具：三个「远超容器宽也不得撑破」的真实字段极值。
  * 文件名刻意不含连字符等换行机会——只有 `overflow-wrap: anywhere` 才能真正收窄
@@ -112,7 +109,35 @@ async function installReferenceDocumentMocks(
   await installReferenceDocumentGraphqlRoutes(page, {
     handlers: {
       EquipmentModels: () => ({ equipmentModels: EQUIPMENT_MODELS }),
-      ReferenceDocument: () => ({ referenceDocument: detail }),
+      ReferenceDocument: () => ({
+        referenceDocument: {
+          ...detail,
+          caseDetail: null,
+          contentSource: 'ORIGINAL',
+          effectiveRevisionNo: 0,
+          equipmentModelText: null,
+          frozenReport: null,
+          hasFile: detail.hasFile,
+          ingestMethod: 'ADMIN_DIRECT',
+          mimeType: detail.mimeType,
+          organizationName: '示例精修服务公司',
+          sourceKind: 'MATERIAL',
+          sourceReportAttachment: null,
+          sourceReportId: null,
+          sourceReportVersionId: null,
+          structuredContent: null,
+          viewerIsOriginalAuthor: true,
+        },
+      }),
+      ReferenceDocumentRevisions: (request) => ({
+        referenceDocumentRevisions: {
+          currentRevisionNo: 1,
+          documentId: request.variables?.id ?? 0,
+          revisions: [],
+          sourceKind: 'MATERIAL',
+          sourceReportVersionId: null,
+        },
+      }),
     },
     label: 'reference-document-states-visual',
     ...(options.recorded ? { recorded: options.recorded } : {}),
@@ -151,7 +176,7 @@ test('详情长标题 / 长文件名 / 长说明 / 长正文在四视口均不�
     // 详情就绪：长标题（卡头）与长文件名（元数据）都真实渲染
     const detailRoot = page.locator('.reference-document-detail');
     await expect(detailRoot).toHaveCount(1);
-    await expect(detailRoot.locator('.ant-card-head-title')).toHaveText(LONG_TITLE);
+    await expect(detailRoot.locator('.ant-card-head-title').first()).toHaveText(LONG_TITLE);
     await expect(detailRoot.locator('.ant-descriptions-item-content')).toContainText([
       LONG_FILENAME,
     ]);
@@ -159,6 +184,7 @@ test('详情长标题 / 长文件名 / 长说明 / 长正文在四视口均不�
     // (a) 卡头标题完整可读：AntD 默认 textEllipsis 会把长标题截断（scrollWidth > clientWidth）
     const headTitleClipped = await detailRoot
       .locator('.ant-card-head-title')
+      .first()
       .evaluate((el) => el.scrollWidth - el.clientWidth);
     expect(
       headTitleClipped,
@@ -294,132 +320,21 @@ test('详情长标题 / 长文件名 / 长说明 / 长正文在四视口均不�
   console.log(`[visual-evidence] ${evidenceJson}`);
 });
 
-test('新增页表单态 → 上传中（真实 loading、无假百分比）→ 上传失败提示（PR5 S4-7）', async ({
-  page,
-}, testInfo) => {
-  test.setTimeout(120_000);
-
-  const evidenceDir = testInfo.outputPath();
-  mkdirSync(evidenceDir, { recursive: true });
-
+test('旧新增入口已下线：返回 404 且没有上传表单（PR5 S4-7）', async ({ page }) => {
   await seedAuthSession(page, 'SUPER_ADMIN');
   await installReferenceDocumentMocks(page);
-  // 上传 REST 通道：延迟后返回 413 业务拒绝（信封唯一真源：后端 REFERENCE_DOCUMENT_ERROR）
-  await page.route('**/api/reference-documents/upload', async (route) => {
-    await new Promise((resolve) => setTimeout(resolve, UPLOAD_FAILURE_DELAY_MS));
-    await route.fulfill({
-      body: JSON.stringify({
-        success: false,
-        data: {
-          code: 'REFERENCE_DOCUMENT_UPLOAD_FILE_TOO_LARGE',
-          message: '',
-          statusCode: 413,
-        },
-      }),
-      contentType: 'application/json',
-      status: 413,
-    });
-  });
-
-  const capturedAt = new Date();
+  await page.addInitScript(() => window.localStorage.setItem('ui-language', 'en'));
 
   await page.setViewportSize({ height: 900, width: 1440 });
   await page.goto(NEW_PATH);
   await waitForFontsReady(page);
 
-  await expect(page.getByRole('heading', { name: '新增参考资料' })).toBeVisible();
-  // 表单落在公共面板（.surface-panel）内，与资料卡片容器同语言
-  const panel = page.locator('.surface-panel');
-  await expect(panel).toHaveCount(1);
-  await expect(panel.locator('form')).toHaveCount(1);
-
-  const formFileName = buildEvidenceFileName({
-    area: 'reference-document-new-form',
-    capturedAt,
-    role: 'SUPER_ADMIN',
-    viewportLabel: '1440x900',
-  });
-  const formPng = path.join(evidenceDir, formFileName);
-  const formCapture = await captureStableViewport(page, {
-    fileName: formFileName,
-    filePath: formPng,
-  });
-  expect(readPngDimensions(formPng)).toEqual({ height: 900, width: 1440 });
-
-  // 填写合法表单并选择文件（提交走 REST multipart 通道）
-  // AntD Select 交互按维修申请 / 资料真实链路先例：点击 combobox 打开下拉后点 option
-  await page.getByLabel('文档标题', { exact: true }).fill('光源模块维护指南');
-  await page.getByRole('combobox').nth(0).click();
-  await page.locator('.ant-select-item-option', { hasText: '维护指南' }).click();
-  await page.setInputFiles('input[type="file"]', {
-    buffer: Buffer.from('%PDF-1.4 e2e stub'),
-    mimeType: 'application/pdf',
-    name: 'light-source-maintenance.pdf',
-  });
-
-  await page.getByRole('button', { name: /创建资料/ }).click();
-
-  // 上传中：真实 loading（AntD 旋转图标）+ 进行中文案；不展示任何假百分比
-  const submitButton = panel.locator('button[type="submit"]');
-  await expect(submitButton).toHaveClass(/ant-btn-loading/);
-  await expect(submitButton).toContainText('上传中');
-  await expect(page.locator('.ant-progress')).toHaveCount(0);
-  expect(await panel.innerText(), '上传中不得展示无业务支持的百分比').not.toContain('%');
-
-  const uploadingFileName = buildEvidenceFileName({
-    area: 'reference-document-uploading',
-    capturedAt,
-    role: 'SUPER_ADMIN',
-    viewportLabel: '1440x900',
-  });
-  const uploadingPng = path.join(evidenceDir, uploadingFileName);
-  const uploadingCapture = await captureStableViewport(page, {
-    fileName: uploadingFileName,
-    filePath: uploadingPng,
-  });
-  expect(readPngDimensions(uploadingPng)).toEqual({ height: 900, width: 1440 });
-
-  // 上传失败：展示后端原因（信封 code 映射的前端兜底文案），保留表单内容
-  await expect(panel.getByText('上传文件超过大小限制。')).toBeVisible({ timeout: 30_000 });
-  expect(await page.getByPlaceholder('请输入文档标题').inputValue()).toBe('光源模块维护指南');
-
-  const failedFileName = buildEvidenceFileName({
-    area: 'reference-document-upload-failed',
-    capturedAt,
-    role: 'SUPER_ADMIN',
-    viewportLabel: '1440x900',
-  });
-  const failedPng = path.join(evidenceDir, failedFileName);
-  const failedCapture = await captureStableViewport(page, {
-    fileName: failedFileName,
-    filePath: failedPng,
-  });
-  expect(readPngDimensions(failedPng)).toEqual({ height: 900, width: 1440 });
-
-  expect(
-    new Set([formCapture.gitSha, uploadingCapture.gitSha, failedCapture.gitSha]).size,
-    '表单/上传中/上传失败三张截图必须共享同一 SHA',
-  ).toBe(1);
-
-  const evidenceJson = path.join(evidenceDir, 'reference-document-upload-evidence.json');
-  writeFileSync(
-    evidenceJson,
-    JSON.stringify(
-      {
-        capturedAt: capturedAt.toISOString(),
-        gitSha: formCapture.gitSha,
-        role: 'SUPER_ADMIN',
-        screenshots: {
-          failed: failedCapture,
-          form: formCapture,
-          uploading: uploadingCapture,
-        },
-      },
-      null,
-      2,
-    ),
-  );
-  console.log(`[visual-evidence] ${evidenceJson}`);
+  await expect(
+    page.getByRole('heading', { name: 'Page not found' }),
+    '任务 07 收口后旧新增入口应真实返回 404',
+  ).toBeVisible();
+  await expect(page.getByRole('heading', { name: '新增参考资料' })).toHaveCount(0);
+  await expect(page.locator('form')).toHaveCount(0);
 });
 
 test('下载失败明确提示；软删二次确认且未确认不发删除请求（PR5 S4-4 / S4-7）', async ({
@@ -432,7 +347,7 @@ test('下载失败明确提示；软删二次确认且未确认不发删除请�
 
   const recorded: string[] = [];
 
-  await seedAuthSession(page, 'SUPER_ADMIN');
+  await seedAuthSession(page, 'ENGINEER');
   await installReferenceDocumentMocks(page, { recorded });
   // 下载 REST 通道：410 业务拒绝（纯文本资料 / 存储对象缺失统一 file-not-available）
   await page.route(`**/api/reference-documents/${DETAIL_ID}/download`, async (route) => {
@@ -457,16 +372,16 @@ test('下载失败明确提示；软删二次确认且未确认不发删除请�
   await waitForFontsReady(page);
 
   const detailRoot = page.locator('.reference-document-detail');
-  await expect(detailRoot.locator('.ant-card-head-title')).toHaveText(LONG_TITLE);
+  await expect(detailRoot.locator('.ant-card-head-title').first()).toHaveText(LONG_TITLE);
 
   // 下载失败：明确提示（不是静默失败，也不是通用兜底文案）
-  await page.getByRole('button', { name: /下载文件/ }).click();
+  await page.getByRole('button', { name: /下载原件/ }).click();
   await expect(page.getByText('该资料没有可下载的文件。')).toBeVisible();
 
   const downloadFailedFileName = buildEvidenceFileName({
     area: 'reference-document-download-failed',
     capturedAt,
-    role: 'SUPER_ADMIN',
+    role: 'ENGINEER',
     viewportLabel: '1440x900',
   });
   const downloadFailedPng = path.join(evidenceDir, downloadFailedFileName);
@@ -477,10 +392,8 @@ test('下载失败明确提示；软删二次确认且未确认不发删除请�
   expect(readPngDimensions(downloadFailedPng)).toEqual({ height: 900, width: 1440 });
 
   // 软删二次确认：点击删除只弹确认框，未确认前不得发出删除 mutation
-  await page.getByRole('button', { name: '删 除' }).click();
-  await expect(
-    page.getByText('确认删除该参考资料？删除后将不再显示，且当前版本不提供恢复入口。'),
-  ).toBeVisible();
+  await page.getByRole('button', { name: '删除资料' }).click();
+  await expect(page.getByText('确认删除你上传的这份正式资料？')).toBeVisible();
   // 正控（Trae P3-5）：先证明 recorded 确实在被填充。否则「软删请求为 0」在
   // stub 未接线 / 未命中详情 Query 时同样成立，属恒真断言。
   expect(recorded, 'recorded 应已记录详情 Query（正控）').toContain('ReferenceDocument');
@@ -493,7 +406,7 @@ test('下载失败明确提示；软删二次确认且未确认不发删除请�
   const deleteConfirmFileName = buildEvidenceFileName({
     area: 'reference-document-delete-confirm',
     capturedAt,
-    role: 'SUPER_ADMIN',
+    role: 'ENGINEER',
     viewportLabel: '1440x900',
   });
   const deleteConfirmPng = path.join(evidenceDir, deleteConfirmFileName);
@@ -504,8 +417,8 @@ test('下载失败明确提示；软删二次确认且未确认不发删除请�
   expect(readPngDimensions(deleteConfirmPng)).toEqual({ height: 900, width: 1440 });
 
   // 取消确认后仍停留详情页，且始终未发出删除请求
-  await page.getByRole('button', { name: '取 消' }).click();
-  await expect(detailRoot.locator('.ant-card-head-title')).toHaveText(LONG_TITLE);
+  await page.getByRole('button', { name: /取\s*消/ }).click();
+  await expect(detailRoot.locator('.ant-card-head-title').first()).toHaveText(LONG_TITLE);
   expect(recorded.filter((name) => name === 'SoftDeleteReferenceDocument')).toHaveLength(0);
 
   expect(
@@ -521,7 +434,7 @@ test('下载失败明确提示；软删二次确认且未确认不发删除请�
         capturedAt: capturedAt.toISOString(),
         gitSha: downloadFailedCapture.gitSha,
         recordedOperations: recorded,
-        role: 'SUPER_ADMIN',
+        role: 'ENGINEER',
         screenshots: {
           deleteConfirm: deleteConfirmCapture,
           downloadFailed: downloadFailedCapture,

@@ -4,6 +4,7 @@ import { useNavigate } from 'react-router';
 
 import { AdminRepairRequestsTab } from '@/features/admin-document-database';
 
+import { useI18n } from '@/shared/i18n';
 import { PageHeader } from '@/shared/ui/page-header';
 
 /**
@@ -14,14 +15,15 @@ import { PageHeader } from '@/shared/ui/page-header';
  * 路由治理沿用 protectedRouteLoader + /admin/** 角色策略，不新增权限判断。
  */
 export function AdminOrdersPage() {
+  const { t } = useI18n();
   const navigate = useNavigate();
 
   return (
     <div className="kb-page">
       <PageHeader
-        description="查看全部维修工单的接单、处理与结单状态；进入独立详情页可查看过程、回复与修订历史，并修订工单。"
+        description={t('adminPage.orders.description')}
         eyebrow="Work Orders"
-        title="工单管理"
+        title={t('adminPage.orders.title')}
         variant="knowledge-base"
       />
       <AdminRepairRequestsTab

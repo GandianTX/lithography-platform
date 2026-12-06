@@ -538,9 +538,12 @@ export class MaintenanceReportQueryService {
       .where('request.accepted_by_engineer_account_id = :engineerAccountId', {
         engineerAccountId: params.engineerAccountId,
       })
-      .andWhere('request.owner_organization_id = :ownerOrganizationId', {
-        ownerOrganizationId: params.ownerOrganizationId,
-      })
+      .andWhere(
+        'COALESCE(request.service_organization_id, request.owner_organization_id) = :ownerOrganizationId',
+        {
+          ownerOrganizationId: params.ownerOrganizationId,
+        },
+      )
       .andWhere('request.deprecated = :deprecated', { deprecated: false })
       .andWhere('request.closure_status = :closureStatus', { closureStatus: 'CLOSED' })
       .andWhere("(report.id IS NULL OR report.status IN ('DRAFT', 'RETURNED'))");

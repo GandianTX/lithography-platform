@@ -71,14 +71,17 @@ async function installRestrictedSessionMocks(page: Page, options: RestrictedSess
         body: JSON.stringify({
           data: {
             myAccountSettings: {
-              nickname: options.role === 'ENGINEER' ? '陈工' : '客户甲',
+              adminLevel: null,
               companyName: null,
               contactEmail: null,
               loginEmail: 'restricted@example.com',
               loginName: 'restricted_user',
+              nickname: options.role === 'ENGINEER' ? '陈工' : '客户甲',
               phone: null,
+              realName: null,
               role: options.role,
               status: 'ACTIVE',
+              trustedCompanyName: null,
               updatedAt: '2026-09-21T00:00:00.000Z',
             },
           },

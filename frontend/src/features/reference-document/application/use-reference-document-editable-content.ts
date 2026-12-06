@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useReducer, useRef } from 'react';
 
 import { isGraphQLIngressError } from '@/shared/graphql';
+import { translateNow } from '@/shared/i18n';
 
 import type { ReferenceDocumentEditableContent } from '../infrastructure/reference-document.types';
 import { fetchReferenceDocumentEditableContent } from '../infrastructure/reference-document-adapter';
@@ -19,10 +20,10 @@ type EditableContentAction =
   | { type: 'load-invalid-id'; requestSeq: number };
 
 function toUserMessage(error: unknown): string {
-  return isGraphQLIngressError(error) ? error.userMessage : '编辑初值加载失败，请稍后重试。';
+  return isGraphQLIngressError(error)
+    ? error.userMessage
+    : translateNow('p07.refDoc.editInitialLoadFailed');
 }
-
-const INVALID_ID_MESSAGE = '历史维修记录不存在或不可访问。';
 
 function editableContentReducer(
   state: EditableContentState,
@@ -45,7 +46,7 @@ function editableContentReducer(
       return {
         status: 'failed',
         requestSeq: action.requestSeq,
-        message: INVALID_ID_MESSAGE,
+        message: translateNow('p07.refDoc.invalidIdEditable'),
       };
   }
 }

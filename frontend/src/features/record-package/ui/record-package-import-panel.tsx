@@ -162,12 +162,14 @@ export function RecordPackageImportPanel({ sessionKey }: { sessionKey?: number |
         <section className="flex flex-col gap-2">
           <Space wrap>
             <Tag>
-              {t('recordPackage.import.status')}：
+              {t('recordPackage.import.status')}
+              {t('p07.common.colon')}
               {t(resolveRecordPackageStatusKey(state.result.import.status))}
             </Tag>
             <Tag>
-              {t('recordPackage.import.summary')}：{state.result.import.itemSucceeded}/
-              {state.result.import.itemTotal}
+              {t('recordPackage.import.summary')}
+              {t('p07.common.colon')}
+              {state.result.import.itemSucceeded}/{state.result.import.itemTotal}
             </Tag>
           </Space>
           <Table<RecordPackageItem>

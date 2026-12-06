@@ -32,7 +32,7 @@ const ANALYSIS_STATUS_PILL: Record<
  * 客户工作台左栏「我的维修申请」活动列表面板（PR5 整合工作台）。
  *
  * - 只接收稳定列表状态、分页与选择/删除回调，不直接调用 GraphQL、不感知竞态；
- * - 条目为「主内容列 + 固定宽状态/操作右栏」两列结构（`.customer-workspace-item`，
+ * - 条目为「主内容 + 状态/操作栏」结构（`.customer-workspace-item`，
  *   仅客户工作台消费）：信息层级沿用 gkj activity-request（编号/型号·错误码/提交时间
  *   11px·11px·9px，三态交互色见 index.css `.activity-item`），选中态由 aria-current 表达；
  * - 主选择用语义化 button（键盘可达）且独占内容列；右栏顶部恒为状态胶囊，仅未接单在
@@ -92,13 +92,13 @@ function RequestItemRow({
         </span>
       </button>
 
-      {/* 状态/操作栏（固定宽 rail）：顶部恒为接单状态胶囊，首析状态作为独立事实
+      {/* 状态/操作栏：顶部恒为接单状态胶囊，首析状态作为独立事实
           紧随其下（无原稿关联的旧单不渲染）；仅未接单渲染删除确认。
           已接单不产生删除 DOM（无禁用占位、无假按钮、无可聚焦元素）；
-          两态几何一致由 index.css `.customer-workspace-item` 的同一套两列网格保证 */}
+          布局由 index.css `.customer-workspace-item` 响应式网格控制 */}
       <div className="customer-workspace-item-rail">
         <span className="customer-workspace-item-status">
-          <span className="flex flex-col items-start gap-1">
+          <span className="flex flex-col items-end gap-1">
             <StatusPill tone={item.isAccepted ? 'ok' : 'warn'}>
               {item.isAccepted ? t('customer.statusAccepted') : t('customer.statusPending')}
             </StatusPill>

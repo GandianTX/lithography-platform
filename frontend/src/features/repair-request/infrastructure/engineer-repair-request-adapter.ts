@@ -967,12 +967,15 @@ const PROCESS_WRITE_FAILURE_REASON_BY_CATEGORY_CODE: Record<
   INTERNAL_SERVER_ERROR: 'write-failed',
 };
 
-const PROCESS_WRITE_FALLBACK_MESSAGE_BY_REASON: Record<RepairProcessWriteFailureReason, string> = {
-  'not-accessible': '维修申请不存在或无权操作',
-  conflict: '维修过程已被修改或工单已结单，请刷新后重试',
-  'insufficient-permission': '当前账号无权记录维修过程',
-  'invalid-input': '维修过程内容无效，请检查后重试',
-  'write-failed': '维修过程保存失败，请稍后重试',
+const PROCESS_WRITE_FALLBACK_MESSAGE_BY_REASON: Record<
+  RepairProcessWriteFailureReason,
+  MessageKey
+> = {
+  'not-accessible': 'p07.processWrite.notAccessible',
+  conflict: 'p07.processWrite.conflict',
+  'insufficient-permission': 'p07.processWrite.insufficientPermission',
+  'invalid-input': 'p07.processWrite.invalidInput',
+  'write-failed': 'p07.processWrite.writeFailed',
 };
 
 const CLOSE_FAILURE_REASON_BY_CATEGORY_CODE: Record<string, CloseRepairRequestFailureReason> = {
@@ -983,12 +986,12 @@ const CLOSE_FAILURE_REASON_BY_CATEGORY_CODE: Record<string, CloseRepairRequestFa
   INTERNAL_SERVER_ERROR: 'close-failed',
 };
 
-const CLOSE_FALLBACK_MESSAGE_BY_REASON: Record<CloseRepairRequestFailureReason, string> = {
-  'not-accessible': '维修申请不存在或无权操作',
-  closed: '工单已结单，请刷新后查看最新状态',
-  'insufficient-permission': '当前账号无权结单',
-  'invalid-input': '结单信息无效，请检查后重试',
-  'close-failed': '结单失败，请稍后重试',
+const CLOSE_FALLBACK_MESSAGE_BY_REASON: Record<CloseRepairRequestFailureReason, MessageKey> = {
+  'not-accessible': 'p07.processWrite.notAccessible',
+  closed: 'p07.close.closed',
+  'insufficient-permission': 'p07.close.insufficientPermission',
+  'invalid-input': 'p07.close.invalidInput',
+  'close-failed': 'p07.close.failed',
 };
 
 type CreateRepairProcessEntryData = { createRepairProcessEntry: RepairProcessEntryDTO };
@@ -1058,7 +1061,7 @@ function mapProcessWriteFailure(error: unknown): RepairProcessWriteResult {
   return {
     ok: false,
     reason,
-    message: detail.errorMessage ?? PROCESS_WRITE_FALLBACK_MESSAGE_BY_REASON[reason],
+    message: detail.errorMessage ?? translateNow(PROCESS_WRITE_FALLBACK_MESSAGE_BY_REASON[reason]),
   };
 }
 
@@ -1136,7 +1139,7 @@ export async function closeRepairRequest(
     return {
       ok: false,
       reason,
-      message: detail.errorMessage ?? CLOSE_FALLBACK_MESSAGE_BY_REASON[reason],
+      message: detail.errorMessage ?? translateNow(CLOSE_FALLBACK_MESSAGE_BY_REASON[reason]),
     };
   }
 }
@@ -1163,7 +1166,7 @@ export async function interruptRepairRequest(
     return {
       ok: false,
       reason,
-      message: detail.errorMessage ?? CLOSE_FALLBACK_MESSAGE_BY_REASON[reason],
+      message: detail.errorMessage ?? translateNow(CLOSE_FALLBACK_MESSAGE_BY_REASON[reason]),
     };
   }
 }
@@ -1179,13 +1182,14 @@ const UPLOAD_FAILURE_REASON_BY_CODE: Record<string, UploadRepairProcessFileFailu
   FORBIDDEN: 'insufficient-permission',
 };
 
-const UPLOAD_FALLBACK_MESSAGE_BY_REASON: Record<UploadRepairProcessFileFailureReason, string> = {
-  'invalid-input': '上传内容不符合要求，请检查后重试',
-  'file-too-large': '原件超过大小限制',
-  'file-type-not-allowed': '不允许上传该类型的原件',
-  'insufficient-permission': '当前账号无权上传维修过程原件',
-  'upload-failed': '原件上传失败，请检查网络后重试',
-};
+const UPLOAD_FALLBACK_MESSAGE_BY_REASON: Record<UploadRepairProcessFileFailureReason, MessageKey> =
+  {
+    'invalid-input': 'p07.upload.invalidInput',
+    'file-too-large': 'p07.upload.fileTooLarge',
+    'file-type-not-allowed': 'p07.upload.fileTypeNotAllowed',
+    'insufficient-permission': 'p07.upload.insufficientPermission',
+    'upload-failed': 'p07.upload.failedNetwork',
+  };
 
 const DOWNLOAD_FAILURE_REASON_BY_CODE: Record<
   string,
@@ -1198,12 +1202,12 @@ const DOWNLOAD_FAILURE_REASON_BY_CODE: Record<
 
 const DOWNLOAD_FALLBACK_MESSAGE_BY_REASON: Record<
   Extract<DownloadRepairProcessFileResult, { ok: false }>['reason'],
-  string
+  MessageKey
 > = {
-  'not-found': '原件不存在或无权下载',
-  'file-not-available': '原件暂不可下载',
-  'insufficient-permission': '当前账号无原件下载权限',
-  'download-failed': '原件下载失败，请稍后重试',
+  'not-found': 'p07.download.notFound',
+  'file-not-available': 'p07.download.fileNotAvailable',
+  'insufficient-permission': 'p07.download.insufficientPermission',
+  'download-failed': 'p07.download.failed',
 };
 
 /**
@@ -1219,11 +1223,19 @@ export async function uploadRepairProcessFile(file: File): Promise<UploadRepairP
   }
 
   if (outcome.status === 'network') {
-    return { ok: false, reason: 'upload-failed', message: '原件上传失败，请检查网络后重试' };
+    return {
+      ok: false,
+      reason: 'upload-failed',
+      message: translateNow('p07.upload.failedNetwork'),
+    };
   }
 
   if (outcome.status === 'malformed') {
-    return { ok: false, reason: 'upload-failed', message: '原件上传失败，请稍后重试' };
+    return {
+      ok: false,
+      reason: 'upload-failed',
+      message: translateNow('p07.upload.failed'),
+    };
   }
 
   const reason = outcome.code ? UPLOAD_FAILURE_REASON_BY_CODE[outcome.code] : undefined;
@@ -1232,14 +1244,14 @@ export async function uploadRepairProcessFile(file: File): Promise<UploadRepairP
     return {
       ok: false,
       reason,
-      message: outcome.message ?? UPLOAD_FALLBACK_MESSAGE_BY_REASON[reason],
+      message: outcome.message ?? translateNow(UPLOAD_FALLBACK_MESSAGE_BY_REASON[reason]),
     };
   }
 
   return {
     ok: false,
     reason: 'upload-failed',
-    message: outcome.message ?? '原件上传失败，请稍后重试',
+    message: outcome.message ?? translateNow('p07.upload.failed'),
   };
 }
 
@@ -1251,7 +1263,11 @@ export async function downloadRepairProcessFile(
   try {
     response = await fetchRestWithAuthRetry(storedFileDownloadEndpoint(fileId), {});
   } catch {
-    return { ok: false, reason: 'download-failed', message: '原件下载失败，请检查网络后重试' };
+    return {
+      ok: false,
+      reason: 'download-failed',
+      message: translateNow('p07.download.failedNetwork'),
+    };
   }
 
   if (response.ok) {
@@ -1259,7 +1275,11 @@ export async function downloadRepairProcessFile(
     try {
       blob = await response.blob();
     } catch {
-      return { ok: false, reason: 'download-failed', message: '原件下载失败，请稍后重试' };
+      return {
+        ok: false,
+        reason: 'download-failed',
+        message: translateNow('p07.download.failed'),
+      };
     }
 
     const filename =
@@ -1281,8 +1301,16 @@ export async function downloadRepairProcessFile(
   const reason = code ? DOWNLOAD_FAILURE_REASON_BY_CODE[code] : undefined;
 
   if (reason) {
-    return { ok: false, reason, message: message ?? DOWNLOAD_FALLBACK_MESSAGE_BY_REASON[reason] };
+    return {
+      ok: false,
+      reason,
+      message: message ?? translateNow(DOWNLOAD_FALLBACK_MESSAGE_BY_REASON[reason]),
+    };
   }
 
-  return { ok: false, reason: 'download-failed', message: message ?? '原件下载失败，请稍后重试' };
+  return {
+    ok: false,
+    reason: 'download-failed',
+    message: message ?? translateNow('p07.download.failed'),
+  };
 }

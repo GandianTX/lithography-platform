@@ -16,6 +16,7 @@ import { useState } from 'react';
 import { Button, message, Select, Table, Tag } from 'antd';
 import type { ColumnsType } from 'antd/es/table';
 
+import { useI18n } from '@/shared/i18n';
 import { useDialogSessionSeq } from '@/shared/ui/dialog-session';
 import { EmptyState } from '@/shared/ui/empty-state';
 import { ErrorState } from '@/shared/ui/error-state';
@@ -25,8 +26,8 @@ import { TableContainer } from '@/shared/ui/table-container';
 
 import {
   ADMIN_ENGINEER_STATUS_COLORS,
-  ADMIN_ENGINEER_STATUS_LABELS,
   ADMIN_ENGINEER_STATUS_OPTIONS,
+  adminEngineerStatusLabel,
   resolveAdminEngineerScopeHint,
 } from '../application/admin-engineer-approval.policy';
 import type {
@@ -51,17 +52,21 @@ function renderOptionalText(value: string | null): string {
   return value ?? '—';
 }
 
-function toPaginationProps(page: { page: number; pageSize: number; total: number }) {
+function toPaginationProps(
+  page: { page: number; pageSize: number; total: number },
+  t: ReturnType<typeof useI18n>['t'],
+) {
   return {
     current: page.page,
     pageSize: page.pageSize,
     showSizeChanger: false,
-    showTotal: (total: number) => `共 ${total} 条`,
+    showTotal: (total: number) => t('adminEngineerApproval.total', { count: total }),
     total: page.total,
   };
 }
 
 export function AdminEngineerApprovalPanel({ adminLevel }: { adminLevel: number | null }) {
+  const { t } = useI18n();
   const list = useAdminEngineerRegistrationList();
   const detail = useAdminEngineerRegistrationDetail();
   const commands = useAdminEngineerApprovalCommands();
@@ -98,10 +103,10 @@ export function AdminEngineerApprovalPanel({ adminLevel }: { adminLevel: number 
 
     if (execution.result.ok) {
       if (detail.isCurrentSession(detailSession)) {
-        message.success('该申请已通过审核。');
+        message.success(t('adminEngineerApproval.success.approved'));
       } else {
         // 陈旧但写入确实发生：点名实际被批准的申请人，避免被误读成当前详情的结果
-        message.success(`「${targetName}」的申请已通过审核。`);
+        message.success(t('adminEngineerApproval.success.approvedTarget', { name: targetName }));
       }
 
       list.reload();
@@ -146,10 +151,10 @@ export function AdminEngineerApprovalPanel({ adminLevel }: { adminLevel: number 
         if (dialogSession.isCurrent('reject', sessionSeq)) {
           setRejectTarget(null);
           dialogSession.advance('reject');
-          message.success('该申请已拒绝。');
+          message.success(t('adminEngineerApproval.success.rejected'));
         } else {
           // 陈旧但写入确实发生：点名实际提交的申请人，避免被误读成重开后那次的结果
-          message.success(`「${targetName}」的申请已拒绝。`);
+          message.success(t('adminEngineerApproval.success.rejectedTarget', { name: targetName }));
         }
 
         list.reload();
@@ -188,14 +193,14 @@ export function AdminEngineerApprovalPanel({ adminLevel }: { adminLevel: number 
           </span>
         </div>
       ),
-      title: '申请人',
+      title: t('adminEngineerApproval.column.applicant'),
       width: 160,
     },
     {
       dataIndex: 'organizationName',
       ellipsis: true,
       render: renderOptionalText,
-      title: '公司',
+      title: t('adminEngineerApproval.column.company'),
       width: 180,
     },
     {
@@ -210,26 +215,24 @@ export function AdminEngineerApprovalPanel({ adminLevel }: { adminLevel: number 
           </span>
         </div>
       ),
-      title: '申请说明 · 联系方式',
+      title: t('adminEngineerApproval.column.noteContact'),
     },
     {
       dataIndex: 'status',
       render: (status: AdminEngineerRegistrationStatus) => (
-        <Tag color={ADMIN_ENGINEER_STATUS_COLORS[status]}>
-          {ADMIN_ENGINEER_STATUS_LABELS[status]}
-        </Tag>
+        <Tag color={ADMIN_ENGINEER_STATUS_COLORS[status]}>{adminEngineerStatusLabel(status)}</Tag>
       ),
-      title: '状态',
+      title: t('adminEngineerApproval.column.status'),
       width: 100,
     },
     {
       fixed: 'right',
       render: (_, row) => (
         <Button size="small" type="link" onClick={() => void detail.open(row.applicationId)}>
-          详情
+          {t('adminEngineerApproval.action.detail')}
         </Button>
       ),
-      title: '操作',
+      title: t('adminEngineerApproval.column.actions'),
       width: 100,
     },
   ];
@@ -244,25 +247,28 @@ export function AdminEngineerApprovalPanel({ adminLevel }: { adminLevel: number 
             <div className="w-40">
               <Select<AdminEngineerRegistrationStatus | undefined>
                 allowClear
-                placeholder="申请状态"
+                aria-label={t('adminEngineerApproval.filter.status')}
+                placeholder={t('adminEngineerApproval.filter.status')}
                 style={{ width: '100%' }}
                 value={list.query.status ?? undefined}
                 onChange={(status) => list.applyFilters({ status: status ?? null })}
                 options={ADMIN_ENGINEER_STATUS_OPTIONS.map((status) => ({
-                  label: ADMIN_ENGINEER_STATUS_LABELS[status],
+                  label: adminEngineerStatusLabel(status),
                   value: status,
                 }))}
               />
             </div>
           </FilterBar>
 
-          <p className="text-text-secondary text-sm">{resolveAdminEngineerScopeHint(adminLevel)}</p>
+          <p className="polish-scope-note admin-engineer-approval-scope-note">
+            {resolveAdminEngineerScopeHint(adminLevel)}
+          </p>
 
           {state.status === 'failed' && list.isCurrentQueryDomain ? (
             <ErrorState
               action={
                 <Button size="small" onClick={list.reload}>
-                  重试
+                  {t('adminEngineerApproval.retry')}
                 </Button>
               }
               title={state.message}
@@ -270,7 +276,7 @@ export function AdminEngineerApprovalPanel({ adminLevel }: { adminLevel: number 
           ) : null}
 
           {state.status === 'loading' || !list.isCurrentQueryDomain ? (
-            <LoadingState label="正在加载注册申请…" />
+            <LoadingState label={t('adminEngineerApproval.loading')} />
           ) : null}
 
           {state.status === 'ready' && list.isCurrentQueryDomain && state.page.items.length > 0 ? (
@@ -278,7 +284,7 @@ export function AdminEngineerApprovalPanel({ adminLevel }: { adminLevel: number 
               columns={columns}
               dataSource={state.page.items}
               pagination={{
-                ...toPaginationProps(state.page),
+                ...toPaginationProps(state.page, t),
                 onChange: list.goToPage,
               }}
               rowKey="applicationId"
@@ -290,7 +296,7 @@ export function AdminEngineerApprovalPanel({ adminLevel }: { adminLevel: number 
           {state.status === 'ready' &&
           list.isCurrentQueryDomain &&
           state.page.items.length === 0 ? (
-            <EmptyState title="暂无工程师注册申请。" />
+            <EmptyState title={t('adminEngineerApproval.empty')} />
           ) : null}
         </div>
       </TableContainer>

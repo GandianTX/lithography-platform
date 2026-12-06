@@ -650,7 +650,7 @@ test.describe('AI 诊断工作区 · 提交级视觉证据（任务05 S5）', ()
 
     test('明确拒绝：保留草稿与工单选择，可直接重试且不进入未知态', async ({ page }) => {
       const state = createMockState();
-      state.createFailures = ['rejected'];
+      state.createFailures = ['rejected', 'rejected'];
       await installGraphQLMock(page, state);
 
       await page.goto('/engineer/ai');

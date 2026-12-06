@@ -30,6 +30,7 @@ import type {
 import type { AccountSettingsCommandExecution } from '../application/use-account-settings';
 
 type ChangePasswordFormProps = {
+  dialogLayout?: boolean;
   /**
    * 修改密码成功后的会话收口（登出 + 跳转登录页），由页面装配层提供。
    * 第一参为请求发起前采样固化的会话身份：装配层与当前会话比对——只有发起改密的
@@ -74,7 +75,12 @@ const PASSWORD_FAILURE_MESSAGE_KEY: Record<ChangeMyPasswordFailureReason, Messag
  */
 type SubmitError = { key: MessageKey; kind: 'message-key' } | { kind: 'text'; text: string };
 
-export function ChangePasswordForm({ onSucceeded, onSubmit, submitting }: ChangePasswordFormProps) {
+export function ChangePasswordForm({
+  dialogLayout = false,
+  onSucceeded,
+  onSubmit,
+  submitting,
+}: ChangePasswordFormProps) {
   const { t } = useI18n();
   const [form] = Form.useForm<ChangePasswordFormValues>();
   const [submitError, setSubmitError] = useState<SubmitError | null>(null);
@@ -133,6 +139,18 @@ export function ChangePasswordForm({ onSucceeded, onSubmit, submitting }: Change
         ? t(submitError.key)
         : submitError.text;
 
+  const clearButton = (
+    <SecondaryButton
+      disabled={submitting}
+      onClick={() => {
+        form.resetFields();
+        setSubmitError(null);
+      }}
+    >
+      {t('account.clearFields')}
+    </SecondaryButton>
+  );
+
   return (
     <Form form={form} layout="vertical" onFinish={(values) => void handleFinish(values)}>
       <Form.Item<ChangePasswordFormValues>
@@ -171,19 +189,12 @@ export function ChangePasswordForm({ onSucceeded, onSubmit, submitting }: Change
 
       {submitErrorText ? <Alert showIcon title={submitErrorText} type="error" /> : null}
 
-      <div className="mt-4 flex gap-2">
+      <div className="account-password-actions mt-4 flex flex-wrap gap-2">
+        {dialogLayout ? clearButton : null}
         <PrimaryButton htmlType="submit" loading={submitting}>
           {t('account.changePassword')}
         </PrimaryButton>
-        <SecondaryButton
-          disabled={submitting}
-          onClick={() => {
-            form.resetFields();
-            setSubmitError(null);
-          }}
-        >
-          {t('account.reset')}
-        </SecondaryButton>
+        {dialogLayout ? null : clearButton}
       </div>
     </Form>
   );

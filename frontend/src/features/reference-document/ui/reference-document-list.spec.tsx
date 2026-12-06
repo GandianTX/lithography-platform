@@ -354,26 +354,29 @@ describe('ReferenceDocumentList', () => {
     expect(screen.queryByText(modelsError.userMessage)).toBeNull();
   });
 
-  it('表格只渲染后端真实字段集合，不含向量化 / 分块 / 参与检索等伪造列与假统计（PR5 S3-4）', async () => {
+  it('分组列表只渲染后端真实字段集合，不含向量化 / 分块 / 参与检索等伪造字段与假统计', async () => {
     fetchListMock.mockResolvedValue(buildPage([buildItem(970001)], 1));
 
     const { container } = render(<ReferenceDocumentList />);
     await screen.findByText('历史维修记录 970001');
 
-    const headerTexts = Array.from(container.querySelectorAll('.ant-table-thead th')).map((th) =>
-      th.textContent?.trim(),
+    const labelTexts = Array.from(container.querySelectorAll('.reference-grouped-label')).map(
+      (label) => label.textContent?.trim(),
     );
-    expect(headerTexts).toEqual([
+    expect(labelTexts).toEqual([
       '文档标题',
       '文档类型',
       '来源',
       '生效版本',
-      '适用设备型号',
+      '适用型号',
       '文档说明',
       '原始文件名',
       '创建人',
       '创建时间',
     ]);
+    expect(container.querySelector('.reference-grouped-title')?.textContent?.trim()).toBe(
+      '历史维修记录 970001',
+    );
 
     // 唯一统计是后端返回的 total，不得出现派生指标或伪造状态
     const text = container.textContent ?? '';

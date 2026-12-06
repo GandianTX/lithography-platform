@@ -11,6 +11,7 @@ export {
   GraphQLIngressError,
   isForbiddenIngressError,
   isGraphQLIngressError,
+  localizedIngressUserMessage,
   readGraphQLErrorDetail,
   toGraphQLIngressError,
 } from './errors';

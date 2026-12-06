@@ -116,6 +116,12 @@ async function installRoutes(page: Page, stubs: Stubs) {
       return;
     }
 
+    // 结单详情新增的工单总结入口卡片：本组用例不验证总结资格，按不可填写隐藏。
+    if (operationName === 'MyWorkOrderSummary') {
+      await fulfillGraphQLError(route, 'FORBIDDEN', '当前工单暂无总结资格');
+      return;
+    }
+
     if (operationName === 'MySessionIdentity') {
       await fulfillData(route, {
         mySessionIdentity: {

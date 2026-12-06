@@ -79,7 +79,7 @@ export function WorkOrderSummaryEntryCard({ repairRequestId }: { repairRequestId
         ) : isDraft ? (
           <Tag color="gold">{t('maintenanceReport.status.DRAFT')}</Tag>
         ) : (
-          <Tag color="green">{t('maintenanceReport.status.SUBMITTED')}</Tag>
+          <Tag color="blue">{t('maintenanceReport.status.SUBMITTED')}</Tag>
         )}
       </Space>
     </Card>

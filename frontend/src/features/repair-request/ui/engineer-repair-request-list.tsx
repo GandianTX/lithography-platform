@@ -74,13 +74,14 @@ type ModelOptionsState =
   | { status: 'ready'; models: EquipmentModelOption[] };
 
 function WorkOrderProgressCell({ record }: { record: EngineerRepairRequestListItem }) {
+  const { t } = useI18n();
   const closureState = resolveRepairClosureState(record.closureStatus, record.closedAt);
   const closed = closureState === 'CLOSED';
   const resultLabel = record.handlingResult
-    ? REPAIR_HANDLING_RESULT_LABELS[record.handlingResult]
+    ? t(REPAIR_HANDLING_RESULT_LABELS[record.handlingResult])
     : null;
   const statusLabel = record.handlingStatus
-    ? REPAIR_HANDLING_STATUS_LABELS[record.handlingStatus]
+    ? t(REPAIR_HANDLING_STATUS_LABELS[record.handlingStatus])
     : null;
   const showResultText =
     resultLabel !== null && !(closed && record.handlingResult === 'INTERRUPTED');
@@ -99,30 +100,40 @@ function WorkOrderProgressCell({ record }: { record: EngineerRepairRequestListIt
       <span className="text-text-secondary text-xs">
         {closed
           ? record.closedAt
-            ? `结单于 ${formatDateTimeText(record.closedAt)}`
-            : '已结单'
+            ? t('p07.repairList.closedAt', { time: formatDateTimeText(record.closedAt) })
+            : t('engineerDetail.closureStatus.CLOSED')
           : closureState === 'UNKNOWN'
-            ? `结单状态未知 · 处理状态：${statusLabel ?? '未记录'}`
-            : `处理状态：${statusLabel ?? '未记录'}`}
+            ? t('p07.repairList.unknownWithStatus', {
+                status: statusLabel ?? t('engineerDetail.notRecorded'),
+              })
+            : t('p07.repairList.processingWithStatus', {
+                status: statusLabel ?? t('engineerDetail.notRecorded'),
+              })}
       </span>
       {record.latestResolutionStatus ? (
         <span className="flex flex-wrap items-center gap-1 text-text-tertiary text-xs">
-          <span>最后回复</span>
+          <span>{t('p07.repairList.lastReply')}</span>
           <ResolutionTag status={record.latestResolutionStatus} />
         </span>
       ) : null}
       {record.acceptedEngineerNickname || record.acceptedAt ? (
         <span className="flex flex-wrap items-center gap-1 text-xs">
-          <span className="font-bold text-text">{record.acceptedEngineerNickname ?? '—'}</span>
+          <Tooltip title={record.acceptedEngineerNickname ?? '—'}>
+            <span className="truncate font-bold text-text">
+              {record.acceptedEngineerNickname ?? '—'}
+            </span>
+          </Tooltip>
           <span aria-hidden className="text-text-tertiary">
             ·
           </span>
           <span className="text-text-tertiary">
-            {record.acceptedAt ? formatDateTimeText(record.acceptedAt) : '尚未接单'}
+            {record.acceptedAt
+              ? formatDateTimeText(record.acceptedAt)
+              : t('p07.repairList.notAccepted')}
           </span>
         </span>
       ) : (
-        <span className="text-text-tertiary text-xs">尚未接单</span>
+        <span className="text-text-tertiary text-xs">{t('p07.repairList.notAccepted')}</span>
       )}
     </span>
   );
@@ -159,7 +170,12 @@ function createColumns(t: Translate): TableColumnsType<EngineerRepairRequestList
       key: 'application',
       render: (_value, record) => (
         <span className="flex min-w-0 flex-col gap-0.5">
-          <span className="font-bold font-mono text-primary text-xs">{record.requestNo}</span>
+          {/* N12：申请编号同样是超长文本来源，截断并以 Tooltip 保留完整值 */}
+          <Tooltip title={record.requestNo}>
+            <span className="truncate font-bold font-mono text-primary text-xs">
+              {record.requestNo}
+            </span>
+          </Tooltip>
           <span className="text-text-tertiary text-xs">{formatDateTimeText(record.createdAt)}</span>
         </span>
       ),
@@ -170,8 +186,13 @@ function createColumns(t: Translate): TableColumnsType<EngineerRepairRequestList
       key: 'customer',
       render: (_value, record) => (
         <span className="flex min-w-0 flex-col gap-0.5">
-          <GroupPrimary>{record.customerNickname}</GroupPrimary>
-          <span className="text-text-secondary text-xs">{record.customerCompanyName ?? '—'}</span>
+          <GroupPrimary truncate>{record.customerNickname}</GroupPrimary>
+          {/* N12：公司名同样可能是超长文本，截断并保留完整值 Tooltip */}
+          <Tooltip title={record.customerCompanyName ?? '—'}>
+            <span className="truncate text-text-secondary text-xs">
+              {record.customerCompanyName ?? '—'}
+            </span>
+          </Tooltip>
         </span>
       ),
       title: t('repairList.col.customer'),
@@ -181,10 +202,14 @@ function createColumns(t: Translate): TableColumnsType<EngineerRepairRequestList
       key: 'equipment',
       render: (_value, record) => (
         <span className="flex min-w-0 flex-col gap-0.5">
-          <GroupPrimary
-            truncate
-          >{`${record.equipmentModel.modelName}（${record.equipmentModel.modelCode}）`}</GroupPrimary>
-          <span className="text-text-secondary text-xs">{record.errorCode}</span>
+          <GroupPrimary truncate>
+            {`${record.equipmentModel.modelName}${t('p07.common.parenPair', {
+              value: record.equipmentModel.modelCode,
+            })}`}
+          </GroupPrimary>
+          <Tooltip title={record.errorCode}>
+            <span className="truncate text-text-secondary text-xs">{record.errorCode}</span>
+          </Tooltip>
         </span>
       ),
       title: t('repairList.col.equipment'),
@@ -372,6 +397,11 @@ export function EngineerRepairRequestList({
                 pagination={false}
                 rowKey="id"
                 scroll={{ x: COLUMNS_MIN_WIDTH }}
+                /* N12：客户列长昵称在自动表格布局下会把列撑到整表宽度、
+                   挤走其它列（实测该列被撑到 935px、行高涨到 147px）。
+                   固定表格布局后按列定义宽度渲染，长昵称按既有 truncate + Tooltip
+                   规则省略，完整值仍可通过悬浮查看。 */
+                tableLayout="fixed"
               />
             ) : (
               <EmptyState title={t('repairList.pageEmpty')} />

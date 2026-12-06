@@ -197,7 +197,7 @@ export function WorkOrderSummaryAiSection({
           }),
         }))}
         placeholder={t('maintenanceReport.summaryReview.aiSelectPlaceholder')}
-        style={{ minWidth: 360 }}
+        style={{ width: '100%', maxWidth: 480, minWidth: 0 }}
         value={value?.conversationId}
         onChange={handleSelect}
       />

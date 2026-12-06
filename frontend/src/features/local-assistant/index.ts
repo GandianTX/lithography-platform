@@ -53,12 +53,14 @@ export function resolveLocalAssistantQuery(
   if (matchedSuggestions.length > 0) {
     return {
       content: '我找到了最接近这个意图的本地页面。',
+      contentKey: 'p07.localAssistant.matchFound',
       suggestions: matchedSuggestions,
     };
   }
 
   return {
     content: '还没有精确匹配的本地页面，可以先回到工作台继续定位。',
+    contentKey: 'p07.localAssistant.noMatch',
     suggestions: rankedCandidates.slice(0, 2).map((item) => toSuggestion(item.candidate)),
   };
 }

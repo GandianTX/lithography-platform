@@ -67,11 +67,7 @@ export function EngineerAiHistoryPage() {
       {
         dataIndex: 'id',
         render: (_value, record) => (
-          <Button
-            onClick={() => navigate(`/engineer/ai?conversation=${record.id}`)}
-            size="small"
-            type="link"
-          >
+          <Button onClick={() => navigate(`/engineer/ai?conversation=${record.id}`)}>
             {t('ai.record.open')}
           </Button>
         ),
@@ -89,7 +85,7 @@ export function EngineerAiHistoryPage() {
       : t('ai.record.loadedSummary', { loaded: conversations.length, total: String(total) });
 
   return (
-    <div className="ai-shell">
+    <div className="ai-shell ai-shell--workspace ai-shell--history">
       <header className="ai-shell-header">
         <h1 className="ai-shell-title">{t('ai.shell.title')}</h1>
         <nav aria-label={t('ai.shell.navLabel')} className="ai-shell-nav">
@@ -108,9 +104,6 @@ export function EngineerAiHistoryPage() {
             <h2 className="ai-shell-title">{t('ai.record.title')}</h2>
             <p className="ai-record-subtitle">{t('ai.record.subtitle')}</p>
           </div>
-          <Link className="ai-record-back" to="/engineer/ai">
-            {t('ai.shell.backToChat')}
-          </Link>
         </div>
 
         {workspace.errorMessage !== null ? (
@@ -136,6 +129,7 @@ export function EngineerAiHistoryPage() {
               dataSource={conversations}
               pagination={false}
               rowKey="id"
+              scroll={{ x: 996 }}
               size="small"
             />
           )}
@@ -145,16 +139,23 @@ export function EngineerAiHistoryPage() {
           {loadedSummary === null ? null : (
             <span className="ai-record-summary">{loadedSummary}</span>
           )}
-          {total === null || conversations.length < total ? (
-            <Button
-              disabled={loading || loadingMore || conversations.length === 0}
-              loading={loadingMore}
-              onClick={() => void workspace.loadMoreConversations()}
-              size="small"
-            >
-              {t('ai.record.loadMore')}
-            </Button>
-          ) : null}
+          <div className="ai-record-footer-actions">
+            {total === null || conversations.length < total ? (
+              <Button
+                disabled={loading || loadingMore || conversations.length === 0}
+                loading={loadingMore}
+                onClick={() => void workspace.loadMoreConversations()}
+                size="small"
+              >
+                {t('ai.record.loadMore')}
+              </Button>
+            ) : null}
+            {/* N08：Demo「参考 03」的「返回对话」位于列表底部右侧（与已加载计数同一行），
+                保留原有跳转路由。 */}
+            <Link className="ai-record-back" to="/engineer/ai">
+              {t('ai.shell.backToChat')}
+            </Link>
+          </div>
         </div>
       </section>
     </div>

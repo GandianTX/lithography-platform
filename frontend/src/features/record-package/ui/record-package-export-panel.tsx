@@ -254,14 +254,19 @@ export function RecordPackageExportPanel({ sessionKey }: { sessionKey?: number |
         <section className="flex flex-col gap-2">
           <Space wrap>
             <Tag>
-              {t('recordPackage.export.packageId')}：{state.result.packageId}
+              {t('recordPackage.export.packageId')}
+              {t('p07.common.colon')}
+              {state.result.packageId}
             </Tag>
             <Tag>
-              {t('recordPackage.export.path')}：{state.result.packagePath}
+              {t('recordPackage.export.path')}
+              {t('p07.common.colon')}
+              {state.result.packagePath}
             </Tag>
             <Tag>
-              {t('recordPackage.export.summary')}：{state.result.itemExported}/
-              {state.result.itemTotal}
+              {t('recordPackage.export.summary')}
+              {t('p07.common.colon')}
+              {state.result.itemExported}/{state.result.itemTotal}
             </Tag>
           </Space>
           <Table<RecordPackageExportItem>

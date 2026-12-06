@@ -1,6 +1,6 @@
 // src/features/admin-document-database/ui/admin-repair-requests-tab.tsx
 
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { TableColumnsType } from 'antd';
 import {
   Alert,
@@ -18,14 +18,11 @@ import {
 } from 'antd';
 import dayjs from 'dayjs';
 
+import { type MessageKey, useI18n } from '@/shared/i18n';
 import { triggerBrowserDownload } from '@/shared/ui/download-blob';
 import { formatDateTimeText } from '@/shared/ui/format-date-time';
 import { KbSearchField, KbToolbarButton } from '@/shared/ui/knowledge-base';
-import {
-  REPAIR_HANDLING_RESULT_LABELS,
-  REPAIR_HANDLING_STATUS_LABELS,
-  resolveRepairClosureState,
-} from '@/shared/ui/repair-request-status-labels';
+import { resolveRepairClosureState } from '@/shared/ui/repair-request-status-labels';
 import { StatusPill } from '@/shared/ui/status-pill';
 
 import { useAdminRepairRequestSummary } from '../application/use-admin-document-detail';
@@ -47,10 +44,32 @@ import { toEffectiveAdminFilter } from './admin-effective-filter';
 import { AdminListStates } from './admin-list-states';
 import { AdminRepairRequestRevisionModal } from './admin-repair-request-revision-modal';
 
-const RESOLUTION_STATUS_LABELS: Record<'PENDING' | 'RESOLVED', string> = {
-  PENDING: '处理中',
-  RESOLVED: '已解决',
+const HANDLING_RESULT_MESSAGE_KEYS: Record<string, MessageKey> = {
+  FIXED: 'status.handlingResult.FIXED',
+  PART_PURCHASED: 'status.handlingResult.PART_PURCHASED',
+  PROVIDE_PLAN_SELF_EXECUTE: 'status.handlingResult.PROVIDE_PLAN_SELF_EXECUTE',
+  INTERRUPTED: 'status.handlingResult.INTERRUPTED',
+  UNREPAIRABLE: 'status.handlingResult.UNREPAIRABLE',
 };
+
+const HANDLING_STATUS_MESSAGE_KEYS: Record<string, MessageKey> = {
+  IN_PROGRESS: 'status.handlingStatus.IN_PROGRESS',
+  COMPLETED: 'status.handlingStatus.COMPLETED',
+  UNRESOLVED: 'status.handlingStatus.UNRESOLVED',
+};
+
+const RESOLUTION_MESSAGE_KEYS: Record<string, MessageKey> = {
+  PENDING: 'status.resolution.PENDING',
+  RESOLVED: 'status.resolution.RESOLVED',
+};
+
+function enumLabel(
+  value: string | null | undefined,
+  keys: Record<string, MessageKey>,
+  t: ReturnType<typeof useI18n>['t'],
+): string {
+  return value && keys[value] ? t(keys[value]) : t('adminRepairRequest.detail.notRecorded');
+}
 
 type PersistedListViewState = {
   requestNoKeyword: string;
@@ -84,45 +103,74 @@ function toPersistedRange(from: string | null, to: string | null): AdminCreatedA
  * 显式未结单显示「未结单」；字段缺失、非法值或状态与时间矛盾按不可确认展示。
  */
 function AdminWorkOrderStatusCell({ record }: { record: AdminRepairRequestListItem }) {
+  const { t, language } = useI18n();
   const closureState = resolveRepairClosureState(record.closureStatus, record.closedAt);
   const closed = closureState === 'CLOSED';
-  const resultLabel = record.handlingResult
-    ? REPAIR_HANDLING_RESULT_LABELS[record.handlingResult]
-    : null;
-  const statusLabel = record.handlingStatus
-    ? REPAIR_HANDLING_STATUS_LABELS[record.handlingStatus]
-    : null;
+  const resultLabel = enumLabel(record.handlingResult, HANDLING_RESULT_MESSAGE_KEYS, t);
+  const statusLabel = enumLabel(record.handlingStatus, HANDLING_STATUS_MESSAGE_KEYS, t);
+  const translatedResult =
+    record.handlingResult && language === 'en'
+      ? {
+          FIXED: t('adminOrders.fixed'),
+          PART_PURCHASED: t('adminOrders.part'),
+          PROVIDE_PLAN_SELF_EXECUTE: t('adminOrders.plan'),
+          INTERRUPTED: t('adminOrders.interruptedResult'),
+          UNREPAIRABLE: t('adminOrders.unrepairable'),
+        }[record.handlingResult]
+      : resultLabel;
+  const translatedStatus =
+    record.handlingStatus && language === 'en'
+      ? {
+          IN_PROGRESS: t('adminOrders.inProgress'),
+          COMPLETED: t('adminOrders.completed'),
+          UNRESOLVED: t('adminOrders.unresolved'),
+        }[record.handlingStatus]
+      : statusLabel;
   const showResultText =
-    resultLabel !== null && !(closed && record.handlingResult === 'INTERRUPTED');
+    record.handlingResult !== null && !(closed && record.handlingResult === 'INTERRUPTED');
 
   return (
-    <div className="flex min-w-0 flex-col gap-1 text-xs">
-      <div className="flex flex-wrap items-center gap-1">
+    <div className="admin-work-order-status">
+      <div className="admin-work-order-status-badge">
         {closed ? (
           <StatusPill tone="ok">
-            {record.handlingResult === 'INTERRUPTED' ? '已结单 · 维修中断' : '已结单'}
+            {record.handlingResult === 'INTERRUPTED'
+              ? t('adminOrders.interrupted')
+              : t('adminOrders.closed')}
           </StatusPill>
         ) : closureState === 'OPEN' ? (
-          <StatusPill tone="warn">未结单</StatusPill>
+          <StatusPill tone="warn">{t('adminOrders.open')}</StatusPill>
         ) : (
-          <StatusPill tone="neutral">结单状态未知</StatusPill>
+          <StatusPill tone="neutral">{t('adminOrders.unknown')}</StatusPill>
         )}
-        {showResultText ? <span className="text-text-secondary">{resultLabel}</span> : null}
       </div>
-      <span className="text-text-secondary">
-        {closed
-          ? record.closedAt
-            ? `结单于 ${formatDateTimeText(record.closedAt)}`
-            : '已结单'
-          : closureState === 'UNKNOWN'
-            ? `结单状态未知 · 处理状态：${statusLabel ?? '未记录'}`
-            : `处理状态：${statusLabel ?? '未记录'}`}
-      </span>
-      {record.latestResolutionStatus ? (
-        <span className="text-text-tertiary">
-          最后回复：{RESOLUTION_STATUS_LABELS[record.latestResolutionStatus]}
+      <div className="admin-work-order-status-details">
+        {showResultText ? <span>{translatedResult}</span> : null}
+        <span>
+          {closed
+            ? record.closedAt
+              ? t('adminOrders.closedAt', { date: formatDateTimeText(record.closedAt) })
+              : t('adminOrders.closed')
+            : closureState === 'UNKNOWN'
+              ? t('adminOrders.unknownProcessing', {
+                  status: translatedStatus ?? t('adminOrders.unrecorded'),
+                })
+              : t('adminOrders.processing', {
+                  status: translatedStatus ?? t('adminOrders.unrecorded'),
+                })}
         </span>
-      ) : null}
+        {record.latestResolutionStatus ? (
+          <span>
+            {t('adminOrders.latestReply', {
+              status: t(
+                record.latestResolutionStatus === 'RESOLVED'
+                  ? 'adminOrders.resolved'
+                  : 'adminOrders.inProgress',
+              ),
+            })}
+          </span>
+        ) : null}
+      </div>
     </div>
   );
 }
@@ -143,6 +191,7 @@ export function AdminRepairRequestsTab({
   onOpenDetail?: (requestId: number) => void;
   viewStateKey?: string;
 } = {}) {
+  const { t } = useI18n();
   const [persisted] = useState(() => readPersistedListViewState(viewStateKey));
   const [requestNoKeyword, setRequestNoKeyword] = useState(persisted?.requestNoKeyword ?? '');
   const [customerKeyword, setCustomerKeyword] = useState(persisted?.customerKeyword ?? '');
@@ -156,6 +205,7 @@ export function AdminRepairRequestsTab({
   );
   const [filterPanelOpen, setFilterPanelOpen] = useState(false);
   const [summaryRequestId, setSummaryRequestId] = useState<number | null>(null);
+  const detailOpenerRef = useRef<HTMLElement | null>(null);
   const [revisionOpen, setRevisionOpen] = useState(false);
   // 设备型号下拉：调用本 feature 自己的 adapter（fetchAdminEquipmentModelOptions），
   // 保持 feature 之间不直接跨依赖（frontend/docs/dependency-rules.md）。
@@ -244,7 +294,7 @@ export function AdminRepairRequestsTab({
     fetcher,
     reloadKey,
     {
-      failureMessage: '维修申请列表加载失败，请稍后重试。',
+      failureMessage: t('adminOrders.loadFailed'),
       initialPage: persisted?.page ?? 1,
     },
   );
@@ -286,6 +336,7 @@ export function AdminRepairRequestsTab({
         onOpenDetail(requestId);
         return;
       }
+      detailOpenerRef.current = document.activeElement as HTMLElement | null;
       setSummaryRequestId(requestId);
     },
     [onOpenDetail],
@@ -306,7 +357,7 @@ export function AdminRepairRequestsTab({
             <span>{value}</span>
           </Tooltip>
         ),
-        title: '申请编号',
+        title: t('adminOrders.number'),
         width: 136,
       },
       {
@@ -318,7 +369,7 @@ export function AdminRepairRequestsTab({
             <span>{value}</span>
           </Tooltip>
         ),
-        title: '客户',
+        title: t('adminOrders.customer'),
         width: 92,
       },
       {
@@ -330,7 +381,7 @@ export function AdminRepairRequestsTab({
             <span>{value ?? '—'}</span>
           </Tooltip>
         ),
-        title: '公司',
+        title: t('adminOrders.company'),
         width: 136,
       },
       {
@@ -342,60 +393,71 @@ export function AdminRepairRequestsTab({
             <span>{value}</span>
           </Tooltip>
         ),
-        title: '设备型号',
+        title: t('adminOrders.model'),
         width: 168,
       },
-      { dataIndex: 'errorCode', key: 'errorCode', title: '故障码', width: 92 },
+      {
+        dataIndex: 'errorCode',
+        key: 'errorCode',
+        // 2026-12-06 P22：错误码为变长文本，需与其余文本列同样 ellipsis + Tooltip，
+        // 否则长错误码换行会把整行撑到 300px 以上（实测长文本数据下行高 321px）。
+        ellipsis: true,
+        render: (value: string) => (
+          <Tooltip title={value}>
+            <span>{value}</span>
+          </Tooltip>
+        ),
+        title: t('adminOrders.error'),
+        width: 92,
+      },
       {
         dataIndex: 'isAccepted',
         key: 'isAccepted',
         render: (value: boolean) =>
           value ? (
-            <StatusPill tone="ok">已接单</StatusPill>
+            <StatusPill tone="ok">{t('adminOrders.accepted')}</StatusPill>
           ) : (
-            <StatusPill tone="warn">待接单</StatusPill>
+            <StatusPill tone="warn">{t('adminOrders.pending')}</StatusPill>
           ),
-        title: '接单状态',
+        title: t('adminOrders.acceptance'),
         width: 92,
       },
       {
         dataIndex: 'closureStatus',
         key: 'workOrderStatus',
         render: (_value, record) => <AdminWorkOrderStatusCell record={record} />,
-        title: '工单状态',
+        title: t('adminOrders.orderStatus'),
         width: 196,
       },
       {
         dataIndex: 'createdAt',
         key: 'createdAt',
         render: (value: string) => formatDateTimeText(value),
-        title: '创建时间',
+        title: t('adminOrders.created'),
         width: 140,
       },
       {
         fixed: 'right',
         key: 'actions',
         render: (_value, record) => (
-          <Button onClick={() => openDetail(record.id)} size="small" type="link">
-            详情
-          </Button>
+          <Button onClick={() => openDetail(record.id)}>{t('adminOrders.details')}</Button>
         ),
-        title: '操作',
+        title: t('adminOrders.actions'),
         width: 92,
       },
     ],
-    [openDetail],
+    [openDetail, t],
   );
 
   return (
-    <div className="kb-card">
+    <div className="kb-card admin-repair-requests-table">
       {/* 卡内工具区（PR3 R7 S5）：主搜索 + 筛选入口；其余精确条件全部保留，
           只是从常态平铺收进「筛选」展开区（视觉报告 3.4 工具区差异） */}
       <div className="kb-toolbar">
         <KbSearchField
-          clearLabel="清除申请编号搜索"
+          clearLabel={t('adminOrders.clearSearch')}
           onChange={setRequestNoKeyword}
-          placeholder="按申请编号搜索"
+          placeholder={t('adminOrders.search')}
           value={requestNoKeyword}
         />
         <KbToolbarButton
@@ -403,7 +465,7 @@ export function AdminRepairRequestsTab({
           aria-expanded={filterPanelOpen}
           onClick={() => setFilterPanelOpen((previous) => !previous)}
         >
-          筛选
+          {t('adminOrders.filter')}
         </KbToolbarButton>
       </div>
 
@@ -412,7 +474,7 @@ export function AdminRepairRequestsTab({
           <Input
             allowClear
             maxLength={100}
-            placeholder="按客户昵称/公司搜索"
+            placeholder={t('adminOrders.searchCustomer')}
             style={{ width: 200 }}
             value={customerKeyword}
             onChange={(event) => setCustomerKeyword(event.target.value)}
@@ -420,25 +482,25 @@ export function AdminRepairRequestsTab({
           <Input
             allowClear
             maxLength={100}
-            placeholder="输入完整故障码"
+            placeholder={t('adminOrders.searchError')}
             style={{ width: 150 }}
             value={errorCode}
             onChange={(event) => setErrorCode(event.target.value)}
           />
           <Select
             allowClear
-            placeholder="接单状态"
+            placeholder={t('adminOrders.acceptance')}
             style={{ width: 130 }}
             value={isAccepted}
             onChange={(value) => setIsAccepted(value)}
             options={[
-              { label: '已接单', value: true },
-              { label: '待接单', value: false },
+              { label: t('adminOrders.accepted'), value: true },
+              { label: t('adminOrders.pending'), value: false },
             ]}
           />
           <Select
             allowClear
-            placeholder="设备型号"
+            placeholder={t('adminOrders.model')}
             style={{ width: 220 }}
             value={equipmentModelId}
             onChange={(value) => setEquipmentModelId(value)}
@@ -448,24 +510,20 @@ export function AdminRepairRequestsTab({
             }))}
           />
           <AdminCreatedAtFilter onChange={setCreatedAtRange} value={createdAtRange} />
-          <KbToolbarButton onClick={resetFilters}>重置</KbToolbarButton>
+          <KbToolbarButton onClick={resetFilters}>{t('adminOrders.reset')}</KbToolbarButton>
         </div>
       ) : null}
 
       {modelsFailed ? (
         /* 型号告警与表格同卡（PR3 R7 S5 四态同卡要求） */
         <div className="kb-card-state">
-          <Alert
-            showIcon
-            title="设备型号选项加载失败，型号筛选暂不可用，可继续使用其他筛选。"
-            type="warning"
-          />
+          <Alert showIcon title={t('adminOrders.modelFailed')} type="warning" />
         </div>
       ) : null}
 
       <AdminListStates
-        emptyLabel="暂无维修申请。"
-        filteredEmptyLabel="没有符合筛选条件的维修申请。"
+        emptyLabel={t('adminOrders.empty')}
+        filteredEmptyLabel={t('adminOrders.filteredEmpty')}
         hasActiveFilter={hasActiveFilter}
         onRetry={reload}
         state={state}
@@ -479,11 +537,14 @@ export function AdminRepairRequestsTab({
                 dataSource={state.items}
                 pagination={false}
                 rowKey="id"
-                scroll={{ x: 1040 }}
+                scroll={{ x: 1144 }}
+                // 2026-12-06 P22：固定列宽布局，按列定义宽度渲染并由 ellipsis 省略，
+                // 避免超长字段换行把行高撑高（与工程师维修申请列表口径一致）。
+                tableLayout="fixed"
               />
             </div>
             <div className="kb-card-footer">
-              <span>共 {state.total} 条</span>
+              <span>{t('adminOrders.total', { count: state.total })}</span>
               <Pagination
                 current={state.page}
                 onChange={goToPage}
@@ -502,16 +563,25 @@ export function AdminRepairRequestsTab({
         extra={
           summary.state.status === 'ready' ? (
             <Button onClick={() => setRevisionOpen(true)} size="small" type="primary">
-              修订
+              {t('adminRepairRequest.drawer.revise')}
             </Button>
           ) : null
         }
         onClose={() => {
           setRevisionOpen(false);
           setSummaryRequestId(null);
+          const opener = detailOpenerRef.current;
+          detailOpenerRef.current = null;
+          window.setTimeout(() => opener?.focus(), 350);
         }}
         open={summaryRequestId !== null}
-        title={`工单详情${summary.state.status === 'ready' ? ` · ${summary.state.detail.requestNo}` : ''}`}
+        title={
+          summary.state.status === 'ready'
+            ? t('adminRepairRequest.drawer.titleWithNo', {
+                requestNo: summary.state.detail.requestNo,
+              })
+            : t('adminRepairRequest.drawer.title')
+        }
         size="large"
       >
         {summary.state.status === 'loading' ? <Skeleton active /> : null}
@@ -519,7 +589,7 @@ export function AdminRepairRequestsTab({
           <Alert
             action={
               <Button onClick={summary.retry} size="small">
-                重试
+                {t('adminRepairRequest.detail.retry')}
               </Button>
             }
             title={summary.state.message}
@@ -532,38 +602,46 @@ export function AdminRepairRequestsTab({
             <Descriptions
               column={1}
               items={[
-                { key: 'customer', label: '客户', children: summary.state.detail.customerNickname },
+                {
+                  key: 'customer',
+                  label: t('adminRepairRequest.detail.customer'),
+                  children: summary.state.detail.customerNickname,
+                },
                 {
                   key: 'company',
-                  label: '公司',
+                  label: t('adminRepairRequest.detail.company'),
                   children: summary.state.detail.companyName ?? '—',
                 },
                 {
                   key: 'model',
-                  label: '设备型号',
+                  label: t('adminRepairRequest.detail.model'),
                   children: `${summary.state.detail.equipmentModelName}（${summary.state.detail.equipmentModelCode}）`,
                 },
-                { key: 'errorCode', label: '故障码', children: summary.state.detail.errorCode },
+                {
+                  key: 'errorCode',
+                  label: t('adminRepairRequest.detail.errorCode'),
+                  children: summary.state.detail.errorCode,
+                },
                 {
                   key: 'fault',
-                  label: '故障描述',
+                  label: t('adminRepairRequest.detail.faultDescription'),
                   children: summary.state.detail.faultDescription || '—',
                 },
                 {
                   key: 'accepted',
-                  label: '接单',
+                  label: t('adminRepairRequest.detail.accepted'),
                   children: summary.state.detail.isAccepted
                     ? `${summary.state.detail.acceptedByEngineerNickname ?? '—'} · ${summary.state.detail.acceptedAt ? formatDateTimeText(summary.state.detail.acceptedAt) : '—'}`
-                    : '待接单',
+                    : t('adminRepairRequest.detail.pendingAcceptance'),
                 },
                 {
                   key: 'createdAt',
-                  label: '创建时间',
+                  label: t('adminRepairRequest.detail.createdAt'),
                   children: formatDateTimeText(summary.state.detail.createdAt),
                 },
                 {
                   key: 'revision',
-                  label: '当前修订版本',
+                  label: t('adminRepairRequest.detail.revision'),
                   children: `v${summary.state.detail.currentRevisionNo}`,
                 },
               ]}
@@ -571,7 +649,7 @@ export function AdminRepairRequestsTab({
             />
 
             <div>
-              <p className="mb-2 font-medium">申请正文</p>
+              <p className="mb-2 font-medium">{t('adminRepairRequest.detail.content')}</p>
               <pre className="max-h-[420px] overflow-auto rounded border border-[var(--panel-border)] bg-[var(--filter-bar-bg)] p-3 text-xs whitespace-pre-wrap">
                 {summary.state.detail.contentMd}
               </pre>
@@ -580,56 +658,62 @@ export function AdminRepairRequestsTab({
             <Divider style={{ marginBlock: 0 }} />
 
             <div>
-              <p className="mb-2 font-medium">结单与处理结果</p>
+              <p className="mb-2 font-medium">{t('adminRepairRequest.drawer.resultSection')}</p>
               <Descriptions
                 column={1}
                 items={[
                   {
                     key: 'handlingResult',
-                    label: '处理结果',
-                    children: summary.state.detail.handlingResult
-                      ? REPAIR_HANDLING_RESULT_LABELS[summary.state.detail.handlingResult]
-                      : '未记录',
+                    label: t('adminRepairRequest.detail.handlingResult'),
+                    children: enumLabel(
+                      summary.state.detail.handlingResult,
+                      HANDLING_RESULT_MESSAGE_KEYS,
+                      t,
+                    ),
                   },
                   {
                     key: 'handlingStatus',
-                    label: '处理状态',
-                    children: summary.state.detail.handlingStatus
-                      ? REPAIR_HANDLING_STATUS_LABELS[summary.state.detail.handlingStatus]
-                      : '未记录',
+                    label: t('adminRepairRequest.detail.handlingStatus'),
+                    children: enumLabel(
+                      summary.state.detail.handlingStatus,
+                      HANDLING_STATUS_MESSAGE_KEYS,
+                      t,
+                    ),
                   },
                   {
                     key: 'latestResolutionStatus',
-                    label: '最后回复状态',
-                    children: summary.state.detail.latestResolutionStatus
-                      ? RESOLUTION_STATUS_LABELS[summary.state.detail.latestResolutionStatus]
-                      : '未记录',
+                    label: t('adminRepairRequest.detail.latestResolutionStatus'),
+                    children: enumLabel(
+                      summary.state.detail.latestResolutionStatus,
+                      RESOLUTION_MESSAGE_KEYS,
+                      t,
+                    ),
                   },
                   {
                     key: 'closureStatus',
-                    label: '结单状态',
+                    label: t('adminRepairRequest.detail.closureStatus'),
                     children: (() => {
                       const closureState = resolveRepairClosureState(
                         summary.state.detail.closureStatus,
                         summary.state.detail.closedAt,
                       );
                       return closureState === 'CLOSED'
-                        ? '已结单'
+                        ? t('adminRepairRequest.detail.closed')
                         : closureState === 'OPEN'
-                          ? '未结单'
-                          : '结单状态未知（数据缺失）';
+                          ? t('adminRepairRequest.detail.open')
+                          : t('adminRepairRequest.drawer.unknownMissing');
                     })(),
                   },
                   {
                     key: 'closedAt',
-                    label: '结单时间',
+                    label: t('adminRepairRequest.detail.closedAt'),
                     children: summary.state.detail.closedAt
                       ? formatDateTimeText(summary.state.detail.closedAt)
                       : '—',
                   },
                   {
                     key: 'closureReason',
-                    label: '结单原因',
+                    label: t('adminRepairRequest.detail.closureReason'),
                     children: summary.state.detail.closureReason || '—',
                   },
                 ]}
@@ -640,9 +724,11 @@ export function AdminRepairRequestsTab({
             <Divider style={{ marginBlock: 0 }} />
 
             <div>
-              <p className="mb-2 font-medium">内部维修过程</p>
+              <p className="mb-2 font-medium">{t('adminRepairRequest.detail.process')}</p>
               {summary.state.detail.processEntries.length === 0 ? (
-                <p className="text-text-tertiary text-sm">暂无已提交过程。</p>
+                <p className="text-text-tertiary text-sm">
+                  {t('adminRepairRequest.detail.processEmpty')}
+                </p>
               ) : (
                 <div className="flex flex-col gap-3">
                   {summary.state.detail.processEntries.map((entry) => (
@@ -650,17 +736,25 @@ export function AdminRepairRequestsTab({
                       <div className="mb-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-[var(--text-secondary)]">
                         <Tag>v{entry.versionNo}</Tag>
                         <span>{formatDateTimeText(entry.createdAt)}</span>
-                        <span>时间来源 {entry.timeSource === 'SERVER' ? '服务端' : '人工'}</span>
+                        <span>
+                          {t('adminRepairRequest.detail.timeSource')}{' '}
+                          {entry.timeSource === 'SERVER'
+                            ? t('adminRepairRequest.detail.server')
+                            : t('adminRepairRequest.detail.manual')}
+                        </span>
                         {entry.file ? (
                           <span>
-                            原件：{entry.file.originalFilename}（{entry.file.byteSize} 字节）
+                            {t('adminRepairRequest.revisionModal.original')}
+                            {entry.file.originalFilename}（{entry.file.byteSize}{' '}
+                            {t('adminRepairRequest.detail.bytes')}）
                           </span>
                         ) : null}
                       </div>
                       <p className="whitespace-pre-wrap text-sm">{entry.operationText}</p>
                       {entry.testResult ? (
                         <p className="text-text-secondary mt-1 text-xs">
-                          测试结果：{entry.testResult}
+                          {t('adminRepairRequest.drawer.testResult')}
+                          {entry.testResult}
                         </p>
                       ) : null}
                     </div>
@@ -672,9 +766,11 @@ export function AdminRepairRequestsTab({
             <Divider style={{ marginBlock: 0 }} />
 
             <div>
-              <p className="mb-2 font-medium">客户回复</p>
+              <p className="mb-2 font-medium">{t('adminRepairRequest.detail.customerReplies')}</p>
               {summary.state.detail.responses.length === 0 ? (
-                <p className="text-text-tertiary text-sm">暂无客户可见回复。</p>
+                <p className="text-text-tertiary text-sm">
+                  {t('adminRepairRequest.detail.repliesEmpty')}
+                </p>
               ) : (
                 <div className="flex flex-col gap-2">
                   {summary.state.detail.responses.map((response) => (
@@ -685,8 +781,8 @@ export function AdminRepairRequestsTab({
                       <div className="text-text-secondary mb-1 flex flex-wrap items-center gap-x-3 text-xs">
                         <span>{response.engineerNickname}</span>
                         <span>{formatDateTimeText(response.createdAt)}</span>
-                        <Tag color={response.resolutionStatus === 'RESOLVED' ? 'green' : 'blue'}>
-                          {RESOLUTION_STATUS_LABELS[response.resolutionStatus]}
+                        <Tag color={response.resolutionStatus === 'RESOLVED' ? 'blue' : 'blue'}>
+                          {enumLabel(response.resolutionStatus, RESOLUTION_MESSAGE_KEYS, t)}
                         </Tag>
                       </div>
                       <p className="whitespace-pre-wrap text-sm">{response.responseText}</p>
@@ -699,9 +795,11 @@ export function AdminRepairRequestsTab({
             <Divider style={{ marginBlock: 0 }} />
 
             <div>
-              <p className="mb-2 font-medium">修订历史</p>
+              <p className="mb-2 font-medium">{t('adminRepairRequest.drawer.revisionHistory')}</p>
               {summary.state.detail.revisions.length === 0 ? (
-                <p className="text-text-tertiary text-sm">暂无修订记录。</p>
+                <p className="text-text-tertiary text-sm">
+                  {t('adminRepairRequest.drawer.revisionEmpty')}
+                </p>
               ) : (
                 <div className="flex flex-col gap-2">
                   {summary.state.detail.revisions.map((revision) => (

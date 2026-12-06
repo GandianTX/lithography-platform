@@ -2,7 +2,8 @@
 
 import { useCallback, useEffect, useReducer, useRef } from 'react';
 
-import { isGraphQLIngressError } from '@/shared/graphql';
+import { isGraphQLIngressError, localizedIngressUserMessage } from '@/shared/graphql';
+import { translateNow } from '@/shared/i18n';
 
 import type { ReferenceDocumentDetail } from '../infrastructure/reference-document.types';
 import {
@@ -41,12 +42,9 @@ type ReferenceDocumentDetailAction =
 
 function toDetailUserMessage(error: unknown): string {
   return isGraphQLIngressError(error)
-    ? error.userMessage
-    : '历史维修记录详情加载失败，请稍后重试。';
+    ? localizedIngressUserMessage(error)
+    : translateNow('pendingOwnership.error.detailLoadFailed');
 }
-
-/** 非法路由参数的统一文案：与后端统一 NOT_FOUND 口径一致，不区分原因 */
-const INVALID_ID_NOT_FOUND_MESSAGE = '历史维修记录不存在或不可查看。';
 
 function referenceDocumentDetailReducer(
   state: ReferenceDocumentDetailState,
@@ -79,7 +77,7 @@ function referenceDocumentDetailReducer(
       return {
         status: 'not-found',
         requestSeq: action.requestSeq,
-        message: INVALID_ID_NOT_FOUND_MESSAGE,
+        message: translateNow('pendingOwnership.error.notFound'),
       };
   }
 }

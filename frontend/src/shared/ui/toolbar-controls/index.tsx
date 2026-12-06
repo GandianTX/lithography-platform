@@ -2,6 +2,8 @@
 
 import type { ReactNode } from 'react';
 
+import { useI18n } from '@/shared/i18n';
+
 // 跨页共享的中性工具控件（PR4 收口）：「主搜索 + 工具按钮」是工程师维修申请列表
 // 与知识库页共用的控件级外观，中性基座规则见 index.css「跨页共享的中性工具控件」区段。
 //
@@ -40,6 +42,7 @@ export function ToolbarSearchField({
   placeholder,
   value,
 }: ToolbarSearchFieldProps) {
+  const { t } = useI18n();
   return (
     <label className={joinClassNames('toolbar-search', className)}>
       <svg aria-hidden="true" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -58,7 +61,7 @@ export function ToolbarSearchField({
       />
       {value ? (
         <button
-          aria-label={clearLabel ?? `清除${placeholder}`}
+          aria-label={clearLabel ?? t('p07.common.clearWithPlaceholder', { value: placeholder })}
           className={joinClassNames('toolbar-search-clear', clearClassName)}
           type="button"
           onClick={() => onChange('')}

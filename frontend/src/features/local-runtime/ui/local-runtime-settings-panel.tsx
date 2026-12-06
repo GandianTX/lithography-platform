@@ -429,6 +429,7 @@ function CompanySettingBlock({
           label: t('local-settings.companies.backupEnabled'),
           children: writable ? (
             <Switch
+              aria-label={t('local-settings.companies.backupEnabled')}
               checked={company.backupEnabled}
               loading={savingKey === `${company.organizationId}:local`}
               onChange={(checked) => onToggle({ backupEnabled: checked })}
@@ -451,6 +452,7 @@ function CompanySettingBlock({
           label: t('local-settings.companies.autoUpload'),
           children: writable ? (
             <Switch
+              aria-label={t('local-settings.companies.autoUpload')}
               checked={company.autoUploadEnabled}
               loading={savingKey === `${company.organizationId}:cloud`}
               onChange={(checked) => onToggle({ autoUploadEnabled: checked })}

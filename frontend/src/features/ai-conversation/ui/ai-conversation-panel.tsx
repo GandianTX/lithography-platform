@@ -127,7 +127,7 @@ export function AiConversationPanel(props: AiConversationPanelProps) {
         </div>
 
         <div className="ai-panel-work-order">
-          <Text className="ai-panel-work-order-label" type="secondary">
+          <Text className="ai-panel-work-order-label" strong>
             {t('ai.panel.workOrderLabel')}
           </Text>
           <div className="ai-work-order-select">
@@ -157,19 +157,15 @@ export function AiConversationPanel(props: AiConversationPanelProps) {
               value={selectedWorkOrder ?? undefined}
             />
           </div>
-          <Text
-            className="ai-work-order-hint"
-            title={
-              conversation !== null
-                ? t('ai.panel.workOrderLockedHint')
-                : t('ai.panel.workOrderStandaloneHint')
-            }
-            type="secondary"
-          >
-            {conversation !== null
-              ? t('ai.panel.workOrderLockedHint')
-              : t('ai.panel.workOrderStandaloneHint')}
-          </Text>
+          {conversation !== null ? (
+            <Text
+              className="ai-work-order-hint"
+              title={t('ai.panel.workOrderLockedHint')}
+              type="secondary"
+            >
+              {t('ai.panel.workOrderLockedHint')}
+            </Text>
+          ) : null}
         </div>
       </div>
 
@@ -187,7 +183,12 @@ export function AiConversationPanel(props: AiConversationPanelProps) {
         {/* 未知态的解除入口不依赖错误文案：即便别的操作清空了提示，
             「继续发送 / 放弃本次」也必须始终可见，否则用户会被困在无法解除的未知态。 */}
         {props.errorMessage !== null || props.createUnknown ? (
-          <div className="ai-compose-alert" role="alert">
+          <div
+            className={
+              props.createUnknown ? 'ai-compose-alert' : 'ai-compose-alert ai-compose-alert--toast'
+            }
+            role="alert"
+          >
             {props.errorMessage}
             {props.createUnknown ? (
               // 结果未知：会话列表无法证明本次创建是否成功，服务端仍可能完成该请求。
@@ -239,7 +240,6 @@ export function AiConversationPanel(props: AiConversationPanelProps) {
             disabled={!props.canExportPdf || props.exporting}
             loading={props.exporting}
             onClick={props.onExportPdf}
-            size="small"
           >
             {t('ai.panel.exportPdf')}
           </Button>
@@ -427,7 +427,7 @@ function TurnBlock({ turn, activeQuestionUuid, retrying, onRetry, onRefresh }: T
 
 function tagColor(status: AiMessageAnalysisStatus): string {
   if (status === 'SUCCEEDED') {
-    return 'green';
+    return 'blue';
   }
   if (status === 'FAILED') {
     return 'red';

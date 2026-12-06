@@ -5,6 +5,7 @@ import { useNavigate, useParams } from 'react-router';
 
 import { AdminRepairRequestDetailPanel } from '@/features/admin-document-database';
 
+import { useI18n } from '@/shared/i18n';
 import { PageHeader } from '@/shared/ui/page-header';
 
 /**
@@ -14,6 +15,7 @@ import { PageHeader } from '@/shared/ui/page-header';
  * 本页只负责路由参数解析与返回列表，不新增管理员附件写能力。
  */
 export function AdminOrderDetailPage() {
+  const { t } = useI18n();
   const navigate = useNavigate();
   const { requestId } = useParams<{ requestId: string }>();
   const parsedId = Number(requestId);
@@ -22,9 +24,9 @@ export function AdminOrderDetailPage() {
   return (
     <div className="kb-page">
       <PageHeader
-        description="查看工单基础信息、处理结果、内部过程、客户回复与修订历史；修订后重新读取服务端详情。"
+        description={t('adminOrders.detail.description')}
         eyebrow="Work Orders"
-        title="维修申请详情"
+        title={t('adminOrders.detail.title')}
         variant="knowledge-base"
       />
       {validId ? (
@@ -33,7 +35,7 @@ export function AdminOrderDetailPage() {
           requestId={parsedId}
         />
       ) : (
-        <Alert showIcon title="工单编号无效，请返回工单管理重新选择。" type="error" />
+        <Alert showIcon title={t('adminOrders.detail.invalidId')} type="error" />
       )}
     </div>
   );

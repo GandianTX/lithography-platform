@@ -33,11 +33,24 @@ type RepairRequestFormValues = {
  * 字段小标题 + 短提示（2026-09-30 复审：提示与字段一一对应、就近挂在标题旁，
  * 不再集中成独立右栏；提示文本从属于小标题，低强调展示）。
  */
-function FieldLabel({ hint, title }: { hint: string; title: string }) {
+function FieldLabel({
+  hint,
+  plainHint = false,
+  title,
+}: {
+  hint: string;
+  /** 字数限制等辅助说明在 Demo 中为纯文本（无底色与左线），与业务规则提示区分 */
+  plainHint?: boolean;
+  title: string;
+}) {
   return (
     <span className="repair-request-field-label">
       <span>{title}</span>
-      <span className="repair-request-field-hint">{hint}</span>
+      <span
+        className={`repair-request-field-hint${plainHint ? ' repair-request-field-hint--plain' : ' repair-request-field-rule'}`}
+      >
+        {hint}
+      </span>
     </span>
   );
 }
@@ -286,6 +299,7 @@ export function RepairRequestForm({ onCreated, onViewCreated }: RepairRequestFor
             rules={[{ message: t('repairForm.modelRequired'), required: true }]}
           >
             <Select
+              aria-label={t('repairForm.modelLabel')}
               disabled={!modelsLoaded}
               loading={modelsState.status === 'loading'}
               options={
@@ -316,6 +330,7 @@ export function RepairRequestForm({ onCreated, onViewCreated }: RepairRequestFor
           label={
             <FieldLabel
               hint={t('repairForm.errorCodeHint', { max: ERROR_CODE_MAX_LENGTH })}
+              plainHint
               title={t('repairForm.errorCodeLabel')}
             />
           }
@@ -338,6 +353,7 @@ export function RepairRequestForm({ onCreated, onViewCreated }: RepairRequestFor
           label={
             <FieldLabel
               hint={t('repairForm.descriptionHint', { max: FAULT_DESCRIPTION_MAX_LENGTH })}
+              plainHint
               title={t('repairForm.descriptionLabel')}
             />
           }
@@ -400,6 +416,7 @@ export function RepairRequestForm({ onCreated, onViewCreated }: RepairRequestFor
           rules={[{ message: t('repairForm.serviceOrgRequired'), required: true }]}
         >
           <Select
+            aria-label={t('repairForm.serviceOrgLabel')}
             disabled={!serviceOrgsReady}
             filterOption={false}
             loading={serviceOrgsState.status === 'loading'}

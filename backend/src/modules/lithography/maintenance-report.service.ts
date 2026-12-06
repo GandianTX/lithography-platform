@@ -626,6 +626,7 @@ function toRepairRequestWriteContext(entity: RepairRequestEntity): RepairRequest
     isAccepted: entity.isAccepted,
     deprecated: entity.deprecated,
     ownerOrganizationId: entity.ownerOrganizationId ?? null,
+    serviceOrganizationId: entity.serviceOrganizationId ?? null,
     closureStatus: entity.closureStatus ?? null,
     closedAt: entity.closedAt ?? null,
     handlingResult: entity.handlingResult ?? null,

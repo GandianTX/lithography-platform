@@ -3,6 +3,7 @@
 import { AdminCompanyManagementPanel } from '@/features/admin-company-management';
 import { sampleCurrentAuthSessionIdentity, useAuthSession } from '@/features/auth-session';
 
+import { useI18n } from '@/shared/i18n';
 import { PageHeader } from '@/shared/ui/page-header';
 
 /**
@@ -12,6 +13,7 @@ import { PageHeader } from '@/shared/ui/page-header';
  * 等级缺失时按只读名称名单降级，服务端仍会独立拒绝越权调用。
  */
 export function AdminCompaniesPage() {
+  const { t } = useI18n();
   const sessionState = useAuthSession();
   const adminLevel = sessionState.session?.adminLevel ?? null;
   const identity = sampleCurrentAuthSessionIdentity();
@@ -21,9 +23,9 @@ export function AdminCompaniesPage() {
   return (
     <div className="page-stack">
       <PageHeader
-        description="维护公司档案、启用状态与维修服务资格。"
+        description={t('adminPage.companies.description')}
         eyebrow="Company Management"
-        title="公司档案"
+        title={t('adminPage.companies.title')}
       />
 
       {/* 身份/等级变化即重挂载：在途请求与短生命周期凭据 state 一并丢弃 */}
