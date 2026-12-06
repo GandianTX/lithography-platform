@@ -174,8 +174,8 @@ describe('ChangePasswordForm 客户端拦截', () => {
     fireEvent.click(getSubmitButton());
 
     expect(await screen.findByText('请输入当前密码')).toBeInTheDocument();
-    expect(screen.getByText('请输入新密码')).toBeInTheDocument();
-    expect(screen.getByText('请再次输入新密码')).toBeInTheDocument();
+    expect(await screen.findByText('请输入新密码')).toBeInTheDocument();
+    expect(await screen.findByText('请再次输入新密码')).toBeInTheDocument();
     expect(onSubmit).not.toHaveBeenCalled();
   });
 
