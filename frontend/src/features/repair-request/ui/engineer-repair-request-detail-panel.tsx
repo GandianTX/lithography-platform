@@ -411,7 +411,7 @@ export function EngineerRepairRequestDetailPanel({
   const canReply = viewStatus === 'MINE' && canHandleAsEngineer && !writeBlocked;
   const readOnlyHint =
     viewStatus === 'MINE' && writeBlocked
-      ? '工单已结单，内部维修过程与回复均为只读。'
+      ? t('p07.engineerDetail.closedReadOnlyHint')
       : !canAccept && !canReply
         ? !canHandleAsEngineer
           ? t('engineerDetail.readOnlyEngineer')
@@ -605,7 +605,7 @@ export function EngineerRepairRequestDetailPanel({
 
           {canReply ? (
             <div className="mt-4 flex flex-col gap-2 border-t border-border pt-4">
-              <div className="font-medium text-sm">追加处理回复</div>
+              <div className="font-medium text-sm">{t('engineerDetail.appendReply')}</div>
               <EngineerResponseForm
                 key={`response:${scopeKeyValue}`}
                 lastResult={lastCreateResponseResult}
@@ -619,7 +619,7 @@ export function EngineerRepairRequestDetailPanel({
         </PanelSection>
 
         {canAccept ? (
-          <PanelSection title="接单">
+          <PanelSection title={t('engineerDetail.accept')}>
             <div className="flex flex-col gap-4">
               <AcceptFeedbackAlert result={lastAcceptResult} />
               <div className="flex flex-col gap-2">

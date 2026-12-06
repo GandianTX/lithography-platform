@@ -15,7 +15,8 @@
 
 import { useCallback, useRef, useState } from 'react';
 
-import { isGraphQLIngressError } from '@/shared/graphql';
+import { isGraphQLIngressError, localizedIngressUserMessage } from '@/shared/graphql';
+import { translateNow } from '@/shared/i18n';
 
 import { fetchAdminEngineerRegistrationDetail } from '../infrastructure/admin-engineer-approval-adapter';
 
@@ -33,7 +34,7 @@ export type AdminEngineerRegistrationDetailSession = {
   readonly sessionSeq: number;
 };
 
-const FALLBACK_MESSAGE = '注册申请详情加载失败，请稍后重试。';
+const FALLBACK_MESSAGE_KEY = 'adminEngineerApproval.error.detailLoadFailed' as const;
 
 export function useAdminEngineerRegistrationDetail() {
   const [state, setState] = useState<AdminEngineerRegistrationDetailState>({ status: 'idle' });
@@ -71,7 +72,9 @@ export function useAdminEngineerRegistrationDetail() {
 
       setState({
         applicationId,
-        message: isGraphQLIngressError(error) ? error.userMessage : FALLBACK_MESSAGE,
+        message: isGraphQLIngressError(error)
+          ? localizedIngressUserMessage(error)
+          : translateNow(FALLBACK_MESSAGE_KEY),
         status: 'failed',
       });
     }

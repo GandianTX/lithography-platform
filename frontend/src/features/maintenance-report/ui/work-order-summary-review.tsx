@@ -17,7 +17,7 @@
 // - 打开页面、滚动与查看不创建报告。
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Alert, Button, Card, Space, Spin, Tag, Typography } from 'antd';
+import { Alert, Button, Card, Dropdown, Modal, Space, Spin, Tag, Tooltip, Typography } from 'antd';
 import { useNavigate } from 'react-router';
 
 import { isGraphQLIngressError, readGraphQLErrorDetail } from '@/shared/graphql';
@@ -234,6 +234,7 @@ function SummaryReviewBody({
   const currentVersionNo = report?.report.currentVersionNo ?? 0;
 
   const [submitting, setSubmitting] = useState(false);
+  const [confirmingSubmit, setConfirmingSubmit] = useState(false);
   const [submitError, setSubmitError] = useState<{
     message: string;
     sourceConflict: boolean;
@@ -438,14 +439,47 @@ function SummaryReviewBody({
       ? '—'
       : t(HANDLING_LABEL_KEYS[handlingResult as ReportHandlingResult]);
 
+  const exportDisabled = exportingFormat !== null;
+  const exportHint = canEdit
+    ? t('maintenanceReport.export.currentFormHint')
+    : t('maintenanceReport.export.frozenHint');
+
   return (
     <Space orientation="vertical" size="large" style={{ width: '100%' }}>
       <PageHeader
         description={t('maintenanceReport.summaryReview.readOnlyNote')}
         extra={
-          <Button onClick={() => void navigate(WORK_ORDER_SUMMARIES_PATH)}>
-            {t('maintenanceReport.backToList')}
-          </Button>
+          <Space>
+            <Tooltip title={exportHint}>
+              <Dropdown
+                menu={{
+                  items: [
+                    {
+                      disabled: exportDisabled,
+                      key: 'DOCX',
+                      label: t('maintenanceReport.export.word'),
+                    },
+                    {
+                      disabled: exportDisabled,
+                      key: 'PDF',
+                      label: t('maintenanceReport.export.pdf'),
+                    },
+                  ],
+                  onClick: ({ key }) => {
+                    void handleExport(key as MaintenanceReportExportFormat);
+                  },
+                }}
+                trigger={['click']}
+              >
+                <Button disabled={exportDisabled} loading={exportingFormat !== null}>
+                  {t('maintenanceReport.export.label')}
+                </Button>
+              </Dropdown>
+            </Tooltip>
+            <Button onClick={() => void navigate(WORK_ORDER_SUMMARIES_PATH)}>
+              {t('maintenanceReport.backToList')}
+            </Button>
+          </Space>
         }
         title={t('maintenanceReport.summaryReview.title')}
       />
@@ -458,25 +492,6 @@ function SummaryReviewBody({
           {report === null ? null : (
             <Tag>{t(`maintenanceReport.status.${report.report.status}` as MessageKey)}</Tag>
           )}
-          <Button
-            disabled={exportingFormat !== null}
-            loading={exportingFormat === 'DOCX'}
-            onClick={() => void handleExport('DOCX')}
-          >
-            {t('maintenanceReport.export.word')}
-          </Button>
-          <Button
-            disabled={exportingFormat !== null}
-            loading={exportingFormat === 'PDF'}
-            onClick={() => void handleExport('PDF')}
-          >
-            {t('maintenanceReport.export.pdf')}
-          </Button>
-          <Typography.Text type="secondary">
-            {canEdit
-              ? t('maintenanceReport.export.currentFormHint')
-              : t('maintenanceReport.export.frozenHint')}
-          </Typography.Text>
         </Space>
         {exportError === null ? null : <Alert showIcon title={exportError} type="error" />}
       </Space>
@@ -607,20 +622,38 @@ function SummaryReviewBody({
       </Card>
 
       {canEdit ? (
-        <Space wrap>
+        <div className="work-order-summary-submit-actions">
+          <span className="polish-scope-note maintenance-report-submit-note">
+            <Typography.Text type="secondary">
+              {t('maintenanceReport.summaryReview.submitNote')}
+            </Typography.Text>
+          </span>
           <Button
-            danger
             disabled={aiSubmitBlocked}
             loading={submitting}
-            onClick={() => void handleFormalSubmit()}
+            onClick={() => setConfirmingSubmit(true)}
+            type="primary"
           >
             {submitting ? t('maintenanceReport.submitting') : t('maintenanceReport.submitFormal')}
           </Button>
-          <Typography.Text type="secondary">
-            {t('maintenanceReport.summaryReview.submitNote')}
-          </Typography.Text>
-        </Space>
+        </div>
       ) : null}
+
+      <Modal
+        cancelText={t('maintenanceReport.cancel')}
+        destroyOnHidden
+        okText={t('maintenanceReport.submitFormal')}
+        okButtonProps={{ danger: true, loading: submitting }}
+        onCancel={() => setConfirmingSubmit(false)}
+        onOk={() => {
+          setConfirmingSubmit(false);
+          void handleFormalSubmit();
+        }}
+        open={confirmingSubmit}
+        title={t('maintenanceReport.submitConfirmTitle')}
+      >
+        {t('maintenanceReport.submitConfirmBody')}
+      </Modal>
     </Space>
   );
 }

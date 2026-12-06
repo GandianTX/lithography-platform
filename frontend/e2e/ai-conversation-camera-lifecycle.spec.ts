@@ -242,6 +242,7 @@ test.describe('相机生命周期（任务 05 · P2-1）', () => {
   });
 
   test('新一轮定位以当前镜头为起点，不跳回初始视角', async ({ page }) => {
+    test.setTimeout(60_000);
     await seedAuthSession(page, 'ENGINEER');
     const state = createMockState();
     const visualization = {

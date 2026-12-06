@@ -10,8 +10,8 @@
 // 数值源 frontend/docs/gkj-visual-baseline.md §6.3 / §6.6）：
 // - 整页骨架（本轮范围变更）：`/reference-documents` 精确列表路由对齐 gkj 知识库页整页骨架——
 //   页头 top 70.5±0.5px / 高 67px、真实汇总条 top 157.5px / 高 67.5px / 下距 16px、
-//   列表卡 top 241±0.5px；工作区纯色 #f3f4f6 且取消 1280px 上限（1920 内容 x236 / w1658，
-//   1366/1440 左边界仍 236px）；
+//   2026-12-01 Demo：工作区纯色 #f5f8fa，取消 1280px 上限（1920 内容 x234 / w1662，
+//   1366/1440 左边界 234px）；
 // - 仍然不借用知识库整页变体：五类整页 kb modifier（与 PR3 回归探针 kbVariantNodes 同一集合）
 //   为 0，且不出现 .kb-card / .kb-table-scope / .kb-summary —— 两个路由取值同源、类名互不借用；
 // - 真实汇总条（S3）：三列分别取自列表 total、后端类型枚举与型号 query 条数，无演示字段；
@@ -28,16 +28,17 @@
 //   两端对齐，含「共 N 条」；24px 真实分页器点击目标不压缩；
 // - 1366×768 / 1440×900 / 1920×1080 与 375×667 均无整页横向滚动（横滚只允许发生在表格内部，
 //   基准 §6.4.4）；
-// - S3-5：标题 / 说明 / 原始文件名三列单行截断（ellipsis + 原生 title 全文），三列**分别**验证
-//   截断确实发生（scrollWidth > clientWidth）且不撑高行、不撑破页面，点击被截断单元格仍进入详情路由；
+// - F05：标题 / 说明 / 原始文件名按 Demo 完整换行显示（normal + overflow-wrap:anywhere），
+//   三列分别验证全文可见、无内容裁切、不撑破页面；原生 title 仍提供鼠标全文提示，卡片可键盘聚焦，
+//   点击标题仍进入详情路由；
 // - S3-7：本文件即 PR5「整页骨架对齐 + 类名互不借用」基准的可执行副本，
 //   数值取自 baseline §6.3 / §6.4.4 / §6.6，不改写 baseline §6 其他路由的既有断言。
 //
 // 截图与 JSON 写入 testInfo outputPath（frontend/test-results/...），由采集人复制归档到
 // docs/tmp/PR/PR5-证据（本地可追溯，不随 PR 提交）。
 //
-// GraphQL stub 与夹具（LIST_ITEMS / LONG_TEXT_ITEMS / LONG_TITLE / LONG_DESCRIPTION /
-// LONG_FILENAME）由 helpers/reference-document-mocks.ts 统一提供（PR5 S6 收口抽取），
+// GraphQL stub 与夹具（LIST_ITEMS / LONG_TEXT_ITEMS / LONG_TITLE / LONG_FILENAME）
+// 由 helpers/reference-document-mocks.ts 统一提供（PR5 S6 收口抽取），
 // 本文件只导入，不再持有第二份平行实现。
 
 import { expect, test } from '@playwright/test';
@@ -65,25 +66,21 @@ import {
 const PAGE_PATH = '/reference-documents';
 const ROLE = 'ENGINEER';
 
-/** 基准 §6.3 的紧凑数值（取自原型实测，不是当前实现自证） */
+/** 紧凑控件数值（取自原型实测，不是当前实现自证） */
 const SEARCH_HEIGHT = '36px';
 const SEARCH_RADIUS = '6px';
-const HEAD_CELL_HEIGHT = '35.5px';
-const HEAD_CELL_FONT_SIZE = '10px';
-const BODY_CELL_HEIGHT = '38.5px';
-const BODY_CELL_FONT_SIZE = '11px';
 // 卡底分页行（PR5 整页视觉计划 S4-2）：保留 24px 真实分页器，纵向 padding 收敛为 7.5px，
 // 使整行 border-box 高 39px（对齐原型 39px 卡底）；横向保持原型 16px。
 const FOOTER_PADDING = '7.5px 16px';
 const FOOTER_FONT_SIZE = '10px';
 
-/** PR5 整页视觉计划 §2 的整页坐标契约（1440×900，M 档） */
-const HEADER_TOP = 70.5;
-const HEADER_HEIGHT = 67;
-const CARD_TOP = 241;
+/** 2026-12-01 紫青成品整页坐标契约（1440×900，M 档）；旧 PR5/V44 值保留在历史提交。 */
+const HEADER_TOP = 80.5;
+const HEADER_HEIGHT = 123.671875;
+const CARD_TOP = 355.671875;
 const SUMMARY_HEIGHT = 67.5;
-const SUMMARY_BOTTOM_GAP = 16;
-const SUMMARY_TOP = HEADER_TOP + HEADER_HEIGHT + 20; // 70.5 + 67 + 20 = 157.5
+const SUMMARY_BOTTOM_GAP = 40;
+const SUMMARY_TOP = HEADER_TOP + HEADER_HEIGHT + 44; // 80.5 + 123.671875 + 44 = 248.171875
 
 /** PR3 回归探针 kbVariantNodes 的同一集合：整页知识库 modifier，独立资料页必须为 0。 */
 const PAGE_LEVEL_KB_MODIFIERS = [
@@ -180,27 +177,29 @@ test('独立资料列表整页对齐知识库骨架：页头/汇总条/列表卡
     });
     expect(cardStyles, '独立资料页卡壳必须与 .kb-card 同一套 token').toEqual({
       backgroundColor: 'rgb(255, 255, 255)',
-      borderColor: 'rgb(229, 231, 235)',
+      borderColor: 'rgb(224, 230, 237)',
       borderTopWidth: '1px',
-      borderRadius: '10px',
-      boxShadow: 'rgba(15, 23, 42, 0.05) 0px 1px 3px 0px',
+      borderRadius: '18px',
+      // 2026-12-01 Demo rgba(15,23,42,.035/.118)、rgba(16,24,40,.14) 的 color-mix 计算表示。
+      boxShadow:
+        'color(srgb 0.0431373 0.0705882 0.12549 / 0.035) 0px 2px 5px 0px, color(srgb 0.0431373 0.0705882 0.12549 / 0.118) 0px 16px 32px -10px, color(srgb 0.0392157 0.145098 0.25098 / 0.14) 0px 30px 60px -22px',
       overflow: 'hidden',
     });
 
-    // 卡内 AntD Table 顶角归零：顶角由外卡 10px 裁切（原型 .kb-table 无自身圆角）
+    // 第三轮分组卡片由外卡裁切；列表容器自身不加圆角，卡片使用 Demo 12px 圆角。
     expect(
       await page
-        .locator('.reference-library-table-scope .ant-table')
+        .locator('.reference-library-table-scope')
         .evaluate((el) => getComputedStyle(el).borderRadius),
-      '表格自身圆角必须归零（由外卡 10px 裁切）',
+      '分组列表容器自身不应再加圆角',
     ).toBe('0px');
     expect(
       await page
-        .locator('.reference-library-table-scope .ant-table-thead th')
+        .locator('.reference-library-table-scope .reference-grouped-item')
         .first()
-        .evaluate((el) => getComputedStyle(el).borderTopLeftRadius),
-      '表头首个单元格顶角必须归零',
-    ).toBe('0px');
+        .evaluate((el) => getComputedStyle(el).borderRadius),
+      '分组卡片圆角应为 12px',
+    ).toBe('12px');
 
     // 工具区几何：12px padding + 1px 底线；「筛选」按钮 36px / 6px
     const toolbar = page.locator('.reference-library-toolbar');
@@ -325,17 +324,17 @@ test('独立资料列表整页对齐知识库骨架：页头/汇总条/列表卡
       ).toBeLessThanOrEqual(0.5);
 
       // 工作区：纯色（取消通用渐变）+ 精确路由变体
-      expect(pageGeometry.workspaceBg, '资料列表工作区应为纯色 #f3f4f6').toBe('rgb(243, 244, 246)');
+      expect(pageGeometry.workspaceBg, '资料列表工作区应为纯色 #f5f8fa').toBe('rgb(245, 248, 250)');
 
-      // 内容左边界固定 236px（210 侧栏 + 26 工作区左 padding）；
-      // 1920 下取消 1280px 上限占满剩余宽度（1920 − 236 − 26 = 1658）
+      // 内容左边界固定 234px（210 侧栏 + 24 工作区左 padding）；
+      // 1920 下取消 1280px 上限占满剩余宽度（1920 − 234 − 24 = 1662）
       expect(
-        Math.abs(pageGeometry.main.left - 236),
-        `内容左边界应为 236px（实测 ${pageGeometry.main.left}px）`,
+        Math.abs(pageGeometry.main.left - 234),
+        `内容左边界应为 234px（实测 ${pageGeometry.main.left}px）`,
       ).toBeLessThanOrEqual(0.5);
       expect(
-        Math.abs(pageGeometry.main.width - (viewport.width - 262)),
-        `内容宽度应为视口 − 262px（实测 ${pageGeometry.main.width}px）`,
+        Math.abs(pageGeometry.main.width - (viewport.width - 258)),
+        `内容宽度应为视口 − 258px（实测 ${pageGeometry.main.width}px）`,
       ).toBeLessThanOrEqual(0.5);
 
       pageGeometrySnapshot = {
@@ -430,20 +429,14 @@ test('独立资料列表整页对齐知识库骨架：页头/汇总条/列表卡
       `表格与卡底分页之间不应有额外间距（实测 ${gapAfterTable}px）`,
     ).toBeLessThanOrEqual(0.5);
 
-    // 紧凑表格密度（基准 §6.3）
+    // 第三轮分组卡片密度：标题 15px / 字段值 13px（Demo 紧凑列表）。
     const scope = page.locator('.reference-library-table-scope');
     await expect(scope).toHaveCount(1);
-    const headCell = scope.locator('.ant-table-thead th').first();
-    expect(await headCell.evaluate((el) => getComputedStyle(el).height)).toBe(HEAD_CELL_HEIGHT);
-    expect(await headCell.evaluate((el) => getComputedStyle(el).fontSize)).toBe(
-      HEAD_CELL_FONT_SIZE,
-    );
-    // 正文行取真实数据行：AntD 在开启 scroll.x 时会先渲染一条 height:0 的测量行，不能用 tbody td 首个
-    const bodyCell = scope.locator('.ant-table-tbody tr.ant-table-row td.ant-table-cell').first();
-    expect(await bodyCell.evaluate((el) => getComputedStyle(el).height)).toBe(BODY_CELL_HEIGHT);
-    expect(await bodyCell.evaluate((el) => getComputedStyle(el).fontSize)).toBe(
-      BODY_CELL_FONT_SIZE,
-    );
+    const firstItem = scope.locator('.reference-grouped-item').first();
+    const titleNode = firstItem.locator('.reference-grouped-title');
+    const valueNode = firstItem.locator('.reference-grouped-value').first();
+    expect(await titleNode.evaluate((el) => getComputedStyle(el).fontSize)).toBe('15px');
+    expect(await valueNode.evaluate((el) => getComputedStyle(el).fontSize)).toBe('13px');
 
     // 卡底分页行：统计 + 紧凑分页两端对齐
     const footer = page.locator('.reference-library-card-footer');
@@ -550,9 +543,7 @@ test('独立资料列表整页对齐知识库骨架：页头/汇总条/列表卡
   console.log(`[visual-evidence] ${evidenceJson}`);
 });
 
-test('长标题 / 说明 / 原始文件名单行截断且详情入口仍可操作（PR5 S3-5）', async ({
-  page,
-}, testInfo) => {
+test('长标题 / 说明 / 原始文件名完整可见且详情入口仍可操作（F05）', async ({ page }, testInfo) => {
   test.setTimeout(180_000);
 
   const evidenceDir = testInfo.outputPath();
@@ -572,60 +563,105 @@ test('长标题 / 说明 / 原始文件名单行截断且详情入口仍可操�
 
     const scope = page.locator('.reference-library-table-scope');
     await expect(scope).toHaveCount(1);
-    // 三个长文本列（标题 / 说明 / 原始文件名）统一走 ellipsis
-    await expect(scope.locator('th.ant-table-cell-ellipsis')).toHaveCount(3);
+    // 2026-12-04 F05：Demo 分组列表按 normal + overflow-wrap:anywhere 展示完整字段。
+    const item = scope.locator('.reference-grouped-item').first();
+    const titleNode = item.locator('.reference-grouped-title');
+    const filenameNode = item
+      .locator('.reference-grouped-field')
+      .filter({ hasText: '原始文件名' })
+      .locator('.reference-grouped-value');
+    const descriptionNode = item
+      .locator('.reference-grouped-field')
+      .filter({ hasText: '文档说明' })
+      .locator('.reference-grouped-value');
 
-    const row = scope.locator('.ant-table-tbody tr.ant-table-row').first();
-    const ellipsisCells = row.locator('td.ant-table-cell-ellipsis');
-    await expect(ellipsisCells).toHaveCount(3);
+    await expect(titleNode).toHaveText(LONG_TITLE);
+    await expect(filenameNode).toHaveText(LONG_FILENAME);
+    await expect(descriptionNode).toHaveText(LONG_DESCRIPTION);
+    await expect(titleNode).toHaveAttribute('title', LONG_TITLE);
+    await expect(filenameNode).toHaveAttribute('title', LONG_FILENAME);
+    await expect(descriptionNode).toHaveAttribute('title', LONG_DESCRIPTION);
 
-    const cellStyles = await ellipsisCells.evaluateAll((cells) =>
-      cells.map((cell) => {
-        const style = getComputedStyle(cell);
+    const textStyles = await item.evaluate((card) => {
+      const title = card.querySelector<HTMLElement>('.reference-grouped-title');
+      const fieldValue = (label: string) =>
+        Array.from(card.querySelectorAll<HTMLElement>('.reference-grouped-field'))
+          .find((field) => field.textContent?.includes(label))
+          ?.querySelector<HTMLElement>('.reference-grouped-value');
+      const filename = fieldValue('原始文件名');
+      const description = fieldValue('文档说明');
+      const read = (element: HTMLElement) => {
+        const style = getComputedStyle(element);
         return {
           overflow: style.overflow,
-          textContent: cell.textContent ?? '',
+          overflowWrap: style.overflowWrap,
           textOverflow: style.textOverflow,
-          title: cell.getAttribute('title'),
           whiteSpace: style.whiteSpace,
+          wordBreak: style.wordBreak,
         };
-      }),
-    );
+      };
+      if (!title || !filename || !description) {
+        throw new Error('分组卡片缺少长标题、原始文件名或说明节点');
+      }
+      return {
+        description: read(description),
+        filename: read(filename),
+        title: read(title),
+      };
+    });
 
-    for (const [index, cell] of cellStyles.entries()) {
-      expect(cell.overflow, `第 ${index + 1} 个长文本列 overflow`).toBe('hidden');
-      expect(cell.textOverflow, `第 ${index + 1} 个长文本列 text-overflow`).toBe('ellipsis');
-      expect(cell.whiteSpace, `第 ${index + 1} 个长文本列 white-space`).toBe('nowrap');
-      // 原生 title 属性必须存在（与下一行精确值断言互补：此处只保证不缺失，不假设
-      // 「渲染文本 == 原始值」——说明列 null 渲染为「—」、文件名 null 渲染为「纯文本」）
-      expect(cell.title, `第 ${index + 1} 个长文本列原生 title 不应缺失`).toBeTruthy();
+    const expectedTextStyle = {
+      overflow: 'visible',
+      overflowWrap: 'anywhere',
+      textOverflow: 'clip',
+      whiteSpace: 'normal',
+      wordBreak: 'break-word',
+    };
+    for (const [fieldName, style] of Object.entries(textStyles)) {
+      expect(style, `${fieldName} 应与 Demo 长文本换行样式一致`).toEqual(expectedTextStyle);
     }
-    expect(cellStyles.map((cell) => cell.title)).toEqual([
-      LONG_TITLE,
-      LONG_DESCRIPTION,
-      LONG_FILENAME,
-    ]);
 
-    // 截断必须真的发生：三列**分别**测量内容宽 > 可见宽
-    //（P2-2 修复：此前只对标题列测量，却把结论写成「三列均已机械证明」）
-    const truncation = await ellipsisCells.evaluateAll((cells) =>
-      cells.map((cell) => ({
-        clientWidth: cell.clientWidth,
-        scrollWidth: cell.scrollWidth,
-      })),
-    );
-    for (const [index, cell] of truncation.entries()) {
+    const geometry = await item.evaluate((card) => {
+      const fieldValue = (label: string) =>
+        Array.from(card.querySelectorAll<HTMLElement>('.reference-grouped-field'))
+          .find((field) => field.textContent?.includes(label))
+          ?.querySelector<HTMLElement>('.reference-grouped-value');
+      const title = card.querySelector<HTMLElement>('.reference-grouped-title');
+      const filename = fieldValue('原始文件名');
+      const description = fieldValue('文档说明');
+      const read = (element: HTMLElement) => ({
+        clientHeight: element.clientHeight,
+        clientWidth: element.clientWidth,
+        scrollHeight: element.scrollHeight,
+        scrollWidth: element.scrollWidth,
+        text: element.textContent ?? '',
+      });
+      if (!title || !filename || !description) {
+        throw new Error('分组卡片缺少长标题、原始文件名或说明节点');
+      }
+      return {
+        card: read(card as HTMLElement),
+        description: read(description),
+        filename: read(filename),
+        title: read(title),
+      };
+    });
+    for (const fieldName of ['title', 'filename', 'description'] as const) {
+      const field = geometry[fieldName];
       expect(
-        cell.scrollWidth,
-        `第 ${index + 1} 个长文本列应真的被截断（内容宽 > 可见宽）`,
-      ).toBeGreaterThan(cell.clientWidth);
+        field.scrollWidth,
+        `${viewport.label} ${fieldName} 不应出现横向内容裁切`,
+      ).toBeLessThanOrEqual(field.clientWidth + 1);
+      expect(
+        field.scrollHeight,
+        `${viewport.label} ${fieldName} 不应出现纵向内容裁切`,
+      ).toBeLessThanOrEqual(field.clientHeight + 1);
     }
-    const titleCell = ellipsisCells.first();
+    expect(geometry.card.scrollWidth).toBeLessThanOrEqual(geometry.card.clientWidth + 1);
 
-    // 单行截断不撑高行：仍保持基准 §6.3 的 38.5px 正文行高
-    expect(await row.evaluate((el) => getComputedStyle(el).height)).toBe(BODY_CELL_HEIGHT);
+    await item.focus();
+    expect(await item.evaluate((element) => document.activeElement === element)).toBe(true);
 
-    // 整页仍无横向滚动（长文本不得撑破页面，基准 §6.4.4）
     const overflow = await page.evaluate(
       () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
     );
@@ -643,11 +679,11 @@ test('长标题 / 说明 / 原始文件名单行截断且详情入口仍可操�
     const png = readPngDimensions(pngPath);
     expect(png).toEqual({ height: viewport.height, width: viewport.width });
 
-    // 详情入口仍可操作：点击被截断的标题单元格仍进入详情路由
-    await titleCell.click();
+    // 详情入口仍可操作：点击完整标题仍进入详情路由
+    await titleNode.click();
     await expect(page).toHaveURL(new RegExp(`/reference-documents/${LONG_TEXT_ITEMS[0].id}$`));
 
-    evidence[viewport.label] = { capture, fileName, overflow, png, truncation };
+    evidence[viewport.label] = { capture, fileName, geometry, overflow, png, textStyles };
   }
 
   expect(new Set(captureShas).size, '四视口长文本截图必须共享同一 SHA').toBe(1);

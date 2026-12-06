@@ -125,20 +125,24 @@ describe('MyRecordsList', () => {
   });
 
   it(
-    // jsdom 对 antd 表格的可访问性查询开销使本用例（两次点击+跳转断言）约 5-7s，
-    // 按本文件既有口径放宽超时（已完成拆分定位，耗时为查询固有开销而非挂起）
-    '两类草稿续填直达任务 06 真实路由',
+    '操作列保留查看入口，草稿额外显示同列续填并直达任务 06 真实路由',
     { timeout: 20000 },
     async () => {
       renderThreeRecordsPage();
       expect(await screen.findByText('草稿记录')).toBeTruthy();
 
-      // 独立历史记录草稿：继续填写 → 任务 06 报告编辑器（同一报告 id）
-      fireEvent.click(screen.getByRole('button', { name: '继续填写' }));
-      expect(navigateMock).toHaveBeenCalledWith('/engineer/maintenance-records/960001');
+      // 每行都有「查看记录」；草稿额外在同列显示续填，正式记录不显示。
+      expect(screen.getAllByRole('button', { name: '查看记录' }).length).toBe(3);
+      const draftRow = screen.getByText('草稿记录').closest('tr') as HTMLElement;
+      const summaryRow = screen.getByText('工单总结草稿').closest('tr') as HTMLElement;
+      const formalRow = screen.getByText('正式记录').closest('tr') as HTMLElement;
+      expect(within(draftRow).getByRole('button', { name: '继续填写' })).toBeTruthy();
+      expect(within(summaryRow).getByRole('button', { name: '继续核对' })).toBeTruthy();
+      expect(within(formalRow).queryByRole('button', { name: '继续填写' })).toBeNull();
 
-      // 工单总结草稿：继续核对 → 任务 06 只读核对页（参数为来源工单 id）
-      fireEvent.click(screen.getByRole('button', { name: '继续核对' }));
+      fireEvent.click(within(draftRow).getByRole('button', { name: '继续填写' }));
+      expect(navigateMock).toHaveBeenCalledWith('/engineer/maintenance-records/960001');
+      fireEvent.click(within(summaryRow).getByRole('button', { name: '继续核对' }));
       expect(navigateMock).toHaveBeenCalledWith('/engineer/work-order-summaries/950001');
     },
   );
@@ -250,14 +254,13 @@ describe('MyRecordsList', () => {
     });
   });
 
-  it('管理员身份：草稿续填入口不可用且不跳转（后端写入口仅工程师，前端不伪造）', async () => {
+  it('管理员身份：列表不再渲染草稿续填入口（入口统一在详情页按权限判定）', async () => {
     mockPages(buildPage([buildItem({ id: 960001, status: 'DRAFT', currentVersionNo: 0 })]));
     render(<MyRecordsList activeRole="SUPER_ADMIN" />);
 
     expect(await screen.findByText('光刻机 Z 轴异常处理')).toBeTruthy();
-    const resume = screen.getByRole('button', { name: '继续填写' }) as HTMLButtonElement;
-    expect(resume.disabled).toBe(true);
-    fireEvent.click(resume);
+    expect(screen.queryByRole('button', { name: '继续填写' })).toBeNull();
+    expect(screen.queryByRole('button', { name: '继续核对' })).toBeNull();
     expect(navigateMock).not.toHaveBeenCalled();
   });
 

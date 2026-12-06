@@ -1,5 +1,7 @@
 // src/shared/ui/repair-request-status-labels.ts
 
+import type { MessageKey } from '@/shared/i18n';
+
 /**
  * 维修工单结单/处理状态的公共展示文案。
  *
@@ -17,25 +19,25 @@ export type RepairHandlingResultValue =
 
 export type RepairHandlingStatusValue = 'IN_PROGRESS' | 'COMPLETED' | 'UNRESOLVED';
 
-/** 五项结单处理结果中文全称（唯一文案真源） */
-export const REPAIR_HANDLING_RESULT_LABELS: Record<RepairHandlingResultValue, string> = {
-  FIXED: '故障修复',
-  PART_PURCHASED: '购买新部件',
-  PROVIDE_PLAN_SELF_EXECUTE: '提供维修方案由厂方自行执行',
-  INTERRUPTED: '因厂方或其他原因中断维修',
-  UNREPAIRABLE: '无法修复',
+/** 五项结单处理结果的唯一文案真源：枚举值不变，展示文案由 i18n 词条承载 */
+export const REPAIR_HANDLING_RESULT_LABELS: Record<RepairHandlingResultValue, MessageKey> = {
+  FIXED: 'status.handlingResult.FIXED',
+  PART_PURCHASED: 'status.handlingResult.PART_PURCHASED',
+  PROVIDE_PLAN_SELF_EXECUTE: 'status.handlingResult.PROVIDE_PLAN_SELF_EXECUTE',
+  INTERRUPTED: 'status.handlingResult.INTERRUPTED',
+  UNREPAIRABLE: 'status.handlingResult.UNREPAIRABLE',
 };
 
-/** 三态实际处理状态中文文案 */
-export const REPAIR_HANDLING_STATUS_LABELS: Record<RepairHandlingStatusValue, string> = {
-  IN_PROGRESS: '处理中',
-  COMPLETED: '已完成',
-  UNRESOLVED: '未解决',
+/** 三态实际处理状态的唯一文案真源 */
+export const REPAIR_HANDLING_STATUS_LABELS: Record<RepairHandlingStatusValue, MessageKey> = {
+  IN_PROGRESS: 'status.handlingStatus.IN_PROGRESS',
+  COMPLETED: 'status.handlingStatus.COMPLETED',
+  UNRESOLVED: 'status.handlingStatus.UNRESOLVED',
 };
 
 export const REPAIR_HANDLING_RESULT_OPTIONS = (
-  Object.entries(REPAIR_HANDLING_RESULT_LABELS) as [RepairHandlingResultValue, string][]
-).map(([value, label]) => ({ label, value }));
+  Object.entries(REPAIR_HANDLING_RESULT_LABELS) as [RepairHandlingResultValue, MessageKey][]
+).map(([value, labelKey]) => ({ label: labelKey, value }));
 
 /** 结单事实只由 closureStatus 表达；处理状态终结不得推断为已结单 */
 export function isRepairRequestClosed(closureStatus: string | null | undefined): boolean {

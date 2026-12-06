@@ -2,6 +2,7 @@
 
 import { AdminAiConversationsTab } from '@/features/admin-document-database';
 
+import { useI18n } from '@/shared/i18n';
 import { PageHeader } from '@/shared/ui/page-header';
 
 /**
@@ -15,12 +16,13 @@ import { PageHeader } from '@/shared/ui/page-header';
  * - 因此本页对一级与二级管理员同时开放，二级的数据范围由**服务端**按本公司裁决。
  */
 export function AdminAiConversationsPage() {
+  const { t } = useI18n();
   return (
     <div className="kb-page">
       <PageHeader
-        description="只读查看工程师 AI 会话与逐轮问答；一级管理员可见全部公司，二级管理员仅本公司。可导出固定版本 PDF。"
+        description={t('adminPage.conversations.description')}
         eyebrow="AI Diagnostics"
-        title="AI 会话记录"
+        title={t('adminPage.conversations.title')}
         variant="knowledge-base"
       />
       <AdminAiConversationsTab />

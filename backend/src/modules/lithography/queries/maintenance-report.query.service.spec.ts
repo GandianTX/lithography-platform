@@ -2,6 +2,7 @@
 
 /// <reference types="jest" />
 import type { Repository } from 'typeorm';
+import { DatabaseSync } from 'node:sqlite';
 
 import { MaintenanceReportQueryService } from './maintenance-report.query.service';
 
@@ -57,6 +58,77 @@ const buildRepositories = (reportFindOne: unknown = null) => ({
   version: createFakeRepository(),
   versionAttachment: createFakeRepository(),
   review: createFakeRepository(),
+});
+
+describe('工单总结候选的组织和接单人范围', () => {
+  it('旧工单回退归属公司，新工单只认服务公司，且均限本人接单', async () => {
+    const db = new DatabaseSync(':memory:');
+    try {
+      db.exec(`
+        CREATE TABLE request (id INTEGER, owner_organization_id INTEGER,
+          service_organization_id INTEGER, accepted_by_engineer_account_id INTEGER,
+          deprecated INTEGER, closure_status TEXT);
+        CREATE TABLE report (id INTEGER, repair_request_id INTEGER, status TEXT);
+        INSERT INTO request VALUES
+          (1, 10, NULL, 7, 0, 'CLOSED'),
+          (2, 20, 10, 7, 0, 'CLOSED'),
+          (3, 10, 20, 7, 0, 'CLOSED'),
+          (4, 10, NULL, 8, 0, 'CLOSED');
+      `);
+      const conditions: string[] = [];
+      const parameters: Record<string, string | number> = {};
+      const query = {
+        leftJoin: jest.fn().mockReturnThis(),
+        where: jest.fn().mockImplementation((condition: string, params: Record<string, number>) => {
+          conditions.push(condition);
+          Object.assign(parameters, params);
+          return query;
+        }),
+        andWhere: jest
+          .fn()
+          .mockImplementation((condition: string, params?: Record<string, unknown>) => {
+            conditions.push(condition);
+            if (params) {
+              for (const [key, value] of Object.entries(params)) {
+                parameters[key] =
+                  typeof value === 'boolean' ? Number(value) : (value as string | number);
+              }
+            }
+            return query;
+          }),
+        select: jest.fn().mockReturnThis(),
+        addSelect: jest.fn().mockReturnThis(),
+        orderBy: jest.fn().mockReturnThis(),
+        addOrderBy: jest.fn().mockReturnThis(),
+        offset: jest.fn().mockReturnThis(),
+        limit: jest.fn().mockReturnThis(),
+        getRawMany: jest.fn().mockImplementation(() =>
+          db
+            .prepare(
+              `SELECT request.id AS repairRequestId, 1 AS equipmentModelId
+            FROM request LEFT JOIN report ON report.repair_request_id = request.id
+            WHERE ${conditions.join(' AND ')} ORDER BY request.id`,
+            )
+            .all(parameters),
+        ),
+      };
+      const repositories = buildRepositories();
+      Object.assign(repositories.repairRequest, {
+        createQueryBuilder: jest.fn().mockReturnValue(query),
+      });
+      const result = await buildService(repositories).listWorkOrderSummaryCandidates({
+        engineerAccountId: 7,
+        ownerOrganizationId: 10,
+        pagination: { page: 1, pageSize: 10, withTotal: false },
+      });
+
+      // 1: 旧工单归属公司匹配；2: 新工单服务公司匹配。
+      // 3: 有其他服务公司时不能回退归属公司；4: 他人接单不能进入列表。
+      expect(result.items.map((item) => item.repairRequestId)).toEqual([1, 2]);
+    } finally {
+      db.close();
+    }
+  });
 });
 
 describe('MaintenanceReportQueryService 授权范围读取', () => {

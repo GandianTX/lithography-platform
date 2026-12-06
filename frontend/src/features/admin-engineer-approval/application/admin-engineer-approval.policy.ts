@@ -7,6 +7,8 @@
  * 本文件只决定**前端呈现口径**与拒绝原因的前置校验。
  */
 
+import { type MessageKey, translateNow } from '@/shared/i18n';
+
 import type { AdminEngineerRegistrationStatus } from './admin-engineer-approval.types';
 
 /** 审核意见长度上限与后端 `registration-input.normalize.ts` 的 2000 保持一致 */
@@ -18,11 +20,15 @@ export const ADMIN_ENGINEER_STATUS_OPTIONS: readonly AdminEngineerRegistrationSt
   'REJECTED',
 ];
 
-export const ADMIN_ENGINEER_STATUS_LABELS: Record<AdminEngineerRegistrationStatus, string> = {
-  PENDING: '待审核',
-  APPROVED: '已通过',
-  REJECTED: '已拒绝',
+const STATUS_MESSAGE_KEYS: Record<AdminEngineerRegistrationStatus, MessageKey> = {
+  PENDING: 'adminEngineerApproval.status.PENDING',
+  APPROVED: 'adminEngineerApproval.status.APPROVED',
+  REJECTED: 'adminEngineerApproval.status.REJECTED',
 };
+
+export function adminEngineerStatusLabel(status: AdminEngineerRegistrationStatus): string {
+  return translateNow(STATUS_MESSAGE_KEYS[status]);
+}
 
 export const ADMIN_ENGINEER_STATUS_COLORS: Record<AdminEngineerRegistrationStatus, string> = {
   PENDING: 'processing',
@@ -40,11 +46,13 @@ export function findRejectCommentIssue(value: string): string | null {
   const trimmed = value.trim();
 
   if (trimmed === '') {
-    return '请填写拒绝原因';
+    return translateNow('adminEngineerApproval.form.reasonRequired');
   }
 
   return trimmed.length > ADMIN_ENGINEER_REVIEW_COMMENT_MAX_LENGTH
-    ? `拒绝原因最多 ${ADMIN_ENGINEER_REVIEW_COMMENT_MAX_LENGTH} 个字符`
+    ? translateNow('adminEngineerApproval.form.reasonMax', {
+        limit: ADMIN_ENGINEER_REVIEW_COMMENT_MAX_LENGTH,
+      })
     : null;
 }
 
@@ -54,12 +62,12 @@ export function findRejectCommentIssue(value: string): string | null {
  */
 export function resolveAdminEngineerScopeHint(adminLevel: number | null): string {
   if (adminLevel === 1) {
-    return '当前账号可查看并审批全部公司的工程师注册申请。';
+    return translateNow('adminEngineerApproval.scope.level1');
   }
 
   if (adminLevel === 2) {
-    return '当前账号仅可查看并审批本公司的工程师注册申请。';
+    return translateNow('adminEngineerApproval.scope.level2');
   }
 
-  return '当前账号的管理范围以服务端判定为准。';
+  return translateNow('adminEngineerApproval.scope.serverDetermined');
 }

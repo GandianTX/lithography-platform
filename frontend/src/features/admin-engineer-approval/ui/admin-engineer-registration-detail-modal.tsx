@@ -12,13 +12,14 @@
 
 import { Button, Descriptions, Modal, Space, Tag } from 'antd';
 
+import { useI18n } from '@/shared/i18n';
 import { ErrorState } from '@/shared/ui/error-state';
 import { formatDateTimeText } from '@/shared/ui/format-date-time';
 import { LoadingState } from '@/shared/ui/loading-state';
 
 import {
   ADMIN_ENGINEER_STATUS_COLORS,
-  ADMIN_ENGINEER_STATUS_LABELS,
+  adminEngineerStatusLabel,
   canDecide,
 } from '../application/admin-engineer-approval.policy';
 import type { AdminEngineerRegistrationDetail } from '../application/admin-engineer-approval.types';
@@ -45,36 +46,45 @@ export function AdminEngineerRegistrationDetailModal({
   onRetry,
   state,
 }: AdminEngineerRegistrationDetailModalProps) {
+  const { t } = useI18n();
   const registration = state.status === 'ready' ? state.registration : null;
 
   return (
     <Modal
       footer={
         <Space>
-          <Button onClick={onClose}>关闭</Button>
+          <Button onClick={onClose}>{t('adminEngineerApproval.detail.close')}</Button>
           {registration !== null && canDecide(registration.status) ? (
             <>
               <Button danger onClick={() => onReject(registration)}>
-                拒绝
+                {t('adminEngineerApproval.detail.reject')}
               </Button>
               <Button loading={approving} type="primary" onClick={() => onApprove(registration)}>
-                批准
+                {t('adminEngineerApproval.detail.approve')}
               </Button>
             </>
           ) : null}
         </Space>
       }
       open={state.status !== 'idle'}
-      title={registration ? `注册申请详情：${registration.applicant.nickname}` : '注册申请详情'}
+      title={
+        registration
+          ? t('adminEngineerApproval.detail.titleWithName', {
+              name: registration.applicant.nickname,
+            })
+          : t('adminEngineerApproval.detail.title')
+      }
       onCancel={onClose}
     >
-      {state.status === 'loading' ? <LoadingState label="正在加载注册申请详情…" /> : null}
+      {state.status === 'loading' ? (
+        <LoadingState label={t('adminEngineerApproval.detail.loading')} />
+      ) : null}
 
       {state.status === 'failed' ? (
         <ErrorState
           action={
             <Button size="small" onClick={onRetry}>
-              重试
+              {t('adminEngineerApproval.retry')}
             </Button>
           }
           title={state.message}
@@ -83,39 +93,41 @@ export function AdminEngineerRegistrationDetailModal({
 
       {registration ? (
         <Descriptions bordered column={1} size="small">
-          <Descriptions.Item label="真实姓名">
+          <Descriptions.Item label={t('adminEngineerApproval.detail.realName')}>
             {renderText(registration.applicant.realName)}
           </Descriptions.Item>
-          <Descriptions.Item label="昵称">{registration.applicant.nickname}</Descriptions.Item>
-          <Descriptions.Item label="登录名">
+          <Descriptions.Item label={t('adminEngineerApproval.detail.nickname')}>
+            {registration.applicant.nickname}
+          </Descriptions.Item>
+          <Descriptions.Item label={t('adminEngineerApproval.detail.loginName')}>
             {renderText(registration.applicant.loginName)}
           </Descriptions.Item>
-          <Descriptions.Item label="联系电话">
+          <Descriptions.Item label={t('adminEngineerApproval.detail.phone')}>
             {renderText(registration.applicant.phone)}
           </Descriptions.Item>
-          <Descriptions.Item label="联系邮箱">
+          <Descriptions.Item label={t('adminEngineerApproval.detail.email')}>
             {renderText(registration.applicant.contactEmail)}
           </Descriptions.Item>
-          <Descriptions.Item label="申请公司">
+          <Descriptions.Item label={t('adminEngineerApproval.detail.organization')}>
             {renderText(registration.organizationName)}
           </Descriptions.Item>
-          <Descriptions.Item label="申请说明">
+          <Descriptions.Item label={t('adminEngineerApproval.detail.applicationNote')}>
             {renderText(registration.applicationNote)}
           </Descriptions.Item>
-          <Descriptions.Item label="状态">
+          <Descriptions.Item label={t('adminEngineerApproval.detail.status')}>
             <Tag color={ADMIN_ENGINEER_STATUS_COLORS[registration.status]}>
-              {ADMIN_ENGINEER_STATUS_LABELS[registration.status]}
+              {adminEngineerStatusLabel(registration.status)}
             </Tag>
           </Descriptions.Item>
-          <Descriptions.Item label="提交时间">
+          <Descriptions.Item label={t('adminEngineerApproval.detail.submittedAt')}>
             {formatDateTimeText(registration.submittedAt)}
           </Descriptions.Item>
-          <Descriptions.Item label="决定时间">
+          <Descriptions.Item label={t('adminEngineerApproval.detail.reviewedAt')}>
             {renderText(
               registration.reviewedAt ? formatDateTimeText(registration.reviewedAt) : null,
             )}
           </Descriptions.Item>
-          <Descriptions.Item label="审核意见">
+          <Descriptions.Item label={t('adminEngineerApproval.detail.reviewComment')}>
             {renderText(registration.reviewComment)}
           </Descriptions.Item>
         </Descriptions>

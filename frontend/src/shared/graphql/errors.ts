@@ -3,18 +3,12 @@
 import { CombinedGraphQLErrors, ServerError, ServerParseError } from '@apollo/client/errors';
 import type { GraphQLFormattedError } from 'graphql';
 
+import { type MessageKey, translateNow } from '@/shared/i18n';
+
 export type GraphQLIngressErrorType = 'network' | 'http' | 'graphql' | 'auth' | 'malformed';
 
 type GraphQLIngressErrorContext = {
   operationName?: string;
-};
-
-const defaultUserMessages: Record<GraphQLIngressErrorType, string> = {
-  network: '网络连接异常，请稍后重试。',
-  http: '服务暂时不可用，请稍后重试。',
-  graphql: '请求处理失败，请稍后重试。',
-  auth: '登录状态已失效，请重新登录后再试。',
-  malformed: '返回结果异常，请稍后重试。',
 };
 
 export class GraphQLIngressError extends Error {
@@ -44,12 +38,33 @@ export class GraphQLIngressError extends Error {
   }
 
   get userMessage(): string {
-    return defaultUserMessages[this.type];
+    // S04：入口错误属于固定界面文案，按当前语言输出；默认中文时与既有契约一致。
+    return localizedIngressUserMessage(this);
   }
 }
 
 export function isGraphQLIngressError(error: unknown): error is GraphQLIngressError {
   return error instanceof GraphQLIngressError;
+}
+
+const INGRESS_MESSAGE_KEYS: Record<GraphQLIngressErrorType, MessageKey> = {
+  network: 'common.ingress.network',
+  http: 'common.ingress.http',
+  graphql: 'common.ingress.graphql',
+  auth: 'common.ingress.auth',
+  malformed: 'common.ingress.malformed',
+};
+
+/**
+ * 按当前界面语言输出入口错误文案。
+ *
+ * `GraphQLIngressError.userMessage` 与这个函数同口径，按当前界面语言输出固定文案；
+ * 中文默认语言下仍与既有消费方和测试一致，英文动态切换后的错误态不残留中文。
+ */
+export function localizedIngressUserMessage(error: unknown): string {
+  return isGraphQLIngressError(error)
+    ? translateNow(INGRESS_MESSAGE_KEYS[error.type])
+    : translateNow('common.ingress.unknown');
 }
 
 /**

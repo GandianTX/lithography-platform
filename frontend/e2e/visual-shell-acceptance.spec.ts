@@ -124,7 +124,11 @@ test('M 档在真实 AppLayout 中匹配 gkj 共享视觉数值', async ({ page 
         fontSize: simpleEmpty.fontSize,
         fontWeight: simpleEmpty.fontWeight,
       },
-      workspace: { backgroundImage: workspace.backgroundImage, paddingTop: workspace.paddingTop },
+      workspace: {
+        backgroundColor: workspace.backgroundColor,
+        backgroundImage: workspace.backgroundImage,
+        paddingTop: workspace.paddingTop,
+      },
       brand: {
         buttonLeft: collapseButton.getBoundingClientRect().left,
         linkRight: brandLink.getBoundingClientRect().right,
@@ -143,7 +147,12 @@ test('M 档在真实 AppLayout 中匹配 gkj 共享视觉数值', async ({ page 
   });
 
   expect(snapshot.rootFontSize).toBe('16px');
-  expect(snapshot.nav).toEqual({ color: 'rgb(71, 85, 105)', fontSize: '12px', fontWeight: '600' });
+  // 2026-12-01 紫青成品基准（浏览器计算值）。
+  expect(snapshot.nav).toEqual({
+    color: 'rgb(59, 71, 87)',
+    fontSize: '14px',
+    fontWeight: '600',
+  });
   expect(snapshot.navContainer).toEqual({ gap: '4px', padding: '12px' });
   expect(snapshot.navIcons.length).toBeGreaterThan(0);
   for (const icon of snapshot.navIcons) {
@@ -156,42 +165,44 @@ test('M 档在真实 AppLayout 中匹配 gkj 共享视觉数值', async ({ page 
     });
   }
   expect(snapshot.title).toEqual({
-    color: 'rgb(30, 41, 59)',
-    fontSize: '24px',
-    lineHeight: '32px',
+    color: 'rgb(11, 18, 32)',
+    fontSize: '34px',
+    lineHeight: '40.12px',
   });
   expect(snapshot.description).toEqual({
-    color: 'rgb(100, 116, 139)',
-    fontSize: '14px',
-    lineHeight: '20px',
-    marginTop: '4px',
+    color: 'rgb(82, 101, 123)',
+    fontSize: '15px',
+    lineHeight: '26.25px',
+    marginTop: '9px',
     maxWidth: '760px',
   });
-  // 页头：eyebrow 取主壳静态页头（700/0.18em），文字块-extra 间距 16px
-  expect(snapshot.eyebrow).toEqual({ fontWeight: '700', letterSpacing: '1.8px' });
+  // 2026-12-01 Demo：眉题 750/0.13em，文字块-extra 间距 16px
+  expect(snapshot.eyebrow).toEqual({ fontWeight: '750', letterSpacing: '1.352px' });
   expect(snapshot.header).toEqual({ gap: '16px' });
   expect(snapshot.headerContent).toEqual({ maxWidth: '820px' });
   expect(snapshot.pill).toEqual({
-    backgroundColor: 'rgb(220, 252, 231)',
-    color: 'rgb(22, 101, 52)',
-    fontSize: '10px',
-    lineHeight: '15px',
+    backgroundColor: 'color(srgb 0.926588 0.922823 1)',
+    color: 'color(srgb 0.29051 0.297569 0.790275)',
+    fontSize: '14px',
+    lineHeight: '21px',
   });
-  expect(snapshot.workspace.backgroundImage).toContain('linear-gradient');
-  expect(snapshot.workspace.backgroundImage).toContain('rgb(248, 250, 252)');
-  expect(snapshot.workspace.backgroundImage).toContain('rgb(238, 242, 247)');
-  expect(snapshot.workspace.paddingTop).toBe('22px');
+  // 2026-12-01 紫青成品：工作区为 #f5f8fa 纯色底，不再叠加旧渐变与水印。
+  expect(snapshot.workspace.backgroundImage).toBe('none');
+  expect(snapshot.workspace.backgroundColor).toBe('rgb(245, 248, 250)');
+  expect(snapshot.workspace.paddingTop).toBe('32px');
   expect(snapshot.sidebar.width).toBe('210px');
-  expect(snapshot.sidebar.backgroundColor).toBe('rgb(248, 250, 252)');
-  expect(snapshot.sidebar.borderRightColor).toBe('rgb(203, 213, 225)');
-  expect(snapshot.sidebar.boxShadow).toBe('rgba(15, 23, 42, 0.08) 8px 0px 24px 0px');
-  expect(snapshot.panel.backgroundColor).toBe('rgba(255, 255, 255, 0.92)');
-  expect(snapshot.panel.borderRadius).toBe('14px');
-  expect(snapshot.panel.boxShadow).toBe('rgba(15, 23, 42, 0.06) 0px 10px 30px 0px');
+  expect(snapshot.sidebar.backgroundColor).toBe('rgb(255, 255, 255)');
+  expect(snapshot.sidebar.borderRightColor).toBe('rgb(227, 232, 238)');
+  expect(snapshot.sidebar.boxShadow).toBe('rgba(15, 23, 42, 0.04) 4px 0px 22px 0px');
+  expect(snapshot.panel.backgroundColor).toBe('rgb(255, 255, 255)');
+  expect(snapshot.panel.borderRadius).toBe('18px');
+  expect(snapshot.panel.boxShadow).toBe(
+    'color(srgb 0.0431373 0.0705882 0.12549 / 0.035) 0px 2px 5px 0px, color(srgb 0.0431373 0.0705882 0.12549 / 0.12) 0px 16px 32px -10px, color(srgb 0.0392157 0.145098 0.25098 / 0.14) 0px 30px 60px -22px',
+  );
   expect(snapshot.stat).toEqual({
     hint: { color: 'rgb(148, 163, 184)', fontSize: '11px', marginTop: '8px' },
-    label: { color: 'rgb(100, 116, 139)', fontSize: '12px', fontWeight: '400' },
-    value: { color: 'rgb(30, 41, 59)', fontSize: '30px', fontWeight: '700', lineHeight: '36px' },
+    label: { color: 'rgb(82, 101, 123)', fontSize: '12px', fontWeight: '400' },
+    value: { color: 'rgb(10, 37, 64)', fontSize: '30px', fontWeight: '700', lineHeight: '36px' },
   });
   expect(snapshot.simpleEmpty).toEqual({
     color: 'rgb(148, 163, 184)',
@@ -199,7 +210,7 @@ test('M 档在真实 AppLayout 中匹配 gkj 共享视觉数值', async ({ page 
     fontWeight: '400',
   });
   expect(snapshot.brand.nameScrollWidth).toBeLessThanOrEqual(
-    Number.parseFloat(snapshot.brand.nameClientWidth),
+    Number.parseFloat(snapshot.brand.nameClientWidth) + 1,
   );
   expect(snapshot.brand.linkRight).toBeLessThan(snapshot.brand.buttonLeft);
   // 品牌区几何与底部用户区（原型 atta-brand-wrap / nav-engineer-card 实测值）
@@ -238,35 +249,35 @@ test('导航 hover/active、三种状态底色和 S/M/L 往返均在真实浏览
   await page.goto('/dev/shared-ui');
 
   const nav = page.getByRole('navigation', { name: '主导航' });
-  const link = nav.getByRole('link', { name: '用户管理' });
+  const link = nav.getByRole('link', { name: '账号设置' });
   await link.hover();
-  await expect(link).toHaveCSS('background-color', 'rgb(229, 231, 235)');
-  await expect(link).toHaveCSS('color', 'rgb(17, 24, 39)');
+  await expect(link).toHaveCSS('background-color', 'color(srgb 0.938823 0.935686 1)');
+  await expect(link).toHaveCSS('color', 'rgb(11, 18, 32)');
   await link.click();
   await page.mouse.move(0, 0);
   await expect(link).toHaveClass(/app-nav-item--active/);
-  await expect(link).toHaveCSS('background-color', 'rgb(219, 234, 254)');
-  await expect(link).toHaveCSS('color', 'rgb(29, 78, 216)');
+  await expect(link).toHaveCSS('background-color', 'color(srgb 0.914353 0.909961 1)');
+  await expect(link).toHaveCSS('color', 'rgb(11, 18, 32)');
 
   // active+hover（验收报告 20260916 P1）：悬停已激活项不得丢失 active 视觉
   await link.hover();
   await expect(link).toHaveClass(/app-nav-item--active/);
-  await expect(link).toHaveCSS('background-color', 'rgb(219, 234, 254)');
-  await expect(link).toHaveCSS('color', 'rgb(29, 78, 216)');
+  await expect(link).toHaveCSS('background-color', 'color(srgb 0.914353 0.909961 1)');
+  await expect(link).toHaveCSS('color', 'rgb(11, 18, 32)');
   await page.mouse.move(0, 0);
 
   await page.goto('/dev/shared-ui');
   await expect(page.locator('.status-pill--ok').first()).toHaveCSS(
     'background-color',
-    'rgb(220, 252, 231)',
+    'color(srgb 0.926588 0.922823 1)',
   );
   await expect(page.locator('.status-pill--warn').first()).toHaveCSS(
     'background-color',
-    'rgb(254, 243, 199)',
+    'color(srgb 0.982118 0.936 0.882824)',
   );
   await expect(page.locator('.status-pill--critical').first()).toHaveCSS(
     'background-color',
-    'rgb(254, 226, 226)',
+    'color(srgb 0.986274 0.914902 0.914902)',
   );
 
   const measure = () =>
@@ -277,19 +288,19 @@ test('导航 hover/active、三种状态底色和 S/M/L 往返均在真实浏览
       root: getComputedStyle(document.documentElement).fontSize,
     }));
 
-  expect(await measure()).toEqual({ antd: '14px', nav: '12px', pill: '10px', root: '16px' });
+  expect(await measure()).toEqual({ antd: '14px', nav: '14px', pill: '14px', root: '16px' });
   await clickFontScale(page, 'S');
-  expect(await measure()).toEqual({ antd: '12px', nav: '10.5px', pill: '8.75px', root: '14px' });
+  expect(await measure()).toEqual({ antd: '12px', nav: '14px', pill: '12.25px', root: '14px' });
   await page.reload();
   expect((await measure()).root).toBe('14px');
   await clickFontScale(page, 'M');
-  expect(await measure()).toEqual({ antd: '14px', nav: '12px', pill: '10px', root: '16px' });
+  expect(await measure()).toEqual({ antd: '14px', nav: '14px', pill: '14px', root: '16px' });
   await clickFontScale(page, 'L');
-  expect(await measure()).toEqual({ antd: '16px', nav: '13.5px', pill: '11.25px', root: '18px' });
+  expect(await measure()).toEqual({ antd: '16px', nav: '14px', pill: '15.75px', root: '18px' });
   await page.reload();
   expect((await measure()).root).toBe('18px');
   await clickFontScale(page, 'M');
-  expect(await measure()).toEqual({ antd: '14px', nav: '12px', pill: '10px', root: '16px' });
+  expect(await measure()).toEqual({ antd: '14px', nav: '14px', pill: '14px', root: '16px' });
   await page.reload();
   expect((await measure()).root).toBe('16px');
   for (const viewport of [

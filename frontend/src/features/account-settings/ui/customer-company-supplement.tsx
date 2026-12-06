@@ -20,7 +20,6 @@ import { Alert, Input, message, Radio, Select, Space, Typography } from 'antd';
 
 import { useI18n } from '@/shared/i18n';
 import { PrimaryButton, SecondaryButton } from '@/shared/ui/buttons';
-import { DataCard } from '@/shared/ui/data-card';
 
 import type {
   AccountSettingsView,
@@ -54,10 +53,16 @@ function ReadonlyCompany({ name }: { name: string | null }) {
   const { t } = useI18n();
 
   return (
-    <Space size={4}>
-      <Typography.Text type="secondary">{t('account.field.company')}</Typography.Text>
-      <Typography.Text>{name ?? t('common.notLinked')}</Typography.Text>
-    </Space>
+    <div className="account-settings-company-field">
+      <Space size={4}>
+        <span className="account-settings-readonly-label">
+          <Typography.Text type="secondary">{t('account.field.company')}</Typography.Text>
+        </span>
+        <span className="account-settings-readonly-value">
+          <Typography.Text>{name ?? t('common.notLinked')}</Typography.Text>
+        </span>
+      </Space>
+    </div>
   );
 }
 
@@ -80,23 +85,19 @@ export function CustomerCompanySupplement({
 
   if (!needsSupplement) {
     return (
-      <DataCard title={t('account.companyCard')}>
-        <div className="flex flex-col gap-2">
-          <ReadonlyCompany name={settings.trustedCompanyName} />
-          <Typography.Text type="secondary">{t('account.companyReadonly')}</Typography.Text>
-        </div>
-      </DataCard>
+      <div className="account-settings-company-readonly">
+        <ReadonlyCompany name={settings.trustedCompanyName} />
+        <div className="account-settings-note">{t('account.companyReadonly')}</div>
+      </div>
     );
   }
 
   if (!canSupplement) {
     return (
-      <DataCard title={t('account.companyCard')}>
-        <div className="flex flex-col gap-2">
-          <ReadonlyCompany name={null} />
-          <Typography.Text type="secondary">{t('account.companyNoSupplement')}</Typography.Text>
-        </div>
-      </DataCard>
+      <div className="flex flex-col gap-2">
+        <ReadonlyCompany name={null} />
+        <Typography.Text type="secondary">{t('account.companyNoSupplement')}</Typography.Text>
+      </div>
     );
   }
 
@@ -178,79 +179,75 @@ export function CustomerCompanySupplement({
   };
 
   return (
-    <DataCard title={t('account.companyCard')}>
-      <div className="flex flex-col gap-4">
-        <Typography.Text type="secondary">{t('account.companySupplementIntro')}</Typography.Text>
+    <div className="flex flex-col gap-4">
+      <Typography.Text type="secondary">{t('account.companySupplementIntro')}</Typography.Text>
 
-        <Radio.Group
-          onChange={(event) => handleModeChange(event.target.value as SupplementMode)}
-          optionType="button"
-          options={[
-            { label: t('account.companyModeExisting'), value: 'existing' },
-            { label: t('account.companyModeSelfFilled'), value: 'self-filled' },
-          ]}
-          value={mode}
-        />
+      <Radio.Group
+        onChange={(event) => handleModeChange(event.target.value as SupplementMode)}
+        optionType="button"
+        options={[
+          { label: t('account.companyModeExisting'), value: 'existing' },
+          { label: t('account.companyModeSelfFilled'), value: 'self-filled' },
+        ]}
+        value={mode}
+      />
 
-        {mode === 'existing' ? (
-          <div className="flex flex-col gap-2">
-            <Select
-              loading={search.state.status === 'loading'}
-              notFoundContent={
-                search.state.status === 'loading'
-                  ? t('common.loading')
-                  : search.state.status === 'ready'
-                    ? t('account.companySearchNoMatch')
-                    : null
-              }
-              onChange={(value: number) => {
-                setOrganizationId(value);
-                setInputError(null);
-              }}
-              options={
-                search.state.status === 'ready'
-                  ? search.state.options.map((option) => ({
-                      label: option.name,
-                      value: option.id,
-                    }))
-                  : []
-              }
-              placeholder={t('account.companySearchPlaceholder')}
-              showSearch={{ filterOption: false, onSearch: search.setKeyword }}
-              value={organizationId ?? undefined}
-            />
-            {search.state.status === 'failed' ? (
-              <Alert
-                action={
-                  <SecondaryButton onClick={search.retry}>{t('common.retry')}</SecondaryButton>
-                }
-                title={search.state.message}
-                showIcon
-                type="error"
-              />
-            ) : null}
-          </div>
-        ) : (
-          <Input
-            maxLength={COMPANY_NAME_MAX_LENGTH}
-            onChange={(event) => {
-              setCompanyName(event.target.value);
+      {mode === 'existing' ? (
+        <div className="flex flex-col gap-2">
+          <Select
+            loading={search.state.status === 'loading'}
+            notFoundContent={
+              search.state.status === 'loading'
+                ? t('common.loading')
+                : search.state.status === 'ready'
+                  ? t('account.companySearchNoMatch')
+                  : null
+            }
+            onChange={(value: number) => {
+              setOrganizationId(value);
               setInputError(null);
             }}
-            placeholder={t('account.companyNamePlaceholder', { max: COMPANY_NAME_MAX_LENGTH })}
-            showCount
-            value={companyName}
+            options={
+              search.state.status === 'ready'
+                ? search.state.options.map((option) => ({
+                    label: option.name,
+                    value: option.id,
+                  }))
+                : []
+            }
+            placeholder={t('account.companySearchPlaceholder')}
+            showSearch={{ filterOption: false, onSearch: search.setKeyword }}
+            value={organizationId ?? undefined}
           />
-        )}
-
-        {inputError ? <Alert showIcon title={inputError} type="error" /> : null}
-
-        <div>
-          <PrimaryButton loading={submitting} onClick={() => void handleSubmit()}>
-            {t('account.saveCompany')}
-          </PrimaryButton>
+          {search.state.status === 'failed' ? (
+            <Alert
+              action={<SecondaryButton onClick={search.retry}>{t('common.retry')}</SecondaryButton>}
+              title={search.state.message}
+              showIcon
+              type="error"
+            />
+          ) : null}
         </div>
+      ) : (
+        <Input
+          maxLength={COMPANY_NAME_MAX_LENGTH}
+          onChange={(event) => {
+            setCompanyName(event.target.value);
+            setInputError(null);
+          }}
+          placeholder={t('account.companyNamePlaceholder', { max: COMPANY_NAME_MAX_LENGTH })}
+          showCount
+          value={companyName}
+        />
+      )}
+
+      {inputError ? <Alert showIcon title={inputError} type="error" /> : null}
+
+      <div>
+        <PrimaryButton loading={submitting} onClick={() => void handleSubmit()}>
+          {t('account.saveCompany')}
+        </PrimaryButton>
       </div>
-    </DataCard>
+    </div>
   );
 }

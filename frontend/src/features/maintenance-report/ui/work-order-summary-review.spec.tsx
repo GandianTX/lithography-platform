@@ -11,7 +11,7 @@
 // - AI 评价：查询进行中/失败/存在适用会话未选择时禁止提交；确认无会话才放行；
 //   不提供「未使用 AI」强制选项。
 
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const {
@@ -33,6 +33,12 @@ const {
 }));
 
 const navigateMock = vi.fn();
+
+async function clickExportMenuItem(format: 'word' | 'pdf') {
+  fireEvent.click(await screen.findByRole('button', { name: /导\s*出/ }));
+  const label = format === 'word' ? /导\s*出\s*Word/ : /导\s*出\s*PDF/;
+  fireEvent.click(await screen.findByText(label));
+}
 
 vi.mock('react-router', async (importOriginal) => {
   const actual = await importOriginal<typeof import('react-router')>();
@@ -175,6 +181,17 @@ function renderPage(entryOverrides: Record<string, unknown> = {}) {
   );
 }
 
+function getPageSubmitButton(): HTMLElement {
+  const scope = document.querySelector('.work-order-summary-submit-actions') as HTMLElement;
+  return within(scope).getByRole('button', { name: /正式提交/ });
+}
+
+async function clickSubmitAndConfirm(submitButton?: HTMLElement) {
+  fireEvent.click(submitButton ?? getPageSubmitButton());
+  const dialog = await screen.findByRole('dialog');
+  fireEvent.click(within(dialog).getByRole('button', { name: '正式提交' }));
+}
+
 describe('WorkOrderSummaryReviewPage（只读核对，一次正式提交）', () => {
   beforeEach(() => {
     fetchMyWorkOrderSummaryMock.mockReset();
@@ -237,7 +254,7 @@ describe('WorkOrderSummaryReviewPage（只读核对，一次正式提交）', ()
     await waitFor(() => {
       expect((submitButton as HTMLButtonElement).disabled).toBe(false);
     });
-    fireEvent.click(submitButton);
+    await clickSubmitAndConfirm(submitButton);
     await waitFor(() => {
       expect(submitReportMock).toHaveBeenCalledTimes(1);
     });
@@ -262,7 +279,7 @@ describe('WorkOrderSummaryReviewPage（只读核对，一次正式提交）', ()
     await waitFor(() => {
       expect((submitButton as HTMLButtonElement).disabled).toBe(false);
     });
-    fireEvent.click(submitButton);
+    await clickSubmitAndConfirm(submitButton);
     await waitFor(() => {
       expect(submitReportMock).toHaveBeenCalledTimes(1);
     });
@@ -310,7 +327,7 @@ describe('WorkOrderSummaryReviewPage（只读核对，一次正式提交）', ()
         false,
       );
     });
-    fireEvent.click(screen.getByRole('button', { name: '正式提交' }));
+    await clickSubmitAndConfirm();
     await waitFor(() => {
       expect(submitReportMock).toHaveBeenCalledTimes(1);
     });
@@ -332,7 +349,7 @@ describe('WorkOrderSummaryReviewPage（只读核对，一次正式提交）', ()
         false,
       );
     });
-    fireEvent.click(screen.getByRole('button', { name: '正式提交' }));
+    await clickSubmitAndConfirm();
     await waitFor(() => {
       expect(submitReportMock).toHaveBeenCalledTimes(1);
     });
@@ -348,13 +365,13 @@ describe('WorkOrderSummaryReviewPage（只读核对，一次正式提交）', ()
     await waitFor(() => {
       expect((submitButton as HTMLButtonElement).disabled).toBe(false);
     });
-    fireEvent.click(submitButton);
+    await clickSubmitAndConfirm(submitButton);
     // 非 GraphQL 入口错误走通用失败文案；普通失败不提供重新核对入口
     expect(await screen.findByText('正式提交失败，请使用原提交重试或检查网络。')).toBeTruthy();
     expect(screen.queryByRole('button', { name: '刷新并重新核对' })).toBeNull();
 
     // 再次提交仍携带同一提交标识（幂等重试），且服务端事实未被重复读取
-    fireEvent.click(screen.getByRole('button', { name: /正式提交/ }));
+    await clickSubmitAndConfirm(getPageSubmitButton());
     await waitFor(() => {
       expect(submitReportMock).toHaveBeenCalledTimes(2);
     });
@@ -401,7 +418,7 @@ describe('WorkOrderSummaryReviewPage（只读核对，一次正式提交）', ()
         false,
       );
     });
-    fireEvent.click(screen.getByRole('button', { name: '正式提交' }));
+    await clickSubmitAndConfirm();
 
     // 已知业务错误如实展示可操作文案；普通业务失败不提供重新核对入口
     expect(await screen.findByText('提交前必须填写维修日期')).toBeTruthy();
@@ -416,7 +433,7 @@ describe('WorkOrderSummaryReviewPage（只读核对，一次正式提交）', ()
       submissionRequestId: 'stub',
       referenceDocumentId: 1,
     });
-    fireEvent.click(screen.getByRole('button', { name: /正式提交/ }));
+    await clickSubmitAndConfirm(getPageSubmitButton());
     await waitFor(() => {
       expect(submitReportMock).toHaveBeenCalledTimes(2);
     });
@@ -449,7 +466,7 @@ describe('WorkOrderSummaryReviewPage（只读核对，一次正式提交）', ()
     await waitFor(() => {
       expect((submitButton as HTMLButtonElement).disabled).toBe(false);
     });
-    fireEvent.click(submitButton);
+    await clickSubmitAndConfirm(submitButton);
     expect(await screen.findByText('展示版本已变化，请刷新后重新核对')).toBeTruthy();
 
     fireEvent.click(screen.getByRole('button', { name: '刷新并重新核对' }));
@@ -477,7 +494,7 @@ describe('WorkOrderSummaryReviewPage（只读核对，一次正式提交）', ()
     );
     renderPage();
 
-    fireEvent.click(await screen.findByRole('button', { name: '导出 Word' }));
+    await clickExportMenuItem('word');
     expect(await screen.findByText('提交前必须填写维修日期')).toBeTruthy();
   });
 
@@ -497,7 +514,7 @@ describe('WorkOrderSummaryReviewPage（只读核对，一次正式提交）', ()
     await waitFor(() => {
       expect((submitButton as HTMLButtonElement).disabled).toBe(false);
     });
-    fireEvent.click(submitButton);
+    await clickSubmitAndConfirm(submitButton);
     await waitFor(() => {
       expect(submitReportMock).toHaveBeenCalledTimes(1);
     });
@@ -505,11 +522,9 @@ describe('WorkOrderSummaryReviewPage（只读核对，一次正式提交）', ()
       .submissionRequestId;
     // 提交结束后按钮恢复可点（loading 态可访问名含 spinner 图标，用正则定位）
     await waitFor(() => {
-      expect((screen.getByRole('button', { name: /正式提交/ }) as HTMLButtonElement).disabled).toBe(
-        false,
-      );
+      expect((getPageSubmitButton() as HTMLButtonElement).disabled).toBe(false);
     });
-    fireEvent.click(screen.getByRole('button', { name: /正式提交/ }));
+    await clickSubmitAndConfirm(getPageSubmitButton());
     await waitFor(() => {
       expect(submitReportMock).toHaveBeenCalledTimes(2);
     });

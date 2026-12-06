@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useReducer, useRef } from 'react';
 
 import { isGraphQLIngressError } from '@/shared/graphql';
+import { translateNow } from '@/shared/i18n';
 
 /**
  * 关键操作记录列表状态机（任务 10 S3.2）。
@@ -129,7 +130,7 @@ export function useOperationRecordsList<TItem>(
           requestId,
           message: toListUserMessage(
             error,
-            options?.failureMessage ?? '关键操作记录加载失败，请稍后重试。',
+            options?.failureMessage ?? translateNow('operationRecords.loadFailed'),
           ),
         });
       }

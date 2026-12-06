@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Alert, Button, Divider, Input, message, Modal, Select, Space, Typography } from 'antd';
 
-import { useI18n } from '@/shared/i18n';
+import { type MessageKey, useI18n } from '@/shared/i18n';
 import { formatDateTimeText } from '@/shared/ui/format-date-time';
 import { MaintenanceRecordEditor } from '@/shared/ui/maintenance-record-editor';
 import {
@@ -13,7 +13,6 @@ import {
   toMaintenanceStepPayloads,
   validateMaintenanceEditorValue,
 } from '@/shared/ui/maintenance-record-editor/model';
-import { REPAIR_HANDLING_RESULT_OPTIONS } from '@/shared/ui/repair-request-status-labels';
 
 import type {
   AdminRepairHandlingResult,
@@ -22,9 +21,17 @@ import type {
 } from '../infrastructure/admin-document-database.types';
 import { appendAdminRepairRequestRevision } from '../infrastructure/admin-document-database-adapter';
 
-/** 修订弹窗与工程师结单共用五项中文全称（shared 单一真源） */
-const HANDLING_RESULT_OPTIONS: Array<{ label: string; value: AdminRepairHandlingResult }> =
-  REPAIR_HANDLING_RESULT_OPTIONS;
+const HANDLING_RESULT_MESSAGE_KEYS: Record<AdminRepairHandlingResult, MessageKey> = {
+  FIXED: 'status.handlingResult.FIXED',
+  PART_PURCHASED: 'status.handlingResult.PART_PURCHASED',
+  PROVIDE_PLAN_SELF_EXECUTE: 'status.handlingResult.PROVIDE_PLAN_SELF_EXECUTE',
+  INTERRUPTED: 'status.handlingResult.INTERRUPTED',
+  UNREPAIRABLE: 'status.handlingResult.UNREPAIRABLE',
+};
+
+const HANDLING_RESULT_VALUES = Object.keys(
+  HANDLING_RESULT_MESSAGE_KEYS,
+) as AdminRepairHandlingResult[];
 
 function requiresClosureReason(result: AdminRepairHandlingResult | null): boolean {
   return result === 'INTERRUPTED' || result === 'UNREPAIRABLE';
@@ -53,6 +60,14 @@ export function AdminRepairRequestRevisionModal({
   onSaved: () => void | Promise<boolean>;
 }) {
   const { t } = useI18n();
+  const handlingResultOptions = useMemo(
+    () =>
+      HANDLING_RESULT_VALUES.map((value) => ({
+        label: t(HANDLING_RESULT_MESSAGE_KEYS[value]),
+        value,
+      })),
+    [t],
+  );
   const initialMaintenanceValue = useMemo(
     () =>
       createMaintenanceEditorValue({
@@ -158,15 +173,15 @@ export function AdminRepairRequestRevisionModal({
   const submit = async () => {
     setSubmitError(null);
     if (reason.trim() === '') {
-      setSubmitError('请填写修订原因。');
+      setSubmitError(t('adminRepairRequest.revisionModal.reasonRequired'));
       return;
     }
     if (!hasChanges) {
-      setSubmitError('未检测到需要修订的字段。');
+      setSubmitError(t('adminRepairRequest.revisionModal.noChanges'));
       return;
     }
     if (requiresClosureReason(effectiveHandlingResult) && closureReason.trim() === '') {
-      setSubmitError('中断或无法修复时必须填写结单原因。');
+      setSubmitError(t('adminRepairRequest.revisionModal.closureReasonRequired'));
       return;
     }
 
@@ -227,7 +242,7 @@ export function AdminRepairRequestRevisionModal({
         setSubmitError(outcome.message);
         return;
       }
-      message.success('工单修订已保存。');
+      message.success(t('adminRepairRequest.revisionModal.saved'));
       onClose();
       // 修订已在服务端提交成功：详情刷新属于独立的后续读取。
       // 刷新失败只能提示「已保存但刷新失败」，绝不能改写为保存失败，
@@ -239,13 +254,13 @@ export function AdminRepairRequestRevisionModal({
         refreshed = false;
       }
       if (!refreshed) {
-        message.warning('修订已保存，但详情刷新失败，请刷新页面后查看最新版本。');
+        message.warning(t('adminRepairRequest.revisionModal.savedRefreshFailed'));
       }
     } catch {
       if (!isCurrentSubmission()) {
         return;
       }
-      setSubmitError('修订保存失败，请稍后重试。');
+      setSubmitError(t('adminRepairRequest.revisionModal.saveFailed'));
     } finally {
       if (isCurrentSubmission()) {
         setSubmitting(false);
@@ -268,7 +283,7 @@ export function AdminRepairRequestRevisionModal({
       destroyOnHidden
       footer={
         <Space>
-          <Button onClick={onClose}>取消</Button>
+          <Button onClick={onClose}>{t('adminRepairRequest.revisionModal.cancel')}</Button>
           <Button
             disabled={!hasChanges}
             htmlType="button"
@@ -276,24 +291,23 @@ export function AdminRepairRequestRevisionModal({
             onClick={() => void submit()}
             type="primary"
           >
-            保存修订
+            {t('adminRepairRequest.revisionModal.save')}
           </Button>
         </Space>
       }
       onCancel={onClose}
       open={open}
-      title={`修订工单 · ${detail.requestNo}（当前版本 ${detail.currentRevisionNo}）`}
+      title={t('adminRepairRequest.revisionModal.title', {
+        requestNo: detail.requestNo,
+        revisionNo: detail.currentRevisionNo,
+      })}
       width={960}
     >
       <div className="flex flex-col gap-4">
-        <Alert
-          showIcon
-          title="仅订正已提交事实。客户原始提交、设备、接单人、状态机事实与组织归属不可改写；AI 会话与报告内容不在此处开放。"
-          type="info"
-        />
+        <Alert showIcon title={t('adminRepairRequest.revisionModal.warning')} type="info" />
 
         <div>
-          <p className="mb-1 font-medium">申请正文</p>
+          <p className="mb-1 font-medium">{t('adminRepairRequest.revisionModal.content')}</p>
           <Input.TextArea
             autoSize={{ minRows: 6, maxRows: 14 }}
             onChange={(event) => setContentMd(event.target.value)}
@@ -303,26 +317,40 @@ export function AdminRepairRequestRevisionModal({
 
         <div className="grid grid-cols-2 gap-4">
           <div>
-            <p className="mb-1 font-medium">处理结果</p>
+            <p className="mb-1 font-medium">
+              {t('adminRepairRequest.revisionModal.handlingResult')}
+            </p>
             <Select<AdminRepairHandlingResult>
               disabled={!detail.isAccepted && detail.handlingResult === null}
               onChange={(value) => setHandlingResult(value)}
-              options={HANDLING_RESULT_OPTIONS}
-              placeholder={detail.handlingResult ? undefined : '尚未设置处理结果'}
+              options={handlingResultOptions}
+              placeholder={
+                detail.handlingResult
+                  ? undefined
+                  : t('adminRepairRequest.revisionModal.handlingPlaceholder')
+              }
               style={{ width: '100%' }}
               value={handlingResult ?? undefined}
             />
             {!detail.isAccepted && detail.handlingResult === null ? (
-              <Typography.Text type="secondary">工单未接单，不能设置处理结果。</Typography.Text>
+              <Typography.Text type="secondary">
+                {t('adminRepairRequest.revisionModal.notAcceptedHint')}
+              </Typography.Text>
             ) : null}
           </div>
           <div>
-            <p className="mb-1 font-medium">结单原因</p>
+            <p className="mb-1 font-medium">
+              {t('adminRepairRequest.revisionModal.closureReason')}
+            </p>
             <Input
               disabled={effectiveHandlingResult === null}
               maxLength={255}
               onChange={(event) => setClosureReason(event.target.value)}
-              placeholder={requiresClosureReason(effectiveHandlingResult) ? '必填' : '可选'}
+              placeholder={
+                requiresClosureReason(effectiveHandlingResult)
+                  ? t('adminRepairRequest.revisionModal.required')
+                  : t('adminRepairRequest.revisionModal.optional')
+              }
               value={closureReason}
             />
           </div>
@@ -331,14 +359,16 @@ export function AdminRepairRequestRevisionModal({
         <Divider style={{ marginBlock: 0 }} />
 
         <div>
-          <p className="mb-2 font-medium">内部维修过程（旧过程已只读）</p>
+          <p className="mb-2 font-medium">{t('adminRepairRequest.revisionModal.processTitle')}</p>
           <div className="mb-2">
             <Typography.Text type="secondary">
-              旧维修过程仅可查看，不能在此订正；请使用新版结构化维修记录。
+              {t('adminRepairRequest.revisionModal.processHint')}
             </Typography.Text>
           </div>
           {detail.processEntries.length === 0 ? (
-            <Typography.Text type="secondary">暂无已提交过程。</Typography.Text>
+            <Typography.Text type="secondary">
+              {t('adminRepairRequest.revisionModal.processEmpty')}
+            </Typography.Text>
           ) : (
             <div className="flex flex-col gap-3">
               {detail.processEntries.map((entry) => {
@@ -349,12 +379,23 @@ export function AdminRepairRequestRevisionModal({
                 return (
                   <div className="rounded border border-[var(--panel-border)] p-3" key={entry.id}>
                     <div className="mb-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-[var(--text-secondary)]">
-                      <span>版本 v{entry.versionNo}</span>
+                      <span>
+                        {t('adminRepairRequest.revisionModal.version', {
+                          versionNo: entry.versionNo,
+                        })}
+                      </span>
                       <span>{formatDateTimeText(entry.createdAt)}</span>
-                      <span>时间来源 {entry.timeSource === 'SERVER' ? '服务端' : '人工'}</span>
+                      <span>
+                        {t('adminRepairRequest.detail.timeSource')}{' '}
+                        {entry.timeSource === 'SERVER'
+                          ? t('adminRepairRequest.detail.server')
+                          : t('adminRepairRequest.detail.manual')}
+                      </span>
                       {entry.file ? (
                         <span>
-                          原件：{entry.file.originalFilename}（{entry.file.byteSize} 字节）
+                          {t('adminRepairRequest.revisionModal.original')}
+                          {entry.file.originalFilename}（{entry.file.byteSize}{' '}
+                          {t('adminRepairRequest.detail.bytes')}）
                         </span>
                       ) : null}
                     </div>
@@ -364,7 +405,11 @@ export function AdminRepairRequestRevisionModal({
                       value={edit.operationText}
                     />
                     <div className="mt-2">
-                      <Input disabled placeholder="测试结果（可选）" value={edit.testResult} />
+                      <Input
+                        disabled
+                        placeholder={t('adminRepairRequest.revisionModal.testResultPlaceholder')}
+                        value={edit.testResult}
+                      />
                     </div>
                   </div>
                 );
@@ -401,12 +446,12 @@ export function AdminRepairRequestRevisionModal({
         </div>
 
         <div>
-          <p className="mb-1 font-medium">修订原因（必填，最多 1000 字符）</p>
+          <p className="mb-1 font-medium">{t('adminRepairRequest.revisionModal.reason')}</p>
           <Input.TextArea
             autoSize={{ minRows: 2, maxRows: 5 }}
             maxLength={1000}
             onChange={(event) => setReason(event.target.value)}
-            placeholder="说明本次修订的原因与依据"
+            placeholder={t('adminRepairRequest.revisionModal.reasonPlaceholder')}
             value={reason}
           />
         </div>

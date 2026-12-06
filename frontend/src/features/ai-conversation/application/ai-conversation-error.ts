@@ -3,6 +3,7 @@
 
 import type { GraphQLIngressError } from '@/shared/graphql';
 import { isGraphQLIngressError, readGraphQLErrorDetail } from '@/shared/graphql';
+import { translateNow } from '@/shared/i18n';
 
 /** 把异常归一为可展示文案 */
 export function describeAiConversationError(error: unknown): string {
@@ -16,7 +17,7 @@ export function describeAiConversationError(error: unknown): string {
   if (isGraphQLIngressError(error)) {
     return error.message;
   }
-  return error instanceof Error ? error.message : '请求失败，请稍后重试';
+  return error instanceof Error ? error.message : translateNow('p07.ai.requestFailed');
 }
 
 /**

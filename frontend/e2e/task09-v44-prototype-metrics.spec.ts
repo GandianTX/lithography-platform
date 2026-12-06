@@ -31,7 +31,10 @@ const EVIDENCE_DIR = process.env.TASK09_EVIDENCE_DIR ?? '/tmp/task09-evidence';
 mkdirSync(EVIDENCE_DIR, { recursive: true });
 
 const PROTOTYPE_PATH = fileURLToPath(
-  new URL('../../docs/plan/01-光刻维护平台-DemoV44-中英文切换.html', import.meta.url),
+  new URL(
+    '../../docs/plan/oldplan/1114后新文档/01-光刻维护平台-DemoV44-中英文切换.html',
+    import.meta.url,
+  ),
 );
 
 const VIEWPORTS = [

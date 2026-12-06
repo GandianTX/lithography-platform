@@ -174,6 +174,7 @@ export function WorkOrderSummaryList({
           },
         }}
         rowKey="repairRequestId"
+        scroll={{ x: 1050 }}
       />
     </Space>
   );

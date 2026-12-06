@@ -335,7 +335,7 @@ describe('ReferenceDocumentDetailPanel（只读）', () => {
     expect(screen.getByText('工单 #' + 950001)).toBeTruthy();
     expect(screen.getByText('更换光源模块')).toBeTruthy();
     expect(screen.getByText(/评分 4/)).toBeTruthy();
-    expect(screen.getByText(/准确性 CORRECT/)).toBeTruthy();
+    expect(screen.getByText(/准确性 正确/)).toBeTruthy();
     expect(screen.getByText(/帮助性 5/)).toBeTruthy();
     expect(screen.getByText('AI 提示检查光源模块')).toBeTruthy();
   });
@@ -789,7 +789,10 @@ describe('ReferenceDocumentManagementSection（任务 07 R053/R058–R061 入口
 
     renderPanel();
 
-    fireEvent.click(await screen.findByRole('button', { name: '删除资料' }));
+    // P31 / P34：作者删除入口与管理员「删除资料」同名易混，已改为可区分名称。
+    expect(await screen.findByRole('button', { name: '删除我创建的资料' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: '删除资料' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: '删除我创建的资料' }));
     // Modal 独立确认（R053）：确认后才发出 mutation
     fireEvent.click(await screen.findByRole('button', { name: '确认删除' }));
 
@@ -814,7 +817,7 @@ describe('ReferenceDocumentManagementSection（任务 07 R053/R058–R061 入口
 
     renderPanel();
 
-    fireEvent.click(await screen.findByRole('button', { name: '删除资料' }));
+    fireEvent.click(await screen.findByRole('button', { name: '删除我创建的资料' }));
     fireEvent.click(await screen.findByRole('button', { name: '确认删除' }));
 
     expect(await screen.findByText('资料版本已更新，请重新读取当前版本后重试。')).toBeTruthy();

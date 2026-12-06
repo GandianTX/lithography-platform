@@ -8,6 +8,7 @@ import {
   ReferenceDocumentDetailPanel,
 } from '@/features/reference-document';
 
+import { useI18n } from '@/shared/i18n';
 import { PageHeader } from '@/shared/ui/page-header';
 
 /**
@@ -20,6 +21,7 @@ import { PageHeader } from '@/shared/ui/page-header';
  * 上传者或上传时公司，另一字段不变，原因必填，不预选任何示例值。
  */
 export function AdminReferenceOwnershipDetailPage() {
+  const { t } = useI18n();
   const { documentId } = useParams();
   const auth = useAuthSession();
   const viewer =
@@ -30,9 +32,9 @@ export function AdminReferenceOwnershipDetailPage() {
   return (
     <div className="page-stack">
       <PageHeader
-        description="核对资料内容与现有归属线索，确认后通过「上传归属管理」更正归属。"
+        description={t('pendingOwnership.detail.description')}
         eyebrow="Reference Ownership Detail"
-        title="归属待核实详情"
+        title={t('pendingOwnership.detail.title')}
       />
       <ReferenceDocumentDetailPanel
         documentId={parseReferenceDocumentIdParam(documentId)}

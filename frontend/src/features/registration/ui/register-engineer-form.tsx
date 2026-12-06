@@ -116,156 +116,158 @@ export function RegisterEngineerForm() {
   }
 
   return (
-    <Form<RegisterEngineerFormValues>
-      form={form}
-      layout="vertical"
-      name="engineer-registration"
-      requiredMark
-      onFinish={handleFinish}
-    >
-      {feedback ? (
-        <div className="mb-4">
-          <Alert showIcon title={feedback.message} type={feedback.type} />
-        </div>
-      ) : null}
-
-      <Form.Item
-        label={t('register.loginEmail')}
-        name="loginEmail"
-        rules={createLoginEmailRules(t)}
+    <div className="register-form register-form--two-column">
+      <Form<RegisterEngineerFormValues>
+        form={form}
+        layout="vertical"
+        name="engineer-registration"
+        requiredMark
+        onFinish={handleFinish}
       >
-        <Input
-          autoCapitalize="none"
-          autoComplete="email"
-          disabled={isSubmitting}
-          placeholder={t('register.loginEmailPlaceholder')}
-        />
-      </Form.Item>
+        {feedback ? (
+          <div className="mb-4">
+            <Alert showIcon title={feedback.message} type={feedback.type} />
+          </div>
+        ) : null}
 
-      <Form.Item
-        label={t('register.password')}
-        name="loginPassword"
-        rules={createLoginPasswordRules(t)}
-      >
-        <Input.Password
-          autoComplete="new-password"
-          disabled={isSubmitting}
-          placeholder={t('register.passwordPlaceholder')}
-        />
-      </Form.Item>
+        <Form.Item
+          label={t('register.loginEmail')}
+          name="loginEmail"
+          rules={createLoginEmailRules(t)}
+        >
+          <Input
+            autoCapitalize="none"
+            autoComplete="email"
+            disabled={isSubmitting}
+            placeholder={t('register.loginEmailPlaceholder')}
+          />
+        </Form.Item>
 
-      <Form.Item
-        label={t('register.loginName')}
-        name="loginName"
-        rules={createOptionalLoginNameRules(t)}
-      >
-        <Input
-          autoCapitalize="none"
-          autoComplete="username"
-          disabled={isSubmitting}
-          placeholder={t('register.loginNamePlaceholder')}
-        />
-      </Form.Item>
+        <Form.Item
+          label={t('register.password')}
+          name="loginPassword"
+          rules={createLoginPasswordRules(t)}
+        >
+          <Input.Password
+            autoComplete="new-password"
+            disabled={isSubmitting}
+            placeholder={t('register.passwordPlaceholder')}
+          />
+        </Form.Item>
 
-      <Form.Item
-        label={t('register.nickname')}
-        name="nickname"
-        rules={createOptionalNicknameRules(t)}
-      >
-        <Input disabled={isSubmitting} placeholder={t('register.nicknamePlaceholder')} />
-      </Form.Item>
+        <Form.Item
+          label={t('register.loginName')}
+          name="loginName"
+          rules={createOptionalLoginNameRules(t)}
+        >
+          <Input
+            autoCapitalize="none"
+            autoComplete="username"
+            disabled={isSubmitting}
+            placeholder={t('register.loginNamePlaceholder')}
+          />
+        </Form.Item>
 
-      <Form.Item
-        label={t('register.realName')}
-        name="realName"
-        rules={[
-          {
-            message: t('register.realNameRequired'),
-            required: true,
-            whitespace: true,
-          },
-          {
-            message: t('register.realNameMax', { max: REAL_NAME_MAX_LENGTH }),
-            max: REAL_NAME_MAX_LENGTH,
-          },
-        ]}
-      >
-        <Input
-          autoComplete="name"
-          disabled={isSubmitting}
-          placeholder={t('register.realNamePlaceholder')}
-        />
-      </Form.Item>
+        <Form.Item
+          label={t('register.nickname')}
+          name="nickname"
+          rules={createOptionalNicknameRules(t)}
+        >
+          <Input disabled={isSubmitting} placeholder={t('register.nicknamePlaceholder')} />
+        </Form.Item>
 
-      <Form.Item
-        label={t('register.phone')}
-        name="phone"
-        rules={[
-          {
-            message: t('register.phoneRequired'),
-            required: true,
-            whitespace: true,
-          },
-          {
-            validator: async (_rule, value: string | undefined) => {
-              // 空值交给 required 规则提示，避免同一次校验叠加两条错误
-              if (!value?.trim()) {
-                return;
-              }
-              const compact = value.replace(/[\s-]/g, '');
-              if (!/^\+?\d{6,20}$/.test(compact)) {
-                throw new Error(t('register.phoneInvalid'));
-              }
+        <Form.Item
+          label={t('register.realName')}
+          name="realName"
+          rules={[
+            {
+              message: t('register.realNameRequired'),
+              required: true,
+              whitespace: true,
             },
-          },
-          {
-            message: t('register.phoneMax', { max: PHONE_MAX_LENGTH }),
-            max: PHONE_MAX_LENGTH,
-          },
-        ]}
-      >
-        <Input
-          autoComplete="tel"
-          disabled={isSubmitting}
-          placeholder={t('register.phonePlaceholder')}
-        />
-      </Form.Item>
+            {
+              message: t('register.realNameMax', { max: REAL_NAME_MAX_LENGTH }),
+              max: REAL_NAME_MAX_LENGTH,
+            },
+          ]}
+        >
+          <Input
+            autoComplete="name"
+            disabled={isSubmitting}
+            placeholder={t('register.realNamePlaceholder')}
+          />
+        </Form.Item>
 
-      <Form.Item label={t('register.company')} required>
-        <RegistrationOrganizationSelect
-          ariaLabel={t('register.company')}
-          disabled={isSubmitting}
-          id="engineer-registration-organization"
-          onCandidatesChange={handleCandidatesChange}
-          onChange={setOrganization}
-          value={organization}
-        />
-      </Form.Item>
+        <Form.Item
+          label={t('register.phone')}
+          name="phone"
+          rules={[
+            {
+              message: t('register.phoneRequired'),
+              required: true,
+              whitespace: true,
+            },
+            {
+              validator: async (_rule, value: string | undefined) => {
+                // 空值交给 required 规则提示，避免同一次校验叠加两条错误
+                if (!value?.trim()) {
+                  return;
+                }
+                const compact = value.replace(/[\s-]/g, '');
+                if (!/^\+?\d{6,20}$/.test(compact)) {
+                  throw new Error(t('register.phoneInvalid'));
+                }
+              },
+            },
+            {
+              message: t('register.phoneMax', { max: PHONE_MAX_LENGTH }),
+              max: PHONE_MAX_LENGTH,
+            },
+          ]}
+        >
+          <Input
+            autoComplete="tel"
+            disabled={isSubmitting}
+            placeholder={t('register.phonePlaceholder')}
+          />
+        </Form.Item>
 
-      <Form.Item
-        label={t('register.applicationNote')}
-        name="applicationNote"
-        rules={[
-          {
-            message: t('register.applicationNoteMax', { max: APPLICATION_NOTE_MAX_LENGTH }),
-            max: APPLICATION_NOTE_MAX_LENGTH,
-          },
-        ]}
-      >
-        <Input.TextArea
-          autoSize={{ minRows: 2, maxRows: 5 }}
-          disabled={isSubmitting}
-          maxLength={APPLICATION_NOTE_MAX_LENGTH}
-          placeholder={t('register.applicationNotePlaceholder')}
-        />
-      </Form.Item>
+        <Form.Item label={t('register.company')} required>
+          <RegistrationOrganizationSelect
+            ariaLabel={t('register.company')}
+            disabled={isSubmitting}
+            id="engineer-registration-organization"
+            onCandidatesChange={handleCandidatesChange}
+            onChange={setOrganization}
+            value={organization}
+          />
+        </Form.Item>
 
-      <div className="register-actions">
-        <Button htmlType="submit" loading={isSubmitting} type="primary">
-          {t('register.submitEngineer')}
-        </Button>
-        <Button onClick={() => navigate('/login')}>{t('register.backLogin')}</Button>
-      </div>
-    </Form>
+        <Form.Item
+          label={t('register.applicationNote')}
+          name="applicationNote"
+          rules={[
+            {
+              message: t('register.applicationNoteMax', { max: APPLICATION_NOTE_MAX_LENGTH }),
+              max: APPLICATION_NOTE_MAX_LENGTH,
+            },
+          ]}
+        >
+          <Input.TextArea
+            autoSize={{ minRows: 2, maxRows: 5 }}
+            disabled={isSubmitting}
+            maxLength={APPLICATION_NOTE_MAX_LENGTH}
+            placeholder={t('register.applicationNotePlaceholder')}
+          />
+        </Form.Item>
+
+        <div className="register-actions">
+          <Button onClick={() => navigate('/login')}>{t('register.backLogin')}</Button>
+          <Button htmlType="submit" loading={isSubmitting} type="primary">
+            {t('register.submitEngineer')}
+          </Button>
+        </div>
+      </Form>
+    </div>
   );
 }

@@ -11,6 +11,7 @@
  */
 
 import { executeGraphQL, readGraphQLErrorDetail } from '@/shared/graphql';
+import { type MessageKey, translateNow } from '@/shared/i18n';
 
 import type {
   AdminEngineerRegistrationDetailReadResult,
@@ -153,12 +154,12 @@ const READ_REASON_BY_CATEGORY_CODE: Partial<Record<string, AdminEngineerReviewFa
   INTERNAL_SERVER_ERROR: 'save-failed',
 };
 
-const FALLBACK_MESSAGE_BY_REASON: Record<AdminEngineerReviewFailureReason, string> = {
-  forbidden: '当前身份无权处理该申请。',
-  'invalid-input': '提交内容不符合要求，请检查后重试。',
-  'not-found': '申请不存在或不在当前可见范围，请刷新列表。',
-  'save-failed': '审批结果保存失败，请稍后重试。',
-  'state-conflict': '该申请已被处理，请刷新后查看最新状态。',
+const FALLBACK_MESSAGE_KEY_BY_REASON: Record<AdminEngineerReviewFailureReason, MessageKey> = {
+  forbidden: 'adminEngineerApproval.error.forbidden',
+  'invalid-input': 'adminEngineerApproval.error.invalidInput',
+  'not-found': 'adminEngineerApproval.error.notFound',
+  'save-failed': 'adminEngineerApproval.error.saveFailed',
+  'state-conflict': 'adminEngineerApproval.error.stateConflict',
 };
 
 function toReviewFailure(
@@ -177,7 +178,7 @@ function toReviewFailure(
   return {
     ok: false,
     reason,
-    message: detail.errorMessage ?? FALLBACK_MESSAGE_BY_REASON[reason],
+    message: detail.errorMessage ?? translateNow(FALLBACK_MESSAGE_KEY_BY_REASON[reason]),
   };
 }
 

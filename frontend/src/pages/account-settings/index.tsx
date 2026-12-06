@@ -43,7 +43,7 @@ export function AccountSettingsPage() {
     status === 'authenticated' && session.role === 'CUSTOMER' && session.restriction === 'NONE';
 
   return (
-    <div className="page-stack">
+    <div className="page-stack page-stack--account-settings">
       <PageHeader
         description={t('account.description')}
         eyebrow="Account Settings"

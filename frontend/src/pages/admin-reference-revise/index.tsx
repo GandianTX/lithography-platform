@@ -25,7 +25,7 @@ export function AdminReferenceRevisePage() {
       : { role: null, adminLevel: null };
 
   return (
-    <div className="page-stack">
+    <div className="page-stack page-stack--reference-revise">
       <PageHeader
         description={t('refDocRevise.page.description')}
         eyebrow="Reference Document Revise"

@@ -12,7 +12,8 @@
 
 import { useCallback, useRef, useState } from 'react';
 
-import { isGraphQLIngressError } from '@/shared/graphql';
+import { isGraphQLIngressError, localizedIngressUserMessage } from '@/shared/graphql';
+import { translateNow } from '@/shared/i18n';
 
 import {
   adminCreateCompany,
@@ -37,10 +38,12 @@ export type AdminCompanyCommandExecution<T> =
   | { kind: 'in-flight' }
   | { kind: 'unhandled-error'; message: string };
 
-const UNHANDLED_FALLBACK_MESSAGE = '操作失败，请稍后重试。';
+const UNHANDLED_FALLBACK_MESSAGE_KEY = 'adminCompanies.error.commandFailed' as const;
 
 function toUnhandledUserMessage(error: unknown): string {
-  return isGraphQLIngressError(error) ? error.userMessage : UNHANDLED_FALLBACK_MESSAGE;
+  return isGraphQLIngressError(error)
+    ? localizedIngressUserMessage(error)
+    : translateNow(UNHANDLED_FALLBACK_MESSAGE_KEY);
 }
 
 export function useAdminCompanyCommands(reload: () => void) {

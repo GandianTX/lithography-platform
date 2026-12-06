@@ -83,7 +83,6 @@ const CUSTOMER_LIST_PATH = '/customer/repair-requests';
 const CUSTOMER_DETAIL_ID = 920002;
 const CUSTOMER_DETAIL_PATH = `${CUSTOMER_LIST_PATH}/${CUSTOMER_DETAIL_ID}`;
 const REFERENCE_LIST_PATH = '/reference-documents';
-const REFERENCE_NEW_PATH = '/reference-documents/new';
 const REFERENCE_DETAIL_ID = 980001;
 const REFERENCE_DETAIL_PATH = `/reference-documents/${REFERENCE_DETAIL_ID}`;
 
@@ -96,8 +95,8 @@ type Pr5PageCase = {
   referenceItems?: ListItem[];
   path: string;
   role: SeededAuthSessionRole;
-  /** 该页是否应存在紧凑表格容器（S6-3 的表格内横滚断言只对 required 页生效，避免空转） */
-  tableScope: 'absent' | 'required';
+  /** 该页的列表容器形态：旧表格 / Demo 分组卡片 / 无列表 */
+  tableScope: 'absent' | 'required' | 'grouped';
   title: string;
   expectReady: (page: Page) => Promise<void>;
 };
@@ -130,7 +129,8 @@ const CUSTOMER_CREATE_CASE: Pr5PageCase = {
       page.getByText('提交设备维修申请，并跟踪接单情况、处理进度与工程师回复。'),
     ).toBeVisible();
     // 就绪态：型号已返回 → 下拉与字段可用（加载中/失败会禁用）
-    await expect(page.getByRole('combobox')).toBeEnabled();
+    await expect(page.getByRole('combobox', { name: '设备型号' })).toBeEnabled();
+    await expect(page.getByRole('combobox', { name: '维修厂家' })).toBeEnabled();
     await expect(page.getByPlaceholder('例如：E-2001')).toBeVisible();
     await expect(page.getByPlaceholder('请描述设备故障现象与发生场景')).toBeVisible();
     await expect(page.getByRole('button', { name: '提交申请' })).toBeEnabled();
@@ -198,24 +198,8 @@ const REFERENCE_LIST_CASE: Pr5PageCase = {
   mocks: 'reference',
   path: REFERENCE_LIST_PATH,
   role: 'ENGINEER',
-  tableScope: 'required',
+  tableScope: 'grouped',
   title: '资料列表页',
-};
-
-const REFERENCE_NEW_CASE: Pr5PageCase = {
-  area: 'pr5-responsive-reference-new',
-  expectReady: async (page) => {
-    await expect(page.locator('.page-title')).toHaveText('新增参考资料');
-    await expect(page.locator('.surface-panel form')).toHaveCount(1);
-    await expect(page.getByPlaceholder('请输入文档标题')).toBeVisible();
-    await expect(page.getByRole('combobox').first()).toBeEnabled();
-    await expect(page.getByRole('button', { name: /创建资料/ })).toBeVisible();
-  },
-  mocks: 'reference',
-  path: REFERENCE_NEW_PATH,
-  role: 'SUPER_ADMIN',
-  tableScope: 'absent',
-  title: '资料新增页',
 };
 
 const REFERENCE_DETAIL_CASE: Pr5PageCase = {
@@ -223,7 +207,7 @@ const REFERENCE_DETAIL_CASE: Pr5PageCase = {
   expectReady: async (page) => {
     await expect(page.locator('.page-title')).toHaveText('历史维修记录详情');
     await expect(page.locator('.reference-document-detail')).toHaveCount(1);
-    await expect(page.locator('.ant-card-head-title')).toHaveText(LIST_ITEMS[0].title);
+    await expect(page.locator('.ant-card-head-title').first()).toHaveText(LIST_ITEMS[0].title);
     await expect(page.locator('.ant-descriptions-item-content')).toContainText([
       'light-source-maintenance.pdf',
     ]);
@@ -246,13 +230,12 @@ const CUSTOMER_PAGE_CASES: readonly Pr5PageCase[] = [
 /** S6-1：资料列表（ENGINEER，只读角色）。 */
 const REFERENCE_READ_CASES: readonly Pr5PageCase[] = [REFERENCE_LIST_CASE];
 
-/** S6-1：资料写页面（SUPER_ADMIN；后端口径写入口只给 SUPER_ADMIN）。 */
-const REFERENCE_WRITE_CASES: readonly Pr5PageCase[] = [REFERENCE_NEW_CASE, REFERENCE_DETAIL_CASE];
+/** S6-1：资料写页面（SUPER_ADMIN；旧新增页已由任务07下线，仅保留详情页）。 */
+const REFERENCE_WRITE_CASES: readonly Pr5PageCase[] = [REFERENCE_DETAIL_CASE];
 
-/** S6-3：七页全集，按角色分组以减少会话切换。 */
+/** S6-3：剩余六页全集，按角色分组以减少会话切换。 */
 const ALL_PAGE_CASES: readonly Pr5PageCase[] = [
   ...CUSTOMER_PAGE_CASES,
-  REFERENCE_NEW_CASE,
   REFERENCE_DETAIL_CASE,
   REFERENCE_LIST_CASE,
 ];
@@ -304,6 +287,8 @@ async function expectInViewport(
   viewport: { height: number; width: number },
 ): Promise<Box> {
   await expect(locator, `${label} 应可见`).toBeVisible();
+  // 可达 = 通过正常页面滚动后进入视口；长表单在 S 档不要求所有控件同时首屏可见。
+  await locator.scrollIntoViewIfNeeded();
 
   const box = await locator.boundingBox();
 
@@ -540,7 +525,7 @@ test('S6-1 资料新增与详情 M 档三基准视口采集（SUPER_ADMIN，写�
   const capturedAt = new Date();
   const evidence: Record<string, unknown> = {};
 
-  await prepareCase(page, REFERENCE_NEW_CASE);
+  await prepareCase(page, REFERENCE_WRITE_CASES[0]);
 
   for (const testCase of REFERENCE_WRITE_CASES) {
     for (const viewport of VIEWPORTS) {
@@ -878,6 +863,17 @@ test('S6-3 七页在三基准视口均无整页横向滚动（1366×768 / 1440×
           ['auto', 'scroll'],
           `${testCase.title} ${viewport.label} 表格容器 overflow-x 应为 auto/scroll`,
         ).toContain(table.overflowX);
+      } else if (testCase.tableScope === 'grouped') {
+        const groupedList = page.locator('.reference-grouped-list');
+        await expect(groupedList, `${testCase.title} 应渲染分组卡片列表`).toHaveCount(1);
+        const grouped = await groupedList.evaluate((el) => ({
+          clientWidth: el.clientWidth,
+          scrollWidth: el.scrollWidth,
+        }));
+        expect(
+          grouped.scrollWidth,
+          `${testCase.title} ${viewport.label} 分组列表不应出现内容横溢`,
+        ).toBeLessThanOrEqual(grouped.clientWidth);
       } else {
         expect(
           await page.locator('.ant-table-content').count(),
@@ -1014,41 +1010,42 @@ test('S6-3 长文本：整页不横滚，客户条目换行吸收、资料横滚
     await expect(page.getByText(LONG_TEXT_ITEMS[0].title)).toBeVisible();
 
     const pageOverflow = await measurePageOverflow(page);
-    const table = await measureTableOverflow(page);
-    const tableDom = page.locator('.ant-table-content');
-
-    if (table === null) {
-      throw new Error(`资料列表长文本 ${viewport.label} 缺少表格容器 .ant-table-content`);
-    }
+    const firstItem = page.locator('.reference-grouped-list .reference-grouped-item').first();
 
     expect(
       pageOverflow,
       `资料列表长文本 ${viewport.label} 不应出现整页横向滚动`,
     ).toBeLessThanOrEqual(0);
-    expect(table.overflowX, `资料列表长文本 ${viewport.label} 表格容器 overflow-x`).toBe('auto');
 
-    // 长文本确实被表内单元格截断（内容宽 > 可见宽），证明超宽内容被限制在表格内
-    const truncation = await tableDom.evaluate((container) => {
-      const row = container.querySelector('.ant-table-tbody tr.ant-table-row');
+    // 第四轮 F05 后长标题与原始文件名按 Demo 成品态完整换行显示，
+    // 不再单行截断；整页不横滚，内容本身也不得被横向裁切。
+    const truncation = await firstItem.evaluate((item) => {
+      const title = item.querySelector<HTMLElement>('.reference-grouped-title');
+      const fields = Array.from(item.querySelectorAll<HTMLElement>('.reference-grouped-field'));
+      const filenameField = fields.find((field) => field.textContent?.includes('原始文件名'));
+      const filename = filenameField?.querySelector<HTMLElement>('.reference-grouped-value');
 
-      if (!row) {
-        throw new Error('缺少数据行');
+      if (!title || !filename) {
+        throw new Error('分组卡片缺少长标题或原始文件名节点');
       }
 
-      return [...row.querySelectorAll('td.ant-table-cell-ellipsis')].map((cell) => ({
-        clientWidth: cell.clientWidth,
-        scrollWidth: cell.scrollWidth,
-      }));
+      return {
+        filename: filename.textContent ?? '',
+        filenameClientWidth: filename.clientWidth,
+        filenameScrollWidth: filename.scrollWidth,
+        itemClientWidth: item.clientWidth,
+        itemScrollWidth: item.scrollWidth,
+        title: title.textContent ?? '',
+        titleClientWidth: title.clientWidth,
+        titleScrollWidth: title.scrollWidth,
+      };
     });
 
-    expect(truncation, `资料列表长文本 ${viewport.label} 应有三个截断列`).toHaveLength(3);
-
-    for (const [index, cell] of truncation.entries()) {
-      expect(
-        cell.scrollWidth,
-        `资料列表长文本 ${viewport.label} 第 ${index + 1} 个长文本列应真的被截断`,
-      ).toBeGreaterThan(cell.clientWidth);
-    }
+    expect(truncation.title).toContain(LONG_TEXT_ITEMS[0].title);
+    expect(truncation.filename).toContain(LONG_TEXT_ITEMS[0].originalFilename);
+    expect(truncation.titleScrollWidth).toBeLessThanOrEqual(truncation.titleClientWidth + 1);
+    expect(truncation.filenameScrollWidth).toBeLessThanOrEqual(truncation.filenameClientWidth + 1);
+    expect(truncation.itemScrollWidth).toBeLessThanOrEqual(truncation.itemClientWidth + 1);
 
     const fileName = buildEvidenceFileName({
       area: 'pr5-s6-3-reference-list-long-text',
@@ -1073,7 +1070,6 @@ test('S6-3 长文本：整页不横滚，客户条目换行吸收、资料横滚
       pageOverflow,
       path: REFERENCE_LIST_PATH,
       png,
-      table,
       truncation,
     };
   }

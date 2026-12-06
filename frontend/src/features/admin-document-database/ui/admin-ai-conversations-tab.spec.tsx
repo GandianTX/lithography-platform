@@ -15,6 +15,8 @@
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { createTranslator, I18nContext } from '@/shared/i18n';
+
 import type {
   AdminAiConversationDetail,
   AdminAiConversationListItem,
@@ -130,6 +132,29 @@ beforeEach(() => {
 });
 
 describe('AdminAiConversationsTab（R3/R7 S5 知识库卡容器）', () => {
+  it('updates list and detail labels when the language changes', async () => {
+    const context = (language: 'zh-CN' | 'en') => ({
+      language,
+      setLanguage: () => undefined,
+      t: createTranslator(language),
+    });
+    const { rerender } = render(
+      <I18nContext.Provider value={context('zh-CN')}>
+        <AdminAiConversationsTab />
+      </I18nContext.Provider>,
+    );
+    await screen.findByRole('button', { name: '消息详情' });
+    rerender(
+      <I18nContext.Provider value={context('en')}>
+        <AdminAiConversationsTab />
+      </I18nContext.Provider>,
+    );
+    expect(screen.getByRole('columnheader', { name: 'Conversation status' })).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Message details' }));
+    expect(await screen.findByText('Conversation messages')).toBeTruthy();
+    expect(await screen.findByText('AI assistant')).toBeTruthy();
+  });
+
   it('主搜索在卡内工具区，loading 骨架在同一知识库卡内', async () => {
     const { container } = render(<AdminAiConversationsTab />);
 

@@ -18,6 +18,7 @@ import { CopyOutlined } from '@ant-design/icons';
 import { Button, message, Select, Space, Table, Tag, Tooltip } from 'antd';
 import type { ColumnsType } from 'antd/es/table';
 
+import { type Translate, useI18n } from '@/shared/i18n';
 import { useDialogSessionSeq } from '@/shared/ui/dialog-session';
 import { EmptyState } from '@/shared/ui/empty-state';
 import { ErrorState } from '@/shared/ui/error-state';
@@ -28,7 +29,7 @@ import { TableContainer } from '@/shared/ui/table-container';
 import { ToolbarButton, ToolbarSearchField } from '@/shared/ui/toolbar-controls';
 
 import {
-  ADMIN_USER_CONTACT_LINES,
+  adminUserContactLines,
   buildAdminUserContactCopyText,
   normalizeAdminUserContactValue,
   writeAdminUserContactCopyText,
@@ -43,15 +44,15 @@ import type {
 } from '../application/admin-user-management.types';
 import {
   ADMIN_USER_ROLE_FILTER_OPTIONS,
-  ADMIN_USER_ROLE_LABELS,
-  ADMIN_USER_ROW_READ_ONLY_REASON,
   ADMIN_USER_STATUS_FILTER_OPTIONS,
-  ADMIN_USER_STATUS_LABELS,
+  adminUserDisplayStatus,
+  adminUserRoleLabel,
+  adminUserRowReadOnlyReason,
+  adminUserStatusLabel,
   canManageLevelTwoCredentials,
   canResetAdminUserPassword,
   canToggleAdminUserStatus,
   isAdminUserRowReadOnly,
-  isAdminUserStatusWritable,
   resolveAdminUserScopeHint,
 } from '../application/admin-user-management-policy';
 import { useAdminLevelTwoCredential } from '../application/use-admin-level-two-credential';
@@ -66,7 +67,7 @@ import {
 import { AdminUserResetPasswordModal, AdminUserStatusModal } from './admin-user-row-command-modals';
 
 const ROLE_TAG_COLORS: Record<AdminUserRole, string> = {
-  CUSTOMER: 'green',
+  CUSTOMER: 'blue',
   ENGINEER: 'blue',
   SUPER_ADMIN: 'gold',
 };
@@ -88,8 +89,17 @@ function renderOptionalText(value: string | null): string {
  * 但必须点名**实际提交的目标**，否则在另一个弹窗正打开时会被误读成当前目标的结果。
  * 昵称不可得时退化为不含目标的通用准确表述（与新鲜成功同一句）。
  */
-function toTargetedSuccessMessage(nickname: string | null, noun: string, verb: string): string {
-  return nickname === null ? `${noun}${verb}。` : `「${nickname}」的${noun}${verb}。`;
+function toTargetedSuccessMessage(
+  nickname: string | null,
+  noun: string,
+  verb: string,
+  t: Translate,
+): string {
+  const values = { nickname: nickname ?? '', noun, verb };
+
+  return nickname === null
+    ? t('adminUsers.success.generic', values)
+    : t('adminUsers.success.targeted', values);
 }
 
 /**
@@ -101,20 +111,21 @@ function toTargetedSuccessMessage(nickname: string | null, noun: string, verb: s
  *   复制只读取行内既有字段，不发起任何请求，也不介入同行的启停 / 重置密码入口。
  */
 function AdminUserContactCell({ row }: { row: AdminUserRow }) {
+  const { t } = useI18n();
   const copyContact = () => {
-    void writeAdminUserContactCopyText(buildAdminUserContactCopyText(row)).then((written) => {
+    void writeAdminUserContactCopyText(buildAdminUserContactCopyText(row, t)).then((written) => {
       // 剪贴板不可用或写入失败时必须明确告知，不能静默当成功
       if (written) {
-        message.success('用户信息已复制。');
+        message.success(t('adminUsers.contact.copySuccess'));
       } else {
-        message.error('用户信息复制失败，请手动选择文本复制。');
+        message.error(t('adminUsers.contact.copyFailure'));
       }
     });
   };
 
   return (
     <div
-      aria-label={`复制「${row.nickname}」的用户信息`}
+      aria-label={t('adminUsers.contact.copyAria', { name: row.nickname })}
       className="admin-user-contact flex min-w-0 flex-col gap-0.5"
       onClick={copyContact}
       onKeyDown={(event) => {
@@ -129,7 +140,7 @@ function AdminUserContactCell({ row }: { row: AdminUserRow }) {
       role="button"
       tabIndex={0}
     >
-      {ADMIN_USER_CONTACT_LINES.map((line) => {
+      {adminUserContactLines(t).map((line) => {
         const value = normalizeAdminUserContactValue(line.read(row));
 
         return (
@@ -164,6 +175,7 @@ export function AdminUserManagementPanel({
    */
   sampleSessionIdentity: () => AdminUserSessionIdentity | null;
 }) {
+  const { t } = useI18n();
   const list = useAdminUserList();
   const commands = useAdminUserCommands(list.reload);
   const dialogSession = useDialogSessionSeq<AdminUserDialogKey>();
@@ -286,9 +298,16 @@ export function AdminUserManagementPanel({
     if (execution.kind === 'ok') {
       if (execution.result.ok) {
         if (closeRowDialogOnSuccess('status', sessionSeq, input.accountId, setStatusRow)) {
-          message.success('状态已修改。');
+          message.success(t('adminUsers.success.statusChanged'));
         } else {
-          message.success(toTargetedSuccessMessage(targetNickname, '状态', '已修改'));
+          message.success(
+            toTargetedSuccessMessage(
+              targetNickname,
+              t('adminUsers.success.noun.status'),
+              t('adminUsers.success.verb.statusChanged'),
+              t,
+            ),
+          );
         }
       }
 
@@ -353,7 +372,7 @@ export function AdminUserManagementPanel({
     const identity = sampleSessionIdentity();
 
     if (identity === null) {
-      return { ok: false, message: '登录状态已失效，请重新登录后再重置。' };
+      return { ok: false, message: t('adminUsers.sessionExpired') };
     }
 
     const execution = await commands.resetLevelTwoCredential({
@@ -397,7 +416,7 @@ export function AdminUserManagementPanel({
       companyName: input.companyName,
       reason: input.reason,
     });
-    message.success('二级管理员临时密码已重置。');
+    message.success(t('adminUsers.success.levelTwoReset'));
 
     return { ok: true };
   };
@@ -417,55 +436,57 @@ export function AdminUserManagementPanel({
             <span className="truncate text-text-secondary text-xs">
               {renderOptionalText(row.loginName)}
             </span>
-            <span className="truncate text-text-tertiary text-xs">账号 ID：{row.accountId}</span>
+            <span className="truncate text-text-tertiary text-xs">
+              {t('adminUsers.accountId', { id: row.accountId })}
+            </span>
           </div>
         </div>
       ),
-      title: '用户信息',
+      title: t('adminUsers.column.account'),
     },
     {
       dataIndex: 'loginEmail',
       ellipsis: true,
       render: (_, row) => <AdminUserContactCell row={row} />,
-      title: '联系方式',
+      title: t('adminUsers.column.contact'),
     },
     {
       dataIndex: 'companyName',
       ellipsis: true,
       render: renderOptionalText,
-      title: '所属公司',
+      title: t('adminUsers.column.company'),
     },
     {
       dataIndex: 'role',
       render: (role: AdminUserRole) => (
-        <Tag color={ROLE_TAG_COLORS[role]}>{ADMIN_USER_ROLE_LABELS[role]}</Tag>
+        <Tag color={ROLE_TAG_COLORS[role]}>{adminUserRoleLabel(role, t)}</Tag>
       ),
-      title: '角色',
+      title: t('adminUsers.column.role'),
       width: 110,
     },
     {
       dataIndex: 'status',
       render: (status: string) => (
         <Tag color={status === 'ACTIVE' ? 'success' : 'default'}>
-          {isAdminUserStatusWritable(status) ? ADMIN_USER_STATUS_LABELS[status] : status}
+          {adminUserDisplayStatus(status, t)}
         </Tag>
       ),
-      title: '账号状态',
+      title: t('adminUsers.column.status'),
       width: 110,
     },
     {
       dataIndex: 'createdAt',
       render: (_, row) => (
-        <div className="flex min-w-0 flex-col gap-0.5">
+        <div className="admin-user-dates flex min-w-0 flex-col gap-0.5">
           <span className="text-text-secondary text-xs">
-            创建：{formatDateTimeText(row.createdAt)}
+            {t('adminUsers.createdAt', { date: formatDateTimeText(row.createdAt) })}
           </span>
           <span className="text-text-secondary text-xs">
-            最近更新：{formatDateTimeText(row.updatedAt)}
+            {t('adminUsers.updatedAt', { date: formatDateTimeText(row.updatedAt) })}
           </span>
         </div>
       ),
-      title: '创建时间 / 最近更新',
+      title: t('adminUsers.column.dates'),
       width: 180,
     },
     {
@@ -476,28 +497,22 @@ export function AdminUserManagementPanel({
           {
             disabled: !canToggleAdminUserStatus(row),
             key: 'status',
-            label: '启停',
+            label: t('adminUsers.action.statusToggle'),
             onClick: () => openRowDialog('status', statusRow, setStatusRow, row),
           },
           {
             disabled: !canResetAdminUserPassword(row),
             key: 'reset-password',
-            label: '重置密码',
+            label: t('adminUsers.action.resetPassword'),
             onClick: () =>
               openRowDialog('reset-password', resetPasswordRow, setResetPasswordRow, row),
           },
         ];
 
         const buttons = (
-          <Space size={0} wrap>
+          <Space size={8} wrap>
             {actionButtons.map((action) => (
-              <Button
-                disabled={action.disabled}
-                key={action.key}
-                size="small"
-                type="link"
-                onClick={action.onClick}
-              >
+              <Button disabled={action.disabled} key={action.key} onClick={action.onClick}>
                 {action.label}
               </Button>
             ))}
@@ -506,12 +521,12 @@ export function AdminUserManagementPanel({
 
         // SUPER_ADMIN 行只读：写入口禁用并给出可理解说明（后端仍是权限真源）
         return readOnly ? (
-          <Tooltip title={ADMIN_USER_ROW_READ_ONLY_REASON}>{buttons}</Tooltip>
+          <Tooltip title={adminUserRowReadOnlyReason(t)}>{buttons}</Tooltip>
         ) : (
           buttons
         );
       },
-      title: '操作',
+      title: t('adminUsers.column.actions'),
       width: 160,
     },
   ];
@@ -521,12 +536,12 @@ export function AdminUserManagementPanel({
   return (
     <>
       <TableContainer>
-        <div className="flex flex-col gap-4">
+        <div className="admin-users-table-wrap flex flex-col gap-4">
           <FilterBar>
             <ToolbarSearchField
-              clearLabel="清除用户搜索"
+              clearLabel={t('adminUsers.clearSearch')}
               onChange={setKeywordDraft}
-              placeholder="搜索登录名 / 登录邮箱 / 昵称"
+              placeholder={t('adminUsers.searchPlaceholder')}
               value={keywordDraft}
             />
             <ToolbarButton
@@ -534,12 +549,12 @@ export function AdminUserManagementPanel({
               aria-expanded={filterOpen}
               onClick={() => setFilterOpen((previous) => !previous)}
             >
-              筛选
+              {t('adminUsers.filters')}
             </ToolbarButton>
 
             {/* 一级专用入口：二级与等级缺失不渲染（服务端仍独立拒绝越权调用） */}
             {canManageLevelTwoCredentials(adminLevel) ? (
-              <Button onClick={openLevelTwoCredential}>二级管理员凭据</Button>
+              <Button onClick={openLevelTwoCredential}>{t('adminUsers.levelTwoCredential')}</Button>
             ) : null}
 
             {/* 展开区：主搜索之外的精确条件收在这里，收起时不渲染；
@@ -549,13 +564,13 @@ export function AdminUserManagementPanel({
                 <div className="w-44">
                   <Select<AdminUserFilterRole | undefined>
                     allowClear
-                    placeholder="角色筛选"
+                    placeholder={t('adminUsers.roleFilter')}
                     style={{ width: '100%' }}
                     value={list.query.role ?? undefined}
                     onChange={(role) => list.applyFilters({ role: role ?? null })}
                     options={ADMIN_USER_ROLE_FILTER_OPTIONS.map((role) => ({
                       value: role,
-                      label: ADMIN_USER_ROLE_LABELS[role],
+                      label: adminUserRoleLabel(role, t),
                     }))}
                   />
                 </div>
@@ -563,29 +578,29 @@ export function AdminUserManagementPanel({
                 <div className="w-36">
                   <Select<AdminUserStatusFilter | undefined>
                     allowClear
-                    placeholder="状态筛选"
+                    placeholder={t('adminUsers.statusFilter')}
                     style={{ width: '100%' }}
                     value={list.query.status ?? undefined}
                     onChange={(status) => list.applyFilters({ status: status ?? null })}
                     options={ADMIN_USER_STATUS_FILTER_OPTIONS.map((status) => ({
                       value: status,
-                      label: ADMIN_USER_STATUS_LABELS[status],
+                      label: adminUserStatusLabel(status, t),
                     }))}
                   />
                 </div>
 
-                <ToolbarButton onClick={clearFilters}>清除筛选</ToolbarButton>
+                <ToolbarButton onClick={clearFilters}>{t('adminUsers.clearFilters')}</ToolbarButton>
               </div>
             ) : null}
           </FilterBar>
 
-          <p className="text-text-secondary text-sm">{resolveAdminUserScopeHint(adminLevel)}</p>
+          <p className="polish-scope-note">{resolveAdminUserScopeHint(adminLevel, t)}</p>
 
           {state.status === 'failed' && list.isCurrentQueryDomain ? (
             <ErrorState
               action={
                 <Button size="small" onClick={list.reload}>
-                  重试
+                  {t('common.retry')}
                 </Button>
               }
               title={state.message}
@@ -593,7 +608,7 @@ export function AdminUserManagementPanel({
           ) : null}
 
           {state.status === 'loading' || !list.isCurrentQueryDomain ? (
-            <LoadingState label="正在加载用户…" />
+            <LoadingState label={t('common.loading')} />
           ) : null}
 
           {state.status === 'ready' && list.isCurrentQueryDomain && state.page.items.length > 0 ? (
@@ -605,7 +620,7 @@ export function AdminUserManagementPanel({
                 onChange: list.goToPage,
                 pageSize: list.query.pageSize,
                 showSizeChanger: false,
-                showTotal: (total) => `共 ${total} 条`,
+                showTotal: (total) => t('adminUsers.total', { count: total }),
                 total: state.page.total,
               }}
               rowKey="accountId"
@@ -617,7 +632,7 @@ export function AdminUserManagementPanel({
           {state.status === 'ready' &&
           list.isCurrentQueryDomain &&
           state.page.items.length === 0 ? (
-            <EmptyState title="暂无用户数据。" />
+            <EmptyState title={t('adminUsers.empty')} />
           ) : null}
         </div>
       </TableContainer>

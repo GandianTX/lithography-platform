@@ -19,6 +19,7 @@ import { useEffect } from 'react';
 import type { ModalProps } from 'antd';
 import { Alert, Button, Form, Input, Modal, Switch } from 'antd';
 
+import { type Translate, useI18n } from '@/shared/i18n';
 import { useStaleSubmitGuard } from '@/shared/ui/dialog-session';
 
 import {
@@ -52,10 +53,6 @@ type CompanyFormValues = {
   shortName: string;
 };
 
-/** 同名只提示、不合并：提交后仍会新增一条独立档案 */
-const SAME_NAME_HINT =
-  '已存在同名公司档案（含停用与未受管档案）。保存后会保留独立档案，不会自动合并。';
-
 /**
  * V44 公司弹窗宽度为 760 px。窄屏按视口留出 16 px 边距后收缩；正文受控滚动，
  * 保证标题与「取消 / 创建（保存）」始终可见可达，不靠整页滚动兜底。
@@ -66,15 +63,17 @@ const COMPANY_MODAL_LAYOUT: Pick<ModalProps, 'style' | 'styles' | 'width'> = {
   width: 760,
 };
 
-const EMAIL_RULES = [
-  {
-    validator: (_: unknown, value: string | undefined) => {
-      const issue = findAdminCompanyEmailIssue(value ?? '');
+function emailRules(t: Translate) {
+  return [
+    {
+      validator: (_: unknown, value: string | undefined) => {
+        const issue = findAdminCompanyEmailIssue(value ?? '', t);
 
-      return issue === null ? Promise.resolve() : Promise.reject(new Error(issue));
+        return issue === null ? Promise.resolve() : Promise.reject(new Error(issue));
+      },
     },
-  },
-];
+  ];
+}
 
 function CompanyFormFields({
   mode,
@@ -85,36 +84,43 @@ function CompanyFormFields({
   organizationCode?: string;
   nameHint?: string;
 }) {
+  const { t } = useI18n();
+
   return (
     <>
       {mode === 'edit' ? (
-        <Form.Item label="公司编号">
+        <Form.Item label={t('adminCompanies.form.code')}>
           <Input disabled value={organizationCode ?? ''} />
         </Form.Item>
       ) : null}
 
       <Form.Item<CompanyFormValues>
         extra={nameHint}
-        label="公司全称"
+        label={t('adminCompanies.form.fullName')}
         name="name"
         rules={[
-          { required: true, whitespace: true, message: '请输入公司全称' },
+          { required: true, whitespace: true, message: t('adminCompanies.form.fullNameRequired') },
           {
             max: ADMIN_COMPANY_NAME_MAX_LENGTH,
-            message: `公司全称最多 ${ADMIN_COMPANY_NAME_MAX_LENGTH} 个字符`,
+            message: t('adminCompanies.form.fullNameMax', { limit: ADMIN_COMPANY_NAME_MAX_LENGTH }),
           },
         ]}
       >
-        <Input maxLength={ADMIN_COMPANY_NAME_MAX_LENGTH} placeholder="填写公司法定全称" />
+        <Input
+          maxLength={ADMIN_COMPANY_NAME_MAX_LENGTH}
+          placeholder={t('adminCompanies.form.fullNamePlaceholder')}
+        />
       </Form.Item>
 
       <Form.Item<CompanyFormValues>
-        label="联系人姓名"
+        label={t('adminCompanies.form.contactName')}
         name="contactName"
         rules={[
           {
             max: ADMIN_COMPANY_CONTACT_NAME_MAX_LENGTH,
-            message: `联系人姓名最多 ${ADMIN_COMPANY_CONTACT_NAME_MAX_LENGTH} 个字符`,
+            message: t('adminCompanies.form.contactNameMax', {
+              limit: ADMIN_COMPANY_CONTACT_NAME_MAX_LENGTH,
+            }),
           },
         ]}
       >
@@ -122,13 +128,15 @@ function CompanyFormFields({
       </Form.Item>
 
       <Form.Item<CompanyFormValues>
-        label="联系电话"
+        label={t('adminCompanies.form.phone')}
         name="contactPhone"
         rules={[
-          { required: true, whitespace: true, message: '请输入联系电话' },
+          { required: true, whitespace: true, message: t('adminCompanies.form.phoneRequired') },
           {
             max: ADMIN_COMPANY_CONTACT_PHONE_MAX_LENGTH,
-            message: `联系电话最多 ${ADMIN_COMPANY_CONTACT_PHONE_MAX_LENGTH} 个字符`,
+            message: t('adminCompanies.form.phoneMax', {
+              limit: ADMIN_COMPANY_CONTACT_PHONE_MAX_LENGTH,
+            }),
           },
         ]}
       >
@@ -136,12 +144,14 @@ function CompanyFormFields({
       </Form.Item>
 
       <Form.Item<CompanyFormValues>
-        label="公司简称"
+        label={t('adminCompanies.form.shortName')}
         name="shortName"
         rules={[
           {
             max: ADMIN_COMPANY_SHORT_NAME_MAX_LENGTH,
-            message: `公司简称最多 ${ADMIN_COMPANY_SHORT_NAME_MAX_LENGTH} 个字符`,
+            message: t('adminCompanies.form.shortNameMax', {
+              limit: ADMIN_COMPANY_SHORT_NAME_MAX_LENGTH,
+            }),
           },
         ]}
       >
@@ -149,21 +159,23 @@ function CompanyFormFields({
       </Form.Item>
 
       <Form.Item<CompanyFormValues>
-        extra="不限制企业域，仅作联系与展示。"
-        label="公司邮箱"
+        extra={t('adminCompanies.form.emailHint')}
+        label={t('adminCompanies.form.email')}
         name="contactEmail"
-        rules={EMAIL_RULES}
+        rules={emailRules(t)}
       >
         <Input maxLength={ADMIN_COMPANY_CONTACT_EMAIL_MAX_LENGTH} />
       </Form.Item>
 
       <Form.Item<CompanyFormValues>
-        label="地址"
+        label={t('adminCompanies.form.address')}
         name="address"
         rules={[
           {
             max: ADMIN_COMPANY_ADDRESS_MAX_LENGTH,
-            message: `地址最多 ${ADMIN_COMPANY_ADDRESS_MAX_LENGTH} 个字符`,
+            message: t('adminCompanies.form.addressMax', {
+              limit: ADMIN_COMPANY_ADDRESS_MAX_LENGTH,
+            }),
           },
         ]}
       >
@@ -174,12 +186,12 @@ function CompanyFormFields({
       </Form.Item>
 
       <Form.Item<CompanyFormValues>
-        label="备注"
+        label={t('adminCompanies.form.remark')}
         name="remark"
         rules={[
           {
             max: ADMIN_COMPANY_REMARK_MAX_LENGTH,
-            message: `备注最多 ${ADMIN_COMPANY_REMARK_MAX_LENGTH} 个字符`,
+            message: t('adminCompanies.form.remarkMax', { limit: ADMIN_COMPANY_REMARK_MAX_LENGTH }),
           },
         ]}
       >
@@ -190,12 +202,8 @@ function CompanyFormFields({
       </Form.Item>
 
       <Form.Item<CompanyFormValues>
-        extra={
-          mode === 'create'
-            ? '可在此选择启用或停用；停用公司不会出现在注册与报修候选中。'
-            : undefined
-        }
-        label="公司启用"
+        extra={mode === 'create' ? t('adminCompanies.form.enabledHint') : undefined}
+        label={t('adminCompanies.form.enabled')}
         name="enabled"
         valuePropName="checked"
       >
@@ -203,8 +211,8 @@ function CompanyFormFields({
       </Form.Item>
 
       <Form.Item<CompanyFormValues>
-        extra="具备维修资格的公司会出现在客户报修的服务商候选中。"
-        label="提供维修服务"
+        extra={t('adminCompanies.form.repairHint')}
+        label={t('adminCompanies.form.repairService')}
         name="isServiceProvider"
         valuePropName="checked"
       >
@@ -243,25 +251,24 @@ function toCreateFormValues(draft: AdminCompanyCreateDraft | null): CompanyFormV
   };
 }
 
-const CREATE_RECOVERY_TEXT: Record<
-  'conflict' | 'legacy' | 'restored',
-  { message: string; description: string }
-> = {
-  conflict: {
-    message: '本次提交内容与已提交记录不一致',
-    description:
-      '已恢复首次提交时填写的内容。可用原内容重新提交以恢复同一次开通结果，或另起一次新的开通。',
-  },
-  legacy: {
-    message: '检测到来源账号未知的上次提交标识',
-    description:
-      '该标识没有账号归属，无法确认是否属于当前登录账号。请选择沿用上次标识重试，或另起一次新的开通；未选择前不能提交。',
-  },
-  restored: {
-    message: '已恢复上次未提交的内容',
-    description: '继续提交会沿用同一次提交标识，不会重复开通。',
-  },
-};
+function createRecoveryText(
+  t: Translate,
+): Record<'conflict' | 'legacy' | 'restored', { message: string; description: string }> {
+  return {
+    conflict: {
+      message: t('adminCompanies.form.recoveryConflictTitle'),
+      description: t('adminCompanies.form.recoveryConflictDesc'),
+    },
+    legacy: {
+      message: t('adminCompanies.form.recoveryLegacyTitle'),
+      description: t('adminCompanies.form.recoveryLegacyDesc'),
+    },
+    restored: {
+      message: t('adminCompanies.form.recoveryRestoredTitle'),
+      description: t('adminCompanies.form.recoveryRestoredDesc'),
+    },
+  };
+}
 
 export function AdminCompanyCreateModal({
   initialDraft = null,
@@ -273,6 +280,7 @@ export function AdminCompanyCreateModal({
   recoveryNotice = null,
   submitting,
 }: AdminCompanyCreateModalProps) {
+  const { t } = useI18n();
   const [form] = Form.useForm<CompanyFormValues>();
   // 创建弹窗没有目标主键，`open` 的每一次翻转就是一次新会话
   const {
@@ -320,17 +328,17 @@ export function AdminCompanyCreateModal({
     }
   };
 
-  const recoveryText = recoveryNotice === null ? null : CREATE_RECOVERY_TEXT[recoveryNotice];
+  const recoveryText = recoveryNotice === null ? null : createRecoveryText(t)[recoveryNotice];
 
   return (
     <Modal
-      cancelText="取消"
+      cancelText={t('adminCompanies.form.cancel')}
       confirmLoading={submitting}
       destroyOnHidden
       okButtonProps={{ disabled: recoveryNotice === 'legacy' }}
-      okText="创建"
+      okText={t('adminCompanies.form.create')}
       open={open}
-      title="新增公司档案"
+      title={t('adminCompanies.form.createTitle')}
       {...COMPANY_MODAL_LAYOUT}
       onCancel={() => {
         invalidateInFlightSubmit();
@@ -351,12 +359,12 @@ export function AdminCompanyCreateModal({
               <div className="flex flex-col gap-2">
                 {recoveryNotice === 'legacy' && onAdoptLegacySubmission ? (
                   <Button size="small" onClick={onAdoptLegacySubmission}>
-                    沿用上次标识
+                    {t('adminCompanies.form.adoptLegacy')}
                   </Button>
                 ) : null}
                 {onStartNewSubmission ? (
                   <Button size="small" onClick={onStartNewSubmission}>
-                    另起新提交
+                    {t('adminCompanies.form.startNew')}
                   </Button>
                 ) : null}
               </div>
@@ -368,7 +376,10 @@ export function AdminCompanyCreateModal({
           />
         ) : null}
 
-        <CompanyFormFields mode="create" nameHint={hasSameName ? SAME_NAME_HINT : undefined} />
+        <CompanyFormFields
+          mode="create"
+          nameHint={hasSameName ? t('adminCompanies.form.sameNameHint') : undefined}
+        />
 
         {submitError ? <Alert message={submitError} showIcon type="error" /> : null}
       </Form>
@@ -407,6 +418,7 @@ export function AdminCompanyEditModal({
   onSubmit,
   submitting,
 }: AdminCompanyEditModalProps) {
+  const { t } = useI18n();
   const [form] = Form.useForm<CompanyFormValues>();
   // 目标主键就是本弹窗的会话身份：切换行、关闭后重开都会推进代次
   const {
@@ -482,7 +494,7 @@ export function AdminCompanyEditModal({
       draft.status === undefined &&
       draft.isServiceProvider === undefined
     ) {
-      setSubmitError('请至少修改一项后再保存。');
+      setSubmitError(t('adminCompanies.form.noChanges'));
       return;
     }
 
@@ -499,12 +511,12 @@ export function AdminCompanyEditModal({
 
   return (
     <Modal
-      cancelText="取消"
+      cancelText={t('adminCompanies.form.cancel')}
       confirmLoading={submitting}
       destroyOnHidden
-      okText="保存"
+      okText={t('adminCompanies.form.save')}
       open={company !== null}
-      title={`编辑公司档案：${company?.name ?? ''}`}
+      title={t('adminCompanies.form.editTitleWithName', { name: company?.name ?? '' })}
       {...COMPANY_MODAL_LAYOUT}
       onCancel={() => {
         invalidateInFlightSubmit();
@@ -523,7 +535,7 @@ export function AdminCompanyEditModal({
       >
         <CompanyFormFields
           mode="edit"
-          nameHint={hasSameName ? SAME_NAME_HINT : undefined}
+          nameHint={hasSameName ? t('adminCompanies.form.sameNameHint') : undefined}
           organizationCode={company?.organizationCode}
         />
 

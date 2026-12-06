@@ -15,6 +15,7 @@
 import { useCallback, useRef, useState } from 'react';
 
 import { isGraphQLIngressError } from '@/shared/graphql';
+import { translateNow } from '@/shared/i18n';
 
 import {
   adminResetLevelTwoAdminCredential,
@@ -42,10 +43,10 @@ export type AdminUserCommandExecution<T> =
   | { kind: 'in-flight' }
   | { kind: 'unhandled-error'; message: string };
 
-const UNHANDLED_FALLBACK_MESSAGE = '操作失败，请稍后重试。';
-
 function toUnhandledUserMessage(error: unknown): string {
-  return isGraphQLIngressError(error) ? error.userMessage : UNHANDLED_FALLBACK_MESSAGE;
+  return isGraphQLIngressError(error)
+    ? error.userMessage
+    : translateNow('adminUsers.command.failed');
 }
 
 export function useAdminUserCommands(reload: () => void) {

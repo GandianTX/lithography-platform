@@ -15,6 +15,12 @@ import type { MaintenanceReportDetail } from '../infrastructure/maintenance-repo
 
 const navigateMock = vi.fn();
 
+async function clickExportMenuItem(format: 'word' | 'pdf') {
+  fireEvent.click(screen.getByRole('button', { name: /导\s*出/ }));
+  const label = format === 'word' ? /导\s*出\s*Word/ : /导\s*出\s*PDF/;
+  fireEvent.click(await screen.findByText(label));
+}
+
 vi.mock('react-router', async (importOriginal) => {
   const actual = await importOriginal<typeof import('react-router')>();
   return {
@@ -188,10 +194,10 @@ describe('MaintenanceReportEditorPage 导出', () => {
   it('新建（未保存）表单点击导出 Word：走当前表单目标，且不触发任何保存/提交请求', async () => {
     render(<MaintenanceReportEditorPage mode="HISTORICAL_CASE" engineerName="李工" />);
     await waitFor(() => {
-      expect(screen.getByRole('button', { name: '导出 Word' })).toBeTruthy();
+      expect(screen.getByRole('button', { name: /导\s*出/ })).toBeTruthy();
     });
 
-    fireEvent.click(screen.getByRole('button', { name: '导出 Word' }));
+    await clickExportMenuItem('word');
 
     await waitFor(() => {
       expect(exportMaintenanceReportMock).toHaveBeenCalledTimes(1);
@@ -214,6 +220,23 @@ describe('MaintenanceReportEditorPage 导出', () => {
     expect(submitFormalMock).not.toHaveBeenCalled();
   });
 
+  it('快速重复点击同一导出格式只调用一次真实导出接口', async () => {
+    render(<MaintenanceReportEditorPage mode="HISTORICAL_CASE" engineerName="李工" />);
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: /导\s*出/ })).toBeTruthy();
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: /导\s*出/ }));
+    const item = await screen.findByText(/导\s*出\s*Word/);
+    fireEvent.click(item);
+    fireEvent.click(item);
+    await waitFor(() => {
+      expect(exportMaintenanceReportMock).toHaveBeenCalledTimes(1);
+    });
+    await Promise.resolve();
+    expect(exportMaintenanceReportMock).toHaveBeenCalledTimes(1);
+  });
+
   it('冻结报告（canEdit=false）：导出走已保存版本目标', async () => {
     fetchMyMaintenanceReportMock.mockResolvedValue({
       ...detailFixture,
@@ -224,10 +247,10 @@ describe('MaintenanceReportEditorPage 导出', () => {
       <MaintenanceReportEditorPage mode="HISTORICAL_CASE" engineerName="李工" reportId={960001} />,
     );
     await waitFor(() => {
-      expect(screen.getByRole('button', { name: '导出 PDF' })).toBeTruthy();
+      expect(screen.getByRole('button', { name: /导\s*出/ })).toBeTruthy();
     });
 
-    fireEvent.click(screen.getByRole('button', { name: '导出 PDF' }));
+    await clickExportMenuItem('pdf');
 
     await waitFor(() => {
       expect(exportMaintenanceReportMock).toHaveBeenCalledTimes(1);
@@ -257,10 +280,10 @@ describe('MaintenanceReportEditorPage 导出', () => {
     );
     render(<MaintenanceReportEditorPage mode="HISTORICAL_CASE" engineerName="李工" />);
     await waitFor(() => {
-      expect(screen.getByRole('button', { name: '导出 Word' })).toBeTruthy();
+      expect(screen.getByRole('button', { name: /导\s*出/ })).toBeTruthy();
     });
 
-    fireEvent.click(screen.getByRole('button', { name: '导出 Word' }));
+    await clickExportMenuItem('word');
 
     await waitFor(() => {
       expect(screen.getByText(/附件文件已缺失或内容发生变化/)).toBeTruthy();

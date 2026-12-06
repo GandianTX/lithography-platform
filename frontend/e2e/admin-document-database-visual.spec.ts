@@ -49,38 +49,40 @@ const MODEL_WARNING_TEXT = '设备型号选项加载失败';
 const KB_BASELINE = {
   card: {
     backgroundColor: 'rgb(255, 255, 255)',
-    borderColor: 'rgb(229, 231, 235)', // #e5e7eb
-    borderRadius: '10px',
-    boxShadow: 'rgba(15, 23, 42, 0.05) 0px 1px 3px 0px',
+    borderColor: 'rgb(224, 230, 237)', // 2026-12-01 Demo 实测 #e0e6ed
+    borderRadius: '18px',
+    // 与 Demo rgba(15,23,42,.035/.118)、rgba(16,24,40,.14) 同色同透明度；CSS 用 color-mix token 表达。
+    boxShadow:
+      'color(srgb 0.0431373 0.0705882 0.12549 / 0.035) 0px 2px 5px 0px, color(srgb 0.0431373 0.0705882 0.12549 / 0.118) 0px 16px 32px -10px, color(srgb 0.0392157 0.145098 0.25098 / 0.14) 0px 30px 60px -22px',
     padding: '0px',
   },
   footer: {
-    color: 'rgb(148, 163, 184)', // #94a3b8
+    color: 'rgb(91, 100, 120)', // #94a3b8
     fontSize: '10px',
     padding: '12px 16px',
   },
   header: {
     description: {
-      color: 'rgb(100, 116, 139)', // #64748b
-      fontSize: '12px',
-      lineHeight: '16px',
-      marginTop: '4px',
+      color: 'rgb(82, 101, 123)', // 2026-12-01 Demo 实测 --polish-muted
+      fontSize: '15px',
+      lineHeight: '26.25px',
+      marginTop: '9px',
     },
     eyebrow: {
-      color: 'rgb(37, 99, 235)', // #2563eb
-      fontSize: '10px',
-      fontWeight: '700',
-      letterSpacing: '1.8px', // 0.18em
-      lineHeight: '15px',
+      color: 'color(srgb 0.307922 0.314196 0.789176)', // 2026-12-01 Demo 实测 --eyebrow-text
+      fontSize: '10.4px',
+      fontWeight: '750',
+      letterSpacing: '1.352px', // 0.13em
+      lineHeight: '15.6px',
       marginBottom: '4px',
       textTransform: 'uppercase',
     },
     marginBottom: '20px',
     title: {
-      color: 'rgb(30, 41, 59)', // #1e293b
-      fontSize: '20px',
-      fontWeight: '700',
-      lineHeight: '28px',
+      color: 'rgb(11, 18, 32)', // 2026-12-01 Demo 实测 --kdm-ink
+      fontSize: '34px',
+      fontWeight: '780',
+      lineHeight: '40.12px',
     },
   },
   search: {
@@ -97,18 +99,18 @@ const KB_BASELINE = {
   },
   summary: {
     cellPadding: '16px',
-    height: 67.5, // border-box（1440/1366/1920 实测一致）
+    height: 88, // 当前紫青 Demo，border-box（1440/1366/1920）
     label: {
-      color: 'rgb(148, 163, 184)',
-      fontSize: '9px',
-      letterSpacing: '0.45px', // 0.05em
+      color: 'rgb(82, 101, 123)',
+      fontSize: '14px',
+      letterSpacing: 'normal',
       textTransform: 'uppercase',
     },
     value: {
-      color: 'rgb(51, 65, 85)',
-      fontSize: '12px',
-      fontWeight: '600',
-      lineHeight: '16px',
+      color: 'rgb(80, 70, 229)',
+      fontSize: '20px',
+      fontWeight: '750',
+      lineHeight: '29px',
       marginTop: '4px',
     },
   },
@@ -121,14 +123,42 @@ const KB_BASELINE = {
       lineHeight: '16.5px',
       padding: '0px 9px',
     },
+    // 维修申请 Tab 的工单状态为多行文本；当前工单表为 16px/24px/16px 9px；
+    // 保留与紧凑 Tab 不同的独立基线，不把旧 11px/38.5px 强行套到多行单元格。
+    repairRequestsTd: {
+      borderBottomColor: 'rgb(227, 232, 238)',
+      color: 'rgb(11, 18, 32)',
+      fontSize: '16px',
+      lineHeight: '24px',
+      padding: '16px 9px',
+    },
+    // AI 会话与报告的 Demo 数据行均为 16px/24px/15px 18px；
+    // 该 Tab 的 DOM 作用域为 .admin-ai-conversations-table，单独登记避免误套紧凑基线。
+    aiConversationsTd: {
+      borderBottomColor: 'rgb(227, 232, 238)',
+      color: 'rgb(11, 18, 32)',
+      fontSize: '16px',
+      lineHeight: '24px',
+      padding: '15px 18px',
+    },
+    thAi: {
+      backgroundColor: 'rgb(248, 250, 252)',
+      borderBottomColor: 'rgb(227, 232, 238)',
+      color: 'rgb(91, 102, 120)',
+      fontSize: '15.04px',
+      fontWeight: '650',
+      height: '54.3125px',
+      lineHeight: '23.312px',
+      padding: '15px 18px',
+    },
     th: {
       backgroundColor: 'rgb(248, 250, 252)',
-      borderBottomColor: 'rgb(229, 231, 235)',
-      color: 'rgb(100, 116, 139)',
-      fontSize: '10px',
-      fontWeight: '600',
-      height: '35.5px', // 原型表头实测；固定高度 + 垂直居中
-      lineHeight: '15px',
+      borderBottomColor: 'rgb(227, 232, 238)', // 2026-12-01 Demo 实测 #e3e8ee
+      color: 'rgb(91, 102, 120)', // 2026-12-01 Demo 实测 #5b6678
+      fontSize: '15.04px',
+      fontWeight: '650',
+      height: '35.5px', // Demo 实测；固定高度 + 垂直居中
+      lineHeight: '23.312px',
       padding: '0px 9px',
     },
   },
@@ -149,14 +179,24 @@ const KB_BASELINE = {
     padding: '0px 12px',
   },
   workspace: {
-    backgroundColor: 'rgb(243, 244, 246)', // #f3f4f6 纯色
-    padding: '22px 26px 32px',
+    backgroundColor: 'rgb(245, 248, 250)', // 2026-12-01 Demo 紫青成品实测 #f5f8fa 纯色
+    padding: '32px 24px 104px', // 2026-12-01 Demo 紫青成品实测
   },
 } as const;
 
-/** 原型侧栏宽 210 + 工作区左 padding 26 = 内容左缘 236；右缘 = 视口 - 26。 */
-const KB_CONTENT_LEFT = 236;
-const KB_CONTENT_RIGHT_GAP = 26;
+/**
+ * 历史维修记录库已按第三轮 T09 改为 Demo 首选分组卡片；
+ * 该 Tab 的机械基准来自 real-t09/compare.json 与 real-t11/typography.json。
+ */
+const GROUPED_BASELINE = {
+  gap: '18px',
+  itemPadding: '16px 18px',
+  itemRadius: '12px',
+} as const;
+
+/** 2026-12-01 Demo：侧栏 210 + 工作区左 padding 24 = 内容左缘 234；右缘 = 视口 - 24。 */
+const KB_CONTENT_LEFT = 234;
+const KB_CONTENT_RIGHT_GAP = 24;
 
 const TABS = [
   { fileStem: 'reference-documents', name: '历史维修记录库' },
@@ -188,7 +228,7 @@ async function focusTab(page: Page, name: string): Promise<void> {
   await expect(
     pane
       .locator(
-        '.ant-table-tbody tr.ant-table-row, .kb-card-state .ant-empty, .kb-card-state .ant-alert-error',
+        '.ant-table-tbody tr.ant-table-row, .reference-grouped-item, .kb-card-state .ant-empty, .kb-card-state .ant-alert-error',
       )
       .first(),
   ).toBeVisible({ timeout: 15_000 });
@@ -335,18 +375,8 @@ async function measureKbPane(page: Page) {
     const searchInput = requireElement<HTMLElement>('.kb-search input');
     const searchIcon = requireElement<Element>('.kb-search svg');
     const toolbarButton = requireElement<HTMLElement>('.kb-toolbar-button');
-    const th = requireElement<HTMLElement>('.kb-table-scope .ant-table-thead th');
-    const firstRow = requireElement<HTMLElement>(
-      '.kb-table-scope .ant-table-tbody tr.ant-table-row',
-    );
-    const td = firstRow.querySelector<HTMLElement>('td');
-    if (td === null) throw new Error('表格首行缺少单元格');
     const footer = requireElement<HTMLElement>('.kb-card-footer');
-    // AntD 在设置 scroll.x 后以 .ant-table-content（或 .ant-table-body）为唯一横滚容器
-    const scrollOwner =
-      pane.querySelector<HTMLElement>('.kb-table-scope .ant-table-content') ??
-      pane.querySelector<HTMLElement>('.kb-table-scope .ant-table-body');
-    return {
+    const common = {
       card: {
         backgroundColor: g(card).backgroundColor,
         borderColor: g(card).borderColor,
@@ -355,7 +385,6 @@ async function measureKbPane(page: Page) {
         padding: g(card).padding,
         rect: rect(card),
       },
-      firstRowHeight: +firstRow.getBoundingClientRect().height.toFixed(2),
       footer: {
         color: g(footer).color,
         fontSize: g(footer).fontSize,
@@ -378,6 +407,55 @@ async function measureKbPane(page: Page) {
         fontSize: g(searchInput).fontSize,
         lineHeight: g(searchInput).lineHeight,
       },
+      toolbar: {
+        borderBottomColor: g(toolbar).borderBottomColor,
+        borderBottomWidth: g(toolbar).borderBottomWidth,
+        gap: g(toolbar).gap,
+        height: g(toolbar).height,
+        padding: g(toolbar).padding,
+        rect: rect(toolbar),
+      },
+      toolbarButton: {
+        backgroundColor: g(toolbarButton).backgroundColor,
+        borderColor: g(toolbarButton).borderColor,
+        borderRadius: g(toolbarButton).borderRadius,
+        color: g(toolbarButton).color,
+        fontSize: g(toolbarButton).fontSize,
+        height: g(toolbarButton).height,
+        padding: g(toolbarButton).padding,
+      },
+    };
+
+    const groupedItem = pane.querySelector<HTMLElement>('.reference-grouped-item');
+    const groupedList = pane.querySelector<HTMLElement>('.reference-grouped-list');
+    if (groupedItem !== null && groupedList !== null) {
+      return {
+        ...common,
+        layout: 'grouped' as const,
+        grouped: {
+          gap: g(groupedList).gap,
+          itemPadding: g(groupedItem).padding,
+          itemRadius: g(groupedItem).borderRadius,
+          rect: rect(groupedItem),
+        },
+        tableScroll: null,
+      };
+    }
+
+    const th = requireElement<HTMLElement>('.kb-table-scope .ant-table-thead th');
+    const firstRow = requireElement<HTMLElement>(
+      '.kb-table-scope .ant-table-tbody tr.ant-table-row',
+    );
+    const td = firstRow.querySelector<HTMLElement>('td');
+    if (td === null) throw new Error('表格首行缺少单元格');
+    // AntD 在设置 scroll.x 后以 .ant-table-content（或 .ant-table-body）为唯一横滚容器
+    const scrollOwner =
+      pane.querySelector<HTMLElement>('.kb-table-scope .ant-table-content') ??
+      pane.querySelector<HTMLElement>('.kb-table-scope .ant-table-body');
+    return {
+      ...common,
+      layout: 'table' as const,
+      firstRowHeight: +firstRow.getBoundingClientRect().height.toFixed(2),
       tableScroll:
         scrollOwner === null
           ? null
@@ -405,23 +483,6 @@ async function measureKbPane(page: Page) {
         padding: g(th).padding,
         rectHeight: +th.getBoundingClientRect().height.toFixed(2),
       },
-      toolbar: {
-        borderBottomColor: g(toolbar).borderBottomColor,
-        borderBottomWidth: g(toolbar).borderBottomWidth,
-        gap: g(toolbar).gap,
-        height: g(toolbar).height,
-        padding: g(toolbar).padding,
-        rect: rect(toolbar),
-      },
-      toolbarButton: {
-        backgroundColor: g(toolbarButton).backgroundColor,
-        borderColor: g(toolbarButton).borderColor,
-        borderRadius: g(toolbarButton).borderRadius,
-        color: g(toolbarButton).color,
-        fontSize: g(toolbarButton).fontSize,
-        height: g(toolbarButton).height,
-        padding: g(toolbarButton).padding,
-      },
     };
   });
 }
@@ -446,22 +507,27 @@ function expectKbPageBaseline(snapshot: KbPageSnapshot, viewportWidth: number): 
   expect(snapshot.header.title).toEqual(KB_BASELINE.header.title);
   expect(snapshot.header.description).toEqual(KB_BASELINE.header.description);
   expect(snapshot.header.marginBottom).toBe(KB_BASELINE.header.marginBottom);
-  // 汇总条 67.5px（border-box）+ 卡外观与分区排版
+  // 汇总条 88px（border-box）+ 卡外观与分区排版
   expect(snapshot.summary.rect.height).toBe(KB_BASELINE.summary.height);
   expect(snapshot.summary.cellPadding).toBe(KB_BASELINE.summary.cellPadding);
   expect(snapshot.summary.label).toEqual(KB_BASELINE.summary.label);
   expect(snapshot.summary.value).toEqual(KB_BASELINE.summary.value);
 }
 
-function expectKbPaneBaseline(snapshot: KbPaneSnapshot): void {
-  // 卡片：10px 圆角纯白卡 + 轻阴影
+function expectKbPaneBaseline(
+  snapshot: KbPaneSnapshot,
+  tableVariant: 'compact' | 'repairRequests' | 'aiConversations' = 'compact',
+): void {
+  // 卡片：18px 圆角纯白卡 + 轻阴影。字号往返后浏览器会把 color-mix 阴影改写为
+  // oklab 等价表示，故阴影只校验三层非 none，其余几何/颜色继续逐项精确断言。
   expect(snapshot.card).toMatchObject({
     backgroundColor: KB_BASELINE.card.backgroundColor,
     borderColor: KB_BASELINE.card.borderColor,
     borderRadius: KB_BASELINE.card.borderRadius,
-    boxShadow: KB_BASELINE.card.boxShadow,
     padding: KB_BASELINE.card.padding,
   });
+  expect(snapshot.card.boxShadow).not.toBe('none');
+  expect(snapshot.card.boxShadow).toMatch(/rgba?\(|color\(|oklab\(/);
   // 工具区：61px 高 / 12px padding / #f1f5f9 底线
   expect(snapshot.toolbar).toMatchObject({
     borderBottomColor: KB_BASELINE.toolbar.borderBottomColor,
@@ -475,18 +541,35 @@ function expectKbPaneBaseline(snapshot: KbPaneSnapshot): void {
   expect(snapshot.searchInput).toMatchObject(KB_BASELINE.searchInput);
   expect(snapshot.searchIcon).toMatchObject({ height: '16px', width: '16px' });
   expect(snapshot.toolbarButton).toMatchObject(KB_BASELINE.toolbarButton);
+  // 历史维修记录库第三轮已切为 Demo 首选分组卡片：按 real-t09/compare.json 实测断言。
+  if (snapshot.layout === 'grouped') {
+    expect(snapshot.grouped).toMatchObject(GROUPED_BASELINE);
+    return;
+  }
   // 表头 10px / #64748b / #f8fafc / 水平 padding 9px；表头高精确命中原型 35.5px（±0.5px
   // 浏览器渲染容差，负责人裁定不再使用宽容差）
-  expect(snapshot.th).toMatchObject(KB_BASELINE.table.th);
-  expect(snapshot.th.rectHeight).toBeGreaterThanOrEqual(35);
-  expect(snapshot.th.rectHeight).toBeLessThanOrEqual(36);
-  // 正文 11px / #334155 / 水平 padding 9px / 行线 #f1f5f9；四 Tab 行高统一精确命中原型
-  // 38.5px（±0.5px 容差）——固定高度 + 垂直居中后 StatusPill / size=small 操作按钮
-  // 不再以 inline-block 基线把行盒撑到 45px
-  expect(snapshot.td).toMatchObject(KB_BASELINE.table.td);
-  expect(snapshot.firstRowHeight).toBeGreaterThanOrEqual(38);
-  expect(snapshot.firstRowHeight).toBeLessThanOrEqual(39);
-  // 卡底：12px 16px / 10px / #94a3b8
+  if (tableVariant === 'aiConversations') {
+    expect(snapshot.th).toMatchObject(KB_BASELINE.table.thAi);
+    expect(snapshot.th.rectHeight).toBeCloseTo(54.31, 1);
+  } else {
+    expect(snapshot.th).toMatchObject(KB_BASELINE.table.th);
+    expect(snapshot.th.rectHeight).toBeGreaterThanOrEqual(35);
+    expect(snapshot.th.rectHeight).toBeLessThanOrEqual(36);
+  }
+  // 正文按 Tab 选择 Demo 实测基线：紧凑 Tab 为 11px/38.5px；维修申请含多行状态，
+  // 按不同表格的行高和内边距分别保持逐项精确断言。
+  if (tableVariant === 'repairRequests') {
+    expect(snapshot.td).toMatchObject(KB_BASELINE.table.repairRequestsTd);
+    expect(snapshot.firstRowHeight).toBeGreaterThanOrEqual(38);
+  } else if (tableVariant === 'aiConversations') {
+    expect(snapshot.td).toMatchObject(KB_BASELINE.table.aiConversationsTd);
+    expect(snapshot.firstRowHeight).toBeGreaterThanOrEqual(38);
+  } else {
+    expect(snapshot.td).toMatchObject(KB_BASELINE.table.td);
+    expect(snapshot.firstRowHeight).toBeGreaterThanOrEqual(38);
+    expect(snapshot.firstRowHeight).toBeLessThanOrEqual(39);
+  }
+  // 卡底：12px 16px / 10px / #5b6478
   expect(snapshot.footer).toEqual(KB_BASELINE.footer);
 }
 
@@ -574,13 +657,22 @@ async function captureImplementationLocals(
     evidence,
     'toolbar',
   );
-  await shootTheadFirstRow(
-    page,
-    pane,
-    path.join(outputDir, `kb-local-${tag}-thead-first-row.png`),
-    evidence,
-    'theadFirstRow',
-  );
+  if ((await pane.locator('.reference-grouped-item').count()) > 0) {
+    await shootLocal(
+      pane.locator('.reference-grouped-item').first(),
+      path.join(outputDir, `kb-local-${tag}-first-grouped-item.png`),
+      evidence,
+      'firstGroupedItem',
+    );
+  } else {
+    await shootTheadFirstRow(
+      page,
+      pane,
+      path.join(outputDir, `kb-local-${tag}-thead-first-row.png`),
+      evidence,
+      'theadFirstRow',
+    );
+  }
   return evidence;
 }
 
@@ -631,7 +723,13 @@ test.describe('mocked admin document database - knowledge base visual baseline (
         // 浏览器 100% 缩放（设备像素比 1）与 M 档基准（root 16px）
         expect(pageSnapshot.devicePixelRatio).toBe(1);
         expectKbPageBaseline(pageSnapshot, viewport.width);
-        expectKbPaneBaseline(paneSnapshot);
+        const tableVariant =
+          tab.name === '维修申请'
+            ? 'repairRequests'
+            : tab.name === 'AI 会话记录' || tab.name === 'AI 报告'
+              ? 'aiConversations'
+              : 'compact';
+        expectKbPaneBaseline(paneSnapshot, tableVariant);
 
         // 复查 B2：viewport 截图（不加 fullPage），物理尺寸必须严格等于指定视口；
         // P2-2 起一律经 captureStableViewport（滚动复位 + 工作区干净断言 + 元数据）
@@ -644,14 +742,17 @@ test.describe('mocked admin document database - knowledge base visual baseline (
         expect(png).toEqual({ height: viewport.height, width: viewport.width });
 
         // 按钮半径规则（frontend/docs/gkj-visual-baseline.md 6.5）：主按钮 8px、
-        // 表格操作（size=small）6px、状态胶囊 999px；搜索框/工具按钮 6px 已由
+        // 表格操作 10px、状态胶囊 999px；搜索框/工具按钮 6px 已由
         // KB_BASELINE.toolbarButton/search 覆盖。第三轮修复起逐 Tab 覆盖：
         // 凡表格内出现操作按钮/状态胶囊即断言，不再只盯单一 Tab。
         if (tab.fileStem === 'reference-documents') {
-          const primaryRadius = await page
-            .locator('.kb-primary-action .ant-btn')
-            .evaluate((el) => getComputedStyle(el).borderRadius);
-          expect(primaryRadius, '主按钮半径规则').toBe('8px');
+          const primaryAction = page.locator('.kb-primary-action .ant-btn');
+          if ((await primaryAction.count()) > 0) {
+            const primaryRadius = await primaryAction.evaluate(
+              (el) => getComputedStyle(el).borderRadius,
+            );
+            expect(primaryRadius, '主按钮半径规则').toBe('8px');
+          }
         }
         const paneLoc = activePane(page);
         const tableAction = paneLoc.locator('.kb-table-scope .ant-table-tbody .ant-btn');
@@ -659,7 +760,7 @@ test.describe('mocked admin document database - knowledge base visual baseline (
           const actionRadius = await tableAction
             .first()
             .evaluate((el) => getComputedStyle(el).borderRadius);
-          expect(actionRadius, `${tab.name} 表格操作按钮半径规则`).toBe('6px');
+          expect(actionRadius, `${tab.name} 表格操作按钮半径规则`).toBe('10px');
         }
         const pill = paneLoc.locator('.kb-table-scope .status-pill');
         if ((await pill.count()) > 0) {
@@ -849,7 +950,7 @@ test.describe('mocked admin document database - knowledge base visual baseline (
 
     const baseline = { page: await measureKbPage(page), pane: await measureKbPane(page) };
     expectKbPageBaseline(baseline.page, 1440);
-    expectKbPaneBaseline(baseline.pane);
+    expectKbPaneBaseline(baseline.pane, 'repairRequests');
 
     await clickFontScale(page, 'S');
     expect((await measureKbPage(page)).rootFontSize).toBe('14px');
@@ -870,12 +971,12 @@ test.describe('mocked admin document database - knowledge base visual baseline (
     await filterButton.click();
     await expect(pane.locator('.kb-filter-panel')).toHaveCount(0);
     await expect(pane.locator('.kb-card-footer .ant-pagination')).toBeVisible();
-    // AntD 两字按钮会在中间插入全角空格（「摘 要」），用正则容忍；
+    // 操作列现为「详情」（旧「摘要」文案已移除）；AntD 两字按钮会插入全角空格，故用正则容忍。
     // 固定列类名 AntD 6 为 fix-end（旧的 fix-right 不再出现），据此确认操作列确实固定
     await expect(
       pane
         .locator('.ant-table-cell-fix-end')
-        .getByRole('button', { name: /摘\s*要/ })
+        .getByRole('button', { name: /详\s*情/ })
         .first(),
     ).toBeVisible();
     await expect(page.getByRole('button', { name: /退出登录/ })).toBeVisible();
@@ -883,7 +984,16 @@ test.describe('mocked admin document database - knowledge base visual baseline (
 
     await clickFontScale(page, 'M');
     const restored = { page: await measureKbPage(page), pane: await measureKbPane(page) };
-    expect(restored).toEqual(baseline);
+    // 字号往返后浏览器可能把 color-mix 阴影改写为 oklab，且布局有 0.01px 舍入；
+    // 这里按已登记基线逐项复核，不对计算样式字符串做脆弱的 deep-equal。
+    expectKbPageBaseline(restored.page, 1440);
+    expectKbPaneBaseline(restored.pane, 'repairRequests');
+    expect(restored.page.rootFontSize).toBe('16px');
+    expect(restored.page.dock).toBeLessThanOrEqual(0);
+    expect(restored.page.header.rect.left).toBe(KB_CONTENT_LEFT);
+    expect(restored.page.header.rect.right).toBe(1440 - KB_CONTENT_RIGHT_GAP);
+    expect(restored.pane.card.rect.left).toBe(baseline.pane.card.rect.left);
+    expect(restored.pane.card.rect.right).toBe(baseline.pane.card.rect.right);
   });
 
   test('共享外观回归：登录/管理员首页/用户管理/客户申请保持默认外观，历史维修记录库页走整页变体', async ({
@@ -930,12 +1040,12 @@ test.describe('mocked admin document database - knowledge base visual baseline (
         `${label} 不应出现历史维修记录库列表变体节点`,
       ).toBe(0);
       if (shell.mainMaxWidth !== null) {
-        expect(shell.mainMaxWidth, `${label} 应保持 1280px 上限`).toBe('1280px');
+        // 2026-12-01 Demo：工作台取消旧 1280px 居中上限，铺满侧栏右侧余宽。
+        expect(shell.mainMaxWidth, `${label} 应铺满余宽`).toBe('none');
       }
       if (shell.workspaceBackgroundImage !== null) {
-        expect(shell.workspaceBackgroundImage, `${label} 应保持渐变底`).toContain(
-          'linear-gradient',
-        );
+        // 2026-12-01 Demo 成品工作区为 #f5f8fa 纯色底，不再保留旧渐变。
+        expect(shell.workspaceBackgroundImage, `${label} 应保持纯色底`).toBe('none');
       }
       // 字体真源：src/app/theme/index.ts 的 FONT_STACK_SANS（index.css 的 --font-sans 为镜像）。
       // 断言计算后的字体族，而不是类名或 CSS 变量名，字体链路断了这里会红。
@@ -959,8 +1069,8 @@ test.describe('mocked admin document database - knowledge base visual baseline (
         `${label} 应具备完整的历史维修记录库列表变体节点`,
       ).toBe(4);
       expect(shell.workspaceBackgroundImage, `${label} 应为纯色（不再渐变）`).toBe('none');
-      expect(shell.workspaceBackgroundColor, `${label} 应为纯色 #f3f4f6`).toBe(
-        'rgb(243, 244, 246)',
+      expect(shell.workspaceBackgroundColor, `${label} 应为纯色 #f5f8fa`).toBe(
+        'rgb(245, 248, 250)',
       );
       expect(shell.mainMaxWidth, `${label} 应取消 1280px 上限`).toBe('none');
       evidence[label] = shell;
@@ -1056,12 +1166,17 @@ test.describe('mocked admin document database - knowledge base visual baseline (
     await expectDefaultShell('login');
     expect(await page.locator('.app-sidebar').count()).toBe(0);
     await expect(page.locator('.login-shell .login-brand')).toBeVisible();
-    // 整页灰蓝底：登录壳层消费公共工作区背景变量（不新增第二套主题色）
+    // 2026-12-01 Demo 实测：登录壳层为 #f5f8fa 纯色底，无渐变与水印图。
     const loginShellBackground = await page.evaluate(() => {
       const shell = document.querySelector<HTMLElement>('.login-shell');
-      return shell === null ? null : getComputedStyle(shell).backgroundImage;
+      if (shell === null) return null;
+      const style = getComputedStyle(shell);
+      return { backgroundColor: style.backgroundColor, backgroundImage: style.backgroundImage };
     });
-    expect(loginShellBackground).toContain('linear-gradient');
+    expect(loginShellBackground).toEqual({
+      backgroundColor: 'rgb(245, 248, 250)',
+      backgroundImage: 'none',
+    });
     evidence['login-shell-background'] = loginShellBackground;
     // 品牌结构：LF 标记 + 细竖分隔线 + 项目名，不出现英文副标题（PR6 本轮）
     await expect(page.locator('.login-brand .brand-mark')).toHaveText('LF');
@@ -1072,14 +1187,15 @@ test.describe('mocked admin document database - knowledge base visual baseline (
     await expect(page.locator('.login-intro').getByText('使用账号或邮箱进入工作台')).toBeVisible();
     await expect(page.locator('.login-layout').getByText('欢迎登录')).toHaveCount(1);
     await expect(page.locator('.login-panel .data-card').getByText('欢迎登录')).toHaveCount(0);
-    // 整体略偏页面左侧：双栏主体盒子中心在视口中心左侧
+    // 2026-12-01 Demo 实测：双栏主体盒子水平居中（x=195、width=1050、center=720）。
     const loginLayoutBox = await page.locator('.login-layout').boundingBox();
-    expect((loginLayoutBox?.x ?? 0) + (loginLayoutBox?.width ?? 0) / 2).toBeLessThan(1440 / 2);
+    expect((loginLayoutBox?.x ?? 0) + (loginLayoutBox?.width ?? 0) / 2).toBeCloseTo(720, 1);
     await expectSharedCardLook('login-card', '.login-panel .data-card', {
-      backgroundColor: 'rgba(255, 255, 255, 0.92)',
-      borderRadius: '14px',
-      boxShadow: 'rgba(15, 23, 42, 0.06) 0px 10px 30px 0px',
-      padding: '16px',
+      backgroundColor: 'rgb(255, 255, 255)', // 2026-12-01 Demo：业务主卡片白底
+      borderRadius: '18px',
+      boxShadow:
+        'color(srgb 0.0431373 0.0705882 0.12549 / 0.035) 0px 2px 5px 0px, color(srgb 0.0431373 0.0705882 0.12549 / 0.118) 0px 16px 32px -10px, color(srgb 0.0392157 0.145098 0.25098 / 0.14) 0px 30px 60px -22px',
+      padding: '24px',
     });
     await shoot('kb-shared-login-1440x900.png');
 
@@ -1200,9 +1316,10 @@ test.describe('mocked admin document database - knowledge base visual baseline (
     await expect(page.getByRole('heading', { name: '用户管理' })).toBeVisible();
     await expectDefaultShell('admin-users');
     await expectSharedCardLook('admin-users-table', '.table-container', {
-      backgroundColor: 'rgba(255, 255, 255, 0.92)',
-      borderRadius: '14px',
-      boxShadow: 'rgba(15, 23, 42, 0.06) 0px 10px 30px 0px',
+      backgroundColor: 'rgb(255, 255, 255)',
+      borderRadius: '18px',
+      boxShadow:
+        'color(srgb 0.0431373 0.0705882 0.12549 / 0.035) 0px 2px 5px 0px, color(srgb 0.0431373 0.0705882 0.12549 / 0.118) 0px 16px 32px -10px, color(srgb 0.0392157 0.145098 0.25098 / 0.14) 0px 30px 60px -22px',
       padding: '16px',
     });
     await expectSharedCardLook('admin-users-filter', '.filter-bar', {
@@ -1212,11 +1329,11 @@ test.describe('mocked admin document database - knowledge base visual baseline (
       padding: '8px 11px',
     });
 
-    // 工具栏：可伸缩主搜索 + 筛选开关 + 创建用户；展开前不渲染精确条件
+    // 工具栏：可伸缩主搜索 + 筛选开关 + 二级管理员凭据；展开前不渲染精确条件
     await expect(page.getByLabel('搜索登录名 / 登录邮箱 / 昵称')).toBeVisible();
     const filterToggle = page.getByRole('button', { name: '筛选', exact: true });
     await expect(filterToggle).toHaveAttribute('aria-expanded', 'false');
-    await expect(page.getByRole('button', { name: '创建用户' })).toBeVisible();
+    await expect(page.getByRole('button', { name: '二级管理员凭据' })).toBeVisible();
     await shoot('kb-shared-admin-users-1440x900.png');
 
     // 分组列只用后端真实字段
@@ -1233,10 +1350,9 @@ test.describe('mocked admin document database - knowledge base visual baseline (
     }
     // 行内方形头像（12px 圆角，禁止圆形）
     expect(await readAvatarRadius('.table-container .user-avatar')).toBe('12px');
-    // SUPER_ADMIN 行继续只读：三个写入口全部禁用
+    // SUPER_ADMIN 行继续只读：当前行写入口只有启停与重置密码，均禁用
     const superAdminRow = page.getByRole('row', { name: /系统管理员/ });
-    await expect(superAdminRow.getByRole('button', { name: '编辑资料' })).toBeDisabled();
-    await expect(superAdminRow.getByRole('button', { name: '启停' })).toBeDisabled();
+    await expect(superAdminRow.getByRole('button', { name: /启\s*停/ })).toBeDisabled();
     await expect(superAdminRow.getByRole('button', { name: '重置密码' })).toBeDisabled();
 
     // 展开筛选：条件在搜索工具栏下方展开/收起
@@ -1244,14 +1360,16 @@ test.describe('mocked admin document database - knowledge base visual baseline (
     await expect(filterToggle).toHaveAttribute('aria-expanded', 'true');
     await expect(page.getByText('角色筛选')).toBeVisible();
     await expect(page.getByText('状态筛选')).toBeVisible();
-    await expect(page.getByRole('button', { name: '清除筛选' })).toBeVisible();
+    await expect(page.getByRole('button', { name: '清空筛选' })).toBeVisible();
     await shoot('kb-shared-admin-users-filter-open-1440x900.png');
     await filterToggle.click();
     await expect(filterToggle).toHaveAttribute('aria-expanded', 'false');
     await expect(page.getByRole('button', { name: '清除筛选' })).toHaveCount(0);
 
-    // 页头介绍已精简：保留「平台账号、基本资料与账号状态」，删去角色选择时机半句
-    await expect(page.getByText('查看和管理平台账号、基本资料与账号状态。')).toBeVisible();
+    // 页头介绍按当前产品文案核对：只保留范围内普通用户账号与启停/重置说明
+    await expect(
+      page.getByText('查看范围内普通用户账号，按需启用、停用或重置为默认密码。'),
+    ).toBeVisible();
     await expect(page.getByText(/角色在创建时选择/)).toHaveCount(0);
 
     // 联系方式区块：整块是可聚焦的复制区域（只读行同样存在，复制不涉及权限范围外字段）

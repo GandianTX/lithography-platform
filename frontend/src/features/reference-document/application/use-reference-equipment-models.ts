@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from 'react';
 
 import { isGraphQLIngressError } from '@/shared/graphql';
+import { translateNow } from '@/shared/i18n';
 
 import type { ReferenceDocumentEquipmentModelOption } from '../infrastructure/reference-document.types';
 import { fetchReferenceEquipmentModels } from '../infrastructure/reference-document-adapter';
@@ -18,7 +19,9 @@ export type ReferenceEquipmentModelsState =
   | { status: 'ready'; models: ReferenceDocumentEquipmentModelOption[] };
 
 function toModelsUserMessage(error: unknown): string {
-  return isGraphQLIngressError(error) ? error.userMessage : '设备型号列表加载失败，请稍后重试。';
+  return isGraphQLIngressError(error)
+    ? error.userMessage
+    : translateNow('p07.refDoc.modelsLoadFailed');
 }
 
 export function useReferenceEquipmentModels() {

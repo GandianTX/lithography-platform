@@ -44,6 +44,29 @@ async function fulfillEngineerWorkbenchQuery(page: Page): Promise<void> {
       variables?: { pagination?: { page?: number; pageSize?: number } };
     };
 
+    // 壳层启动期身份复核：回显预置会话，避免守卫断言被全局失效链路竞态覆盖。
+    if (payload.operationName === 'MySessionIdentity') {
+      await route.fulfill({
+        body: JSON.stringify({
+          data: {
+            mySessionIdentity: {
+              accountId: 900201,
+              role: 'ENGINEER',
+              adminLevel: null,
+              customerOrganizationId: null,
+              engineerOrganizationId: null,
+              adminOrganizationId: null,
+              registrationOrganizationId: null,
+              restriction: 'NONE',
+            },
+          },
+        }),
+        contentType: 'application/json',
+        status: 200,
+      });
+      return;
+    }
+
     if (!payload.query?.includes('query EngineerRepairRequests')) {
       const operationName = payload.operationName ?? '(缺少)';
       unregisteredOperations.push(operationName);

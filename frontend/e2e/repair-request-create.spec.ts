@@ -10,6 +10,7 @@ const CREATE_PAGE_PATH = '/customer/repair-requests/new';
 const CUSTOMER_HOME_PATH = '/customer';
 
 type GraphQLOperationPayload = {
+  operationName?: string;
   query?: string;
   variables?: {
     input?: { equipmentModelId?: number; recordUuid?: string; serviceOrganizationId?: number };
@@ -115,7 +116,7 @@ async function routeGraphQL(page: Page, onCreate: (route: Route) => Promise<void
 
 async function fillAndSubmitForm(page: Page) {
   // 故障信息段：机型下拉（表单第一个 combobox）
-  await page.getByRole('combobox').click();
+  await page.getByLabel('设备型号').click();
   await page.getByText('光刻机 A（LS-100）').click();
   // 维修安排段：厂家下拉（只读公司展示不产生 combobox，第二个是厂家）
   await page.getByLabel('维修厂家').click();
@@ -216,6 +217,11 @@ test('customer home opens in create mode without manual URL entry', async ({ pag
       return;
     }
 
+    if (payload.query?.includes('query RepairServiceOrganizationSearch')) {
+      await fulfillServiceOrgsSuccess(route);
+      return;
+    }
+
     if (payload.query?.includes('query MyRepairRequests')) {
       await fulfillMyRepairRequests(route, []);
       return;
@@ -243,8 +249,11 @@ test('expired token on page load clears the session and returns to login once', 
   await seedAuthSession(page, 'CUSTOMER');
 
   let expiredRequests = 0;
+  const expiredOperations: string[] = [];
   await page.route('**/graphql', async (route) => {
     expiredRequests += 1;
+    const payload = route.request().postDataJSON() as GraphQLOperationPayload;
+    expiredOperations.push(payload.operationName ?? '(missing)');
     await fulfillUnauthenticated(route);
   });
 
@@ -256,10 +265,21 @@ test('expired token on page load clears the session and returns to login once', 
   await expect(page.getByText('登录状态已失效，请重新登录')).toBeVisible();
   // 不展示后端原始错误内容（mock 故意携带 internal auth detail）
   await expect(page.getByText('internal auth detail')).toHaveCount(0);
-  // 一次失效周期只允许一次清理与一次跳转：初始渲染并行至多三笔查询
-  //（左栏列表 + 表单型号 + 任务 03 厂家候选），跳转登录页后不得再产生任何循环请求
+  // 一次失效周期只允许一次清理与一次跳转：当前启动期并行查询白名单为
+  // MySessionIdentity / TrustedCompanyName / EquipmentModels /
+  // RepairServiceOrganizationSearch / MyRepairRequests；跳转登录后不得再循环。
+  const allowedExpiredOperations = new Set([
+    'MySessionIdentity',
+    'TrustedCompanyName',
+    'EquipmentModels',
+    'RepairServiceOrganizationSearch',
+    'MyRepairRequests',
+  ]);
+  expect(expiredOperations.every((operation) => allowedExpiredOperations.has(operation))).toBe(
+    true,
+  );
   expect(expiredRequests).toBeGreaterThanOrEqual(1);
-  expect(expiredRequests).toBeLessThanOrEqual(3);
+  expect(expiredRequests).toBeLessThanOrEqual(5);
   expect(await readStoredAuthSession(page)).toBeNull();
 });
 
@@ -458,7 +478,7 @@ test('double click sends exactly one mutation and shows the result', async ({ pa
   });
 
   await page.goto(CREATE_PAGE_PATH);
-  await page.getByRole('combobox').click();
+  await page.getByLabel('设备型号').click();
   await page.getByText('光刻机 A（LS-100）').click();
   await page.getByLabel('维修厂家').click();
   await page.getByText('E2E 维修公司（E2E）').click();

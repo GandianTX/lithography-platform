@@ -257,10 +257,10 @@ export function useEngineerRepairRequestDetail(requestId: number | null, scopeKe
 
       // 调用时即确认归属：已切走的实例不再发起共享详情写入
       if (targetId !== requestIdRef.current || targetScopeKey !== scopeKeyRef.current) {
-        return { ok: false, reason: null, message: '已切换工单或会话，放弃本次详情回读。' };
+        return { ok: false, reason: null, message: translateNow('p07.workbench.scopeSwitched') };
       }
       if (shouldApply && !shouldApply()) {
-        return { ok: false, reason: null, message: '已切换编辑对象，放弃本次详情回读。' };
+        return { ok: false, reason: null, message: translateNow('p07.workbench.entrySwitched') };
       }
 
       if (mutation) {

@@ -127,6 +127,11 @@ export function AppLayout({ children }: AppLayoutProps = {}) {
     typeof window === 'undefined' ? false : window.matchMedia(OVERLAY_NAV_VIEWPORT_QUERY).matches,
   );
   const [isSidecarOpen, setIsSidecarOpen] = useState(false);
+  const [entryExpanded, setEntryExpanded] = useState(false);
+  const entryExpandedRef = useRef(false);
+  const [isRouteEntering, setIsRouteEntering] = useState(false);
+  const [isRouteLeaving, setIsRouteLeaving] = useState(false);
+  const [isRouteDwelling, setIsRouteDwelling] = useState(false);
   const triggerRef = useRef<HTMLAnchorElement | HTMLButtonElement | null>(null);
   const navToggleRef = useRef<HTMLButtonElement | HTMLAnchorElement | null>(null);
   // 覆盖式导航中的同页签跳转意图：点击发生在路由落地之前，
@@ -142,6 +147,11 @@ export function AppLayout({ children }: AppLayoutProps = {}) {
   const { t } = useI18n();
   const { session } = useAuthSession();
   const location = useLocation();
+  const lastPathnameRef = useRef(location.pathname);
+  const sidebarNavClickRef = useRef(false);
+  const navLeaveTimerRef = useRef<number | null>(null);
+  const navDwellTimerRef = useRef<number | null>(null);
+  const navEnterTimerRef = useRef<number | null>(null);
   const navigate = useNavigate();
   const activeRole = session?.role ?? null;
   // 知识库页工作区变体按精确路由开启（PR3 R7），不用前缀匹配避免误伤其他页面
@@ -223,10 +233,74 @@ export function AppLayout({ children }: AppLayoutProps = {}) {
     };
   }, []);
 
+  // 紫青成品切页动效：只有左侧导航点击设置来源标记后才播放；首进、页内选择、
+  // 查询参数、浏览器前进后退都不触发。动画只改 opacity/transform，不改字体与布局。
+  useEffect(() => {
+    if (lastPathnameRef.current === location.pathname) {
+      return;
+    }
+
+    lastPathnameRef.current = location.pathname;
+
+    if (!sidebarNavClickRef.current) {
+      return;
+    }
+
+    sidebarNavClickRef.current = false;
+  }, [location.pathname]);
+
+  useEffect(
+    () => () => {
+      if (navLeaveTimerRef.current !== null) {
+        window.clearTimeout(navLeaveTimerRef.current);
+      }
+      if (navDwellTimerRef.current !== null) {
+        window.clearTimeout(navDwellTimerRef.current);
+      }
+      if (navEnterTimerRef.current !== null) {
+        window.clearTimeout(navEnterTimerRef.current);
+      }
+    },
+    [],
+  );
+
+  // 可操作卡片的指针高光跟随指针位置；伪元素不拦截交互，不克隆输入节点。
+  useEffect(() => {
+    if (isAuthLandingPage) {
+      return;
+    }
+
+    const root = document.querySelector<HTMLElement>('.app-main');
+
+    if (!root) {
+      return;
+    }
+
+    function handlePointerMove(event: PointerEvent) {
+      const target = (event.target as HTMLElement | null)?.closest<HTMLElement>(
+        '.quick-entry,.activity-item,.reference-grouped-item',
+      );
+
+      if (!target) {
+        return;
+      }
+
+      const rect = target.getBoundingClientRect();
+      target.style.setProperty('--kdm-x', `${event.clientX - rect.left}px`);
+      target.style.setProperty('--kdm-y', `${event.clientY - rect.top}px`);
+    }
+
+    root.addEventListener('pointermove', handlePointerMove, { passive: true });
+
+    return () => root.removeEventListener('pointermove', handlePointerMove);
+  }, [isAuthLandingPage]);
+
   useEffect(() => {
     function handleKeyDown(event: KeyboardEvent) {
       if (event.altKey && event.key.toLowerCase() === 'k') {
         event.preventDefault();
+        entryExpandedRef.current = false;
+        setEntryExpanded(false);
         setIsSidecarOpen((previousValue) => !previousValue);
       }
     }
@@ -314,6 +388,76 @@ export function AppLayout({ children }: AppLayoutProps = {}) {
     pendingOverlayNavCloseRef.current = true;
   }
 
+  function handleSidebarNavClick(event: MouseEvent<HTMLAnchorElement>, path: string) {
+    handleOverlayNavIntent(event);
+
+    if (
+      event.defaultPrevented ||
+      event.button !== 0 ||
+      event.metaKey ||
+      event.ctrlKey ||
+      event.shiftKey ||
+      event.altKey ||
+      path === activeNavigationPath
+    ) {
+      return;
+    }
+
+    event.preventDefault();
+
+    if (navLeaveTimerRef.current !== null) {
+      window.clearTimeout(navLeaveTimerRef.current);
+    }
+    if (navDwellTimerRef.current !== null) {
+      window.clearTimeout(navDwellTimerRef.current);
+      navDwellTimerRef.current = null;
+    }
+    if (navEnterTimerRef.current !== null) {
+      window.clearTimeout(navEnterTimerRef.current);
+      navEnterTimerRef.current = null;
+    }
+
+    // 存在页面级未保存守卫时直接交给 useBlocker 裁决；守卫取消时不得先播放离场。
+    if (document.body.dataset.unsavedChanges === 'true') {
+      sidebarNavClickRef.current = false;
+      setIsRouteDwelling(false);
+      navigate(path);
+      return;
+    }
+
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      sidebarNavClickRef.current = false;
+      setIsRouteLeaving(false);
+      setIsRouteDwelling(false);
+      setIsRouteEntering(false);
+      navigate(path);
+      return;
+    }
+
+    sidebarNavClickRef.current = true;
+    setIsRouteDwelling(false);
+    setIsRouteLeaving(true);
+    navLeaveTimerRef.current = window.setTimeout(() => {
+      navLeaveTimerRef.current = null;
+      setIsRouteLeaving(false);
+      // 第八轮 S02：按 Demo 恢复旧页淡出后的 80ms 背景停留。
+      // 160ms 离场 + 80ms 停留 = 240ms 起进入新页，与 Demo incoming delay 对齐。
+      setIsRouteDwelling(true);
+      navDwellTimerRef.current = window.setTimeout(() => {
+        navDwellTimerRef.current = null;
+        navigate(path);
+        setIsRouteDwelling(false);
+        setIsRouteEntering(true);
+        // 分块入场起点后移到 240ms；最晚一块 350ms 延迟 + 800ms 动画，
+        // 因此从进入态起算清除不得早于 1150ms。
+        navEnterTimerRef.current = window.setTimeout(() => {
+          setIsRouteEntering(false);
+          navEnterTimerRef.current = null;
+        }, 1150);
+      }, 80);
+    }, 160);
+  }
+
   const workspaceClassName = isKnowledgeBasePage
     ? 'app-workspace app-workspace--knowledge-base'
     : isReferenceLibraryPage
@@ -384,7 +528,7 @@ export function AppLayout({ children }: AppLayoutProps = {}) {
               className={`app-nav-item${
                 item.path === activeNavigationPath ? ' app-nav-item--active' : ''
               }`}
-              onClick={handleOverlayNavIntent}
+              onClick={(event) => handleSidebarNavClick(event, item.path)}
               title={item.description}
               to={item.path}
             >
@@ -394,25 +538,25 @@ export function AppLayout({ children }: AppLayoutProps = {}) {
           ))}
         </nav>
 
-        {/* 字号档位控件：有意偏差，安置在用户区上方独立行，不占用 footer 几何
-            （逐条复核报告 20260916 修复建议 3；基准偏差登记见 gkj-visual-baseline.md） */}
+        {/* Demo 美化后基准：字号档位在左、语言在右，同处用户区上方一行（第二轮 R15） */}
         {isNavCollapsed ? null : (
           <div className="app-font-scale-area">
-            {/* 唯一语言切换入口（展开态）：与字号档位同区，位于其上方一行 */}
-            <div className="app-language-row">
-              <LanguageSwitch />
-            </div>
-            <div className="app-font-scale-control">
-              <Segmented
-                onChange={(value) => {
-                  if (value === 'compact' || value === 'standard' || value === 'comfortable') {
-                    setFontScale(value);
-                  }
-                }}
-                options={FONT_SCALE_OPTIONS}
-                size="small"
-                value={fontScale}
-              />
+            <div className="app-controls-row">
+              <div className="app-font-scale-control">
+                <Segmented
+                  onChange={(value) => {
+                    if (value === 'compact' || value === 'standard' || value === 'comfortable') {
+                      setFontScale(value);
+                    }
+                  }}
+                  options={FONT_SCALE_OPTIONS}
+                  size="small"
+                  value={fontScale}
+                />
+              </div>
+              <div className="app-language-row">
+                <LanguageSwitch />
+              </div>
             </div>
           </div>
         )}
@@ -457,7 +601,18 @@ export function AppLayout({ children }: AppLayoutProps = {}) {
           知识库页按精确路由切换纯色铺满变体，其余页面保持通用基准（PR3 R7）。
           覆盖式导航展开期间整体 inert：被覆盖的表单保持挂载但暂时不可命中与聚焦。 */}
       <main className={workspaceClassName} inert={isOverlayNavOpen}>
-        <div className={mainClassName}>
+        <div
+          className={mainClassName}
+          data-route-transition={
+            isRouteLeaving
+              ? 'leaving'
+              : isRouteDwelling
+                ? 'dwell'
+                : isRouteEntering
+                  ? 'entering'
+                  : undefined
+          }
+        >
           {/* 资格生效的批准结果门：在工作台内容挂载前用服务端事实确认本人批准结果，
               确认后由用户显式「进入工作台」；门本身不改变路由授权。 */}
           <EngineerApprovalGate>{children ?? <Outlet />}</EngineerApprovalGate>
@@ -465,14 +620,44 @@ export function AppLayout({ children }: AppLayoutProps = {}) {
       </main>
 
       {!isSidecarOpen ? (
-        <div className="entry-trigger-shell" data-entry-open="false">
+        <div
+          className="entry-trigger-shell"
+          data-entry-expanded={entryExpanded ? 'true' : 'false'}
+          data-entry-open="false"
+          onMouseLeave={(event) => {
+            // 点击展开只是临时展开；鼠标离开应收回到贴边态，等待下一次点击再打开面板。
+            // 点击后按钮仍持有 focus-within，需一并解除指针造成的焦点展开。
+            const active = document.activeElement;
+            if (active instanceof HTMLElement && event.currentTarget.contains(active)) {
+              active.blur();
+            }
+            entryExpandedRef.current = false;
+            setEntryExpanded(false);
+          }}
+          onBlur={(event) => {
+            if (!event.currentTarget.contains(event.relatedTarget as Node | null)) {
+              entryExpandedRef.current = false;
+              setEntryExpanded(false);
+            }
+          }}
+        >
           <Button
             ref={triggerRef}
+            aria-label={t('layout.aiEntry')}
             aria-keyshortcuts="Alt+K"
             shape="round"
             size="large"
             type="primary"
-            onClick={() => setIsSidecarOpen(true)}
+            onClick={() => {
+              if (entryExpandedRef.current) {
+                entryExpandedRef.current = false;
+                setEntryExpanded(false);
+                setIsSidecarOpen(true);
+                return;
+              }
+              entryExpandedRef.current = true;
+              setEntryExpanded(true);
+            }}
           >
             <div className="flex items-center gap-2">
               <EntryAccentGlyph inverse />
@@ -484,9 +669,15 @@ export function AppLayout({ children }: AppLayoutProps = {}) {
       ) : null}
 
       <AigcSidecar
-        onClose={() => setIsSidecarOpen(false)}
+        onClose={() => {
+          entryExpandedRef.current = false;
+          setEntryExpanded(false);
+          setIsSidecarOpen(false);
+        }}
         onNavigate={(path) => {
           navigate(path);
+          entryExpandedRef.current = false;
+          setEntryExpanded(false);
           setIsSidecarOpen(false);
         }}
         open={isSidecarOpen}

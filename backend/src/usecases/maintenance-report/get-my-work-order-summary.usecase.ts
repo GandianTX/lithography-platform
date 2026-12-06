@@ -17,7 +17,10 @@ import {
   assertMaintenanceReportAuthorRole,
   assertMaintenanceReportId,
 } from './maintenance-report-roles';
-import { isWorkOrderClosed } from './maintenance-report-work-order.constants';
+import {
+  isWorkOrderClosed,
+  isWorkOrderSummaryOrganizationVisible,
+} from './maintenance-report-work-order.constants';
 import {
   buildWorkOrderSummaryDraftInput,
   buildWorkOrderSummaryFrozenPreview,
@@ -66,7 +69,7 @@ export class GetMyWorkOrderSummaryUsecase {
     if (
       !workOrder.isAccepted ||
       workOrder.acceptedEngineerAccountId !== command.session.accountId ||
-      workOrder.ownerOrganizationId !== membership.organizationId
+      !isWorkOrderSummaryOrganizationVisible(workOrder, membership.organizationId)
     ) {
       throw new DomainError(MAINTENANCE_REPORT_ERROR.NOT_FOUND, '工单不存在或不可访问', {
         repairRequestId: command.repairRequestId,

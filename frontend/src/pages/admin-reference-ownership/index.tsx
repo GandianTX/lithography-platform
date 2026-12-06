@@ -2,6 +2,7 @@
 
 import { PendingOwnershipReferenceDocumentList } from '@/features/reference-document';
 
+import { useI18n } from '@/shared/i18n';
 import { PageHeader } from '@/shared/ui/page-header';
 
 /**
@@ -13,12 +14,13 @@ import { PageHeader } from '@/shared/ui/page-header';
  * 与普通资料库列表（/reference-documents）完全分开。
  */
 export function AdminReferenceOwnershipPage() {
+  const { t } = useI18n();
   return (
     <div className="page-stack">
       <PageHeader
-        description="核实上传者或上传时公司不明确的资料：查看现有归属线索并进入详情更正。"
+        description={t('adminPage.ownership.description')}
         eyebrow="Reference Ownership Review"
-        title="归属待核实"
+        title={t('adminPage.ownership.title')}
       />
       <PendingOwnershipReferenceDocumentList />
     </div>

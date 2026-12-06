@@ -80,8 +80,12 @@ async function openPage(
   options: Parameters<typeof installCustomerRepairRequestMocks>[1],
   target: { path: string; viewport?: typeof WIDE },
 ): Promise<void> {
-  await installCustomerRepairRequestMocks(page, options);
-  await seedAuthSession(page, ROLE);
+  // 创建页现在要求可信公司信息；这是所有客户维修申请状态用例的共同前置，而非单个用例状态。
+  await installCustomerRepairRequestMocks(page, {
+    trustedCompanyName: '示例精工有限公司',
+    ...options,
+  });
+  await seedAuthSession(page, ROLE, { customerOrganizationId: 910002 });
   await page.setViewportSize(target.viewport ?? WIDE);
   await page.goto(target.path);
   await waitForFontsReady(page);
@@ -137,10 +141,14 @@ function writeEvidence(
 
 /** 填写完整表单（型号取第一项） */
 async function fillCreateForm(page: Page): Promise<void> {
-  await page.getByRole('combobox').click();
+  await page.getByRole('combobox', { name: '设备型号' }).click();
   await page.locator('.ant-select-item-option').first().click();
   await page.getByPlaceholder('例如：E-2001').fill('E-2001');
   await page.getByPlaceholder('请描述设备故障现象与发生场景').fill('状态验收：提交中与错误反馈');
+  // 维修厂家现为必填项；提交类用例必须补齐，否则表单校验会阻止 loading 态。
+  await page.getByRole('combobox', { name: '维修厂家' }).click();
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('Enter');
 }
 
 // mock 失败关闭的兜底断言：任何用例里出现未登记的 operationName 都必须失败
@@ -157,7 +165,8 @@ test.describe('创建页：型号三态与表单统一（S2-1 / S2-2）', () => 
     const evidence: Record<string, unknown> = {};
     await openPage(page, { models: 'pending' }, { path: CREATE_PATH });
 
-    await expect(page.getByRole('combobox')).toHaveCount(1);
+    await expect(page.getByRole('combobox', { name: '设备型号' })).toHaveCount(1);
+    await expect(page.getByRole('combobox', { name: '设备型号' })).toBeDisabled();
     await expect(page.locator('.ant-select-disabled')).toHaveCount(1);
     await expect(page.getByRole('button', { name: '提交申请' })).toBeDisabled();
     await expect(page.locator('.ant-alert')).toHaveCount(0);
@@ -174,8 +183,10 @@ test.describe('创建页：型号三态与表单统一（S2-1 / S2-2）', () => 
     const evidence: Record<string, unknown> = {};
     await openPage(page, { models: 'empty' }, { path: CREATE_PATH });
 
-    await expect(page.getByText('暂无可用的设备型号，请稍后再试。')).toBeVisible();
-    await expect(page.getByRole('button', { name: '提交申请' })).toBeDisabled();
+    await expect(page.getByText('暂无已登记的设备型号，请手填本次报修的设备型号。')).toBeVisible();
+    // 当前产品允许在型号库为空时手填「新机型」，因此提交保持可用。
+    await expect(page.getByRole('button', { name: '提交申请' })).toBeEnabled();
+    await expect(page.locator('.ant-select-disabled')).toHaveCount(0);
     await capture(page, testInfo, 'customer-create-models-empty', WIDE, capturedAt, evidence);
 
     // 恢复：型号由管理员维护，重试即重新拉取，无需刷新整页
@@ -183,7 +194,7 @@ test.describe('创建页：型号三态与表单统一（S2-1 / S2-2）', () => 
     await installCustomerRepairRequestMocks(page, { models: 'ready' });
     await page.getByRole('button', { name: /重\s*试/ }).click();
 
-    await expect(page.getByText('暂无可用的设备型号，请稍后再试。')).toHaveCount(0);
+    await expect(page.getByText('暂无已登记的设备型号，请手填本次报修的设备型号。')).toHaveCount(0);
     await expect(page.getByRole('button', { name: '提交申请' })).toBeEnabled();
     await expect(page.locator('.ant-select-disabled')).toHaveCount(0);
     writeEvidence(testInfo, capturedAt, evidence);
@@ -273,10 +284,10 @@ test.describe('创建页：型号三态与表单统一（S2-1 / S2-2）', () => 
       `表单应使用卡片有效宽度：${JSON.stringify(formGeometry)}`,
     ).toBeLessThanOrEqual(1);
 
-    // 主按钮按 --radius-action（8px）；提交按钮非 small 档
+    // 2026-12-01 Demo「新建报修」实测：主按钮圆角 10px、高度 44px。
     const submit = page.getByRole('button', { name: '提交申请' });
-    expect(await submit.evaluate((el) => getComputedStyle(el).borderRadius)).toBe('8px');
-    expect(await submit.evaluate((el) => getComputedStyle(el).height)).toBe('32px');
+    expect(await submit.evaluate((el) => getComputedStyle(el).borderRadius)).toBe('10px');
+    expect(await submit.evaluate((el) => getComputedStyle(el).height)).toBe('44px');
 
     await capture(page, testInfo, 'customer-create-ready', WIDE, capturedAt, evidence, {
       controlWidths: widths,
@@ -725,10 +736,10 @@ test.describe('详情页：骨架、回复模块与长文本（S2-5 / S2-6 / S2-
       page.locator('.customer-workspace-detail-pane').getByText(/工程师回复/),
     ).toHaveCount(0);
     await expect(page.getByText('暂无工程师回复。')).toHaveCount(0);
-    // 右栏只剩「故障描述」与「故障正文」两块内容区（DataCard 之外），未接单详情仍保留删除入口
+    // 右栏为「故障描述 / 故障正文 / 工单进度」三块内容区（DataCard 之外），未接单详情仍保留删除入口
     await expect(
       page.locator('.customer-workspace-detail-pane section:not(.data-card)'),
-    ).toHaveCount(2);
+    ).toHaveCount(3);
     await expect(page.getByRole('heading', { name: '故障描述' })).toBeVisible();
     await expect(page.getByRole('heading', { name: '故障正文' })).toBeVisible();
     await expect(page.getByRole('button', { name: '删除申请', exact: true })).toBeVisible();
@@ -764,11 +775,11 @@ test.describe('详情页：骨架、回复模块与长文本（S2-5 / S2-6 / S2-
     await expect(page.getByText('2026-09-02T18:40:00.000Z')).toHaveCount(0);
 
     // 已接单详情不渲染删除入口（exact 精确匹配右栏详情入口，不误中左栏未接单条目按钮）；
-    // 三块内容区（故障描述 / 故障正文 / 工程师回复）齐备
+    // 四块内容区（故障描述 / 故障正文 / 工单进度 / 工程师回复）齐备
     await expect(page.getByRole('button', { name: '删除申请', exact: true })).toHaveCount(0);
     await expect(
       page.locator('.customer-workspace-detail-pane section:not(.data-card)'),
-    ).toHaveCount(3);
+    ).toHaveCount(4);
 
     await capture(
       page,

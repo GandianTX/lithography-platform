@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useReducer, useRef } from 'react';
 
 import { isGraphQLIngressError } from '@/shared/graphql';
+import { translateNow } from '@/shared/i18n';
 
 import type { SyncConflictAction, SyncConflictDetail } from '../infrastructure/sync-conflict.types';
 import {
@@ -21,7 +22,9 @@ type SyncConflictDetailAction =
   | { type: 'load-failed'; requestSeq: number; message: string };
 
 function toUserMessage(error: unknown): string {
-  return isGraphQLIngressError(error) ? error.userMessage : '同步冲突详情加载失败，请稍后重试。';
+  return isGraphQLIngressError(error)
+    ? error.userMessage
+    : translateNow('p07.syncConflict.detailLoadFailed');
 }
 
 function syncConflictDetailReducer(

@@ -7,6 +7,8 @@
  *   前端隐藏入口不构成安全边界。
  */
 
+import type { MessageKey, Translate } from '@/shared/i18n';
+
 import type {
   AdminUserFilterRole,
   AdminUserRole,
@@ -26,21 +28,41 @@ export const ADMIN_USER_STATUS_FILTER_OPTIONS: readonly AdminUserStatusFilter[] 
   'INACTIVE',
 ];
 
-export const ADMIN_USER_ROW_READ_ONLY_REASON = 'SUPER_ADMIN 账号为只读，不可停用或重置密码。';
-
-/**
- * 展示标签统一口径：panel 与各弹窗共用，不各自维护第二份映射。
- */
-export const ADMIN_USER_ROLE_LABELS: Record<AdminUserRole, string> = {
-  SUPER_ADMIN: '超级管理员',
-  ENGINEER: '工程师',
-  CUSTOMER: '客户',
+const ROW_READ_ONLY_REASON_KEY: MessageKey = 'adminUsers.rowReadOnlyReason';
+const ROLE_MESSAGE_KEYS: Record<AdminUserRole, MessageKey> = {
+  SUPER_ADMIN: 'adminUsers.role.SUPER_ADMIN',
+  ENGINEER: 'adminUsers.role.ENGINEER',
+  CUSTOMER: 'adminUsers.role.CUSTOMER',
+};
+const STATUS_MESSAGE_KEYS: Record<AdminUserStatusFilter, MessageKey> = {
+  ACTIVE: 'adminUsers.status.ACTIVE',
+  INACTIVE: 'adminUsers.status.INACTIVE',
 };
 
-export const ADMIN_USER_STATUS_LABELS: Record<AdminUserStatusFilter, string> = {
-  ACTIVE: '启用',
-  INACTIVE: '停用',
-};
+/** 展示标签统一口径：panel 与各弹窗共用，不各自维护第二份映射。 */
+export function adminUserRowReadOnlyReason(t: Translate): string {
+  return t(ROW_READ_ONLY_REASON_KEY);
+}
+
+export function adminUserRoleLabel(role: AdminUserRole, t: Translate): string {
+  return t(ROLE_MESSAGE_KEYS[role]);
+}
+
+export function adminUserStatusLabel(status: AdminUserStatusFilter, t: Translate): string {
+  return t(STATUS_MESSAGE_KEYS[status]);
+}
+
+/** 显示已知只读状态，但不将其加入可写状态集合。 */
+export function adminUserDisplayStatus(status: string, t: Translate): string {
+  if (isAdminUserStatusWritable(status)) return adminUserStatusLabel(status, t);
+  const labels: Record<string, MessageKey> = {
+    PENDING: 'status.account.PENDING',
+    SUSPENDED: 'status.account.SUSPENDED',
+    BANNED: 'status.account.BANNED',
+    DELETED: 'status.account.DELETED',
+  };
+  return labels[status] ? t(labels[status]) : status;
+}
 
 export function isAdminUserRowReadOnly(row: AdminUserRow): boolean {
   return row.role === 'SUPER_ADMIN';
@@ -76,14 +98,14 @@ export function canManageLevelTwoCredentials(adminLevel: number | null): boolean
  * 可见范围提示：等级只用于文案，不是授权依据。
  * 等级缺失或非法时不承诺任何范围，避免误导为「全部公司」。
  */
-export function resolveAdminUserScopeHint(adminLevel: number | null): string {
+export function resolveAdminUserScopeHint(adminLevel: number | null, t: Translate): string {
   if (adminLevel === 1) {
-    return '当前账号可查看并管理全部公司的普通用户账号。';
+    return t('adminUsers.scope.level1');
   }
 
   if (adminLevel === 2) {
-    return '当前账号仅可查看并管理本公司的普通用户账号。';
+    return t('adminUsers.scope.level2');
   }
 
-  return '当前账号的管理范围以服务端判定为准。';
+  return t('adminUsers.scope.serverDetermined');
 }

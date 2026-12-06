@@ -79,14 +79,23 @@ export function ClosureStatusTag({
   closedAt: string | null | undefined;
   handlingResult: RepairHandlingResultValue | null | undefined;
 }) {
+  const { t } = useI18n();
   const closureState = resolveRepairClosureState(closureStatus, closedAt);
   if (closureState === 'UNKNOWN') {
-    return <StatusPill tone="neutral">结单状态未知</StatusPill>;
+    return <StatusPill tone="neutral">{t('p07.closureStatus.UNKNOWN')}</StatusPill>;
   }
   if (closureState === 'OPEN') {
-    return <StatusPill tone="warn">未结单</StatusPill>;
+    return <StatusPill tone="warn">{t('engineerDetail.closureStatus.OPEN')}</StatusPill>;
   }
 
   const interrupted = handlingResult === 'INTERRUPTED';
-  return <StatusPill tone="ok">{interrupted ? '已结单 · 维修中断' : '已结单'}</StatusPill>;
+  return (
+    <StatusPill tone="ok">
+      {t(
+        interrupted
+          ? 'adminRepairRequest.detail.closedInterrupted'
+          : 'engineerDetail.closureStatus.CLOSED',
+      )}
+    </StatusPill>
+  );
 }

@@ -103,27 +103,34 @@ export function MaintenanceReportList() {
       dataIndex: 'maintenanceDate',
       key: 'maintenanceDate',
       render: (value: string | null) => value ?? '—',
+      width: 180,
     },
     {
       title: t('maintenanceReport.column.title'),
       dataIndex: 'title',
       key: 'title',
+      // N12：长标题在自动表格布局下会独占过半表宽并把行撑到 129px，
+      // 固定列宽 + 省略号后完整标题仍可通过悬浮查看。
+      ellipsis: true,
       render: (_value: string | null, record) =>
         record.title ?? t('maintenanceReport.source.HISTORICAL_CASE'),
+      width: 420,
     },
     {
       title: t('maintenanceReport.column.status'),
       dataIndex: 'status',
       key: 'status',
       render: (status: MaintenanceReportSummary['status']) => (
-        <Tag color={status === 'DRAFT' ? 'gold' : 'green'}>{t(reportStatusLabelKey(status))}</Tag>
+        <Tag color={status === 'DRAFT' ? 'gold' : 'blue'}>{t(reportStatusLabelKey(status))}</Tag>
       ),
+      width: 140,
     },
     {
       title: t('maintenanceReport.column.updatedAt'),
       dataIndex: 'updatedAt',
       key: 'updatedAt',
       render: (value: string) => formatDateTimeText(value),
+      width: 180,
     },
     {
       title: t('maintenanceReport.column.actions'),
@@ -198,6 +205,7 @@ export function MaintenanceReportList() {
         columns={columns}
         dataSource={items}
         loading={loading}
+        tableLayout="fixed"
         locale={{ emptyText: t('maintenanceReport.historical.empty') }}
         pagination={{
           current: page,

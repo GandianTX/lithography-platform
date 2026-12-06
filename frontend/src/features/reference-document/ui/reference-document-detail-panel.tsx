@@ -19,10 +19,7 @@ import type {
   ReferenceDocumentFrozenStep,
   ReferenceDocumentStructuredContent,
 } from '../infrastructure/reference-document.types';
-import {
-  REFERENCE_DOCUMENT_TYPE_LABELS,
-  type ReferenceDocumentSourceKind,
-} from '../infrastructure/reference-document.types';
+import type { ReferenceDocumentSourceKind } from '../infrastructure/reference-document.types';
 import {
   adminDeleteReferenceDocument,
   correctReferenceDocumentOwnership,
@@ -39,6 +36,16 @@ import {
   buildAdminReferenceRevisePath,
   REFERENCE_DOCUMENTS_LIST_PATH,
 } from './reference-document-paths';
+
+const DOCUMENT_TYPE_MESSAGE_KEYS: Record<string, MessageKey> = {
+  CHECKLIST: 'referenceDocuments.documentType.CHECKLIST',
+  ERROR_CODE_MANUAL: 'referenceDocuments.documentType.ERROR_CODE_MANUAL',
+  MAINTENANCE_GUIDE: 'referenceDocuments.documentType.MAINTENANCE_GUIDE',
+  MAINTENANCE_RECORD: 'referenceDocuments.documentType.MAINTENANCE_RECORD',
+  MAINTENANCE_REPORT: 'referenceDocuments.documentType.MAINTENANCE_REPORT',
+  FAULT_CASE: 'referenceDocuments.documentType.FAULT_CASE',
+  SAFETY_STANDARD: 'referenceDocuments.documentType.SAFETY_STANDARD',
+};
 
 const SOURCE_KIND_LABEL_KEYS: Record<ReferenceDocumentSourceKind, MessageKey> = {
   INDEPENDENT_REPORT: 'refDocDetail.sourceKind.INDEPENDENT_REPORT',
@@ -234,7 +241,9 @@ export function ReferenceDocumentDetailPanel({
         <div className="flex flex-col gap-4">
           <Descriptions bordered column={1} size="small">
             <Descriptions.Item label={t('refDocDetail.label.source')}>
-              {t(SOURCE_KIND_LABEL_KEYS[detail.sourceKind] ?? 'refDocDetail.sourceKind.MATERIAL')}
+              {SOURCE_KIND_LABEL_KEYS[detail.sourceKind]
+                ? t(SOURCE_KIND_LABEL_KEYS[detail.sourceKind])
+                : detail.sourceKind}
               {detail.sourceReportVersionId !== null
                 ? t('refDocDetail.label.sourceFrozenVersion', { id: detail.sourceReportVersionId })
                 : ''}
@@ -246,16 +255,18 @@ export function ReferenceDocumentDetailPanel({
                   ? t('refDocDetail.contentSource.FROZEN_REPORT')
                   : t('refDocDetail.label.originalContent')}
               <span className="text-text-secondary ml-2">
-                （
-                {t(
-                  CONTENT_SOURCE_LABEL_KEYS[detail.contentSource] ??
-                    'refDocDetail.contentSource.ORIGINAL',
-                )}
-                ）
+                {t('p07.refDocDetail.contentSourceSuffix', {
+                  value: t(
+                    CONTENT_SOURCE_LABEL_KEYS[detail.contentSource] ??
+                      'refDocDetail.contentSource.ORIGINAL',
+                  ),
+                })}
               </span>
             </Descriptions.Item>
             <Descriptions.Item label={t('refDocDetail.label.documentType')}>
-              {REFERENCE_DOCUMENT_TYPE_LABELS[detail.documentType] ?? detail.documentType}
+              {DOCUMENT_TYPE_MESSAGE_KEYS[detail.documentType]
+                ? t(DOCUMENT_TYPE_MESSAGE_KEYS[detail.documentType])
+                : detail.documentType}
             </Descriptions.Item>
             <Descriptions.Item label={t('refDocDetail.label.equipmentModel')}>
               {detail.equipmentModelId === null
@@ -682,13 +693,23 @@ function ReferenceDocumentManagementSection({
         {isAuthor ? (
           <div className="flex flex-col gap-2">
             {isLevelOneAdmin ? null : (
-              <div className="text-text-secondary text-sm">
-                {t('refDocDetail.note.readonlyForAuthor')}
-              </div>
+              <div className="polish-scope-note">{t('refDocDetail.note.readonlyForAuthor')}</div>
             )}
-            <Button danger onClick={() => setConfirmAction('author-delete')} type="primary">
-              {t('refDocDetail.action.delete')}
-            </Button>
+            {/* N10：作者删除入口是必要的业务操作（带二次确认），但原实现为
+               「danger + primary」填充按钮，且在纵向 flex 容器里被拉伸成通栏紫色块，
+               视觉上盖过页面主内容。此处改为与一级管理员一致的描边危险按钮，
+               并按内容宽度显示，保留原有权限与确认流程。
+
+               2026-12-06 P31 / P34：查看者同时是一级管理员且为原作者时，
+               管理员「删除资料」与作者删除会同时出现同名按钮，权限与确认语义不同。
+               此处把作者入口改为可区分的名称「删除我创建的资料」，并补一行作用域说明；
+               业务语义、授权判定与确认流程均不变，两个入口仍然并存。 */}
+            <div className="polish-scope-note">{t('refDocDetail.note.authorDeleteScope')}</div>
+            <div className="flex justify-start">
+              <Button danger onClick={() => setConfirmAction('author-delete')}>
+                {t('refDocDetail.action.deleteAsAuthor')}
+              </Button>
+            </div>
           </div>
         ) : null}
       </div>
@@ -985,12 +1006,20 @@ function FrozenReportBlock({ report, t }: { report: ReferenceDocumentFrozenRepor
           })}
         </Descriptions.Item>
         <Descriptions.Item label={t('refDocDetail.field.aiUsage')}>
-          {report.ai.usage}
+          {report.ai.usage === 'USED' || report.ai.usage === 'NOT_USED'
+            ? t(`myRecords.detail.aiUsage.${report.ai.usage}`)
+            : report.ai.usage}
           {report.ai.score !== null
             ? ` · ${t('refDocDetail.field.aiScore')} ${report.ai.score}`
             : ''}
           {report.ai.correctness !== null
-            ? ` · ${t('refDocDetail.field.aiCorrectness')} ${report.ai.correctness}`
+            ? ` · ${t('refDocDetail.field.aiCorrectness')} ${
+                report.ai.correctness === 'CORRECT' ||
+                report.ai.correctness === 'PARTIAL' ||
+                report.ai.correctness === 'INCORRECT'
+                  ? t(`maintenanceReport.summaryReview.aiCorrectness.${report.ai.correctness}`)
+                  : report.ai.correctness
+              }`
             : ''}
           {report.ai.helpfulness !== null
             ? ` · ${t('refDocDetail.field.aiHelpfulness')} ${report.ai.helpfulness}`

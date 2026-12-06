@@ -16,6 +16,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { Button, message, Select, Space, Table, Tag } from 'antd';
 import type { ColumnsType } from 'antd/es/table';
 
+import { type MessageKey, type Translate, useI18n } from '@/shared/i18n';
 import { useDialogSessionSeq } from '@/shared/ui/dialog-session';
 import { EmptyState } from '@/shared/ui/empty-state';
 import { ErrorState } from '@/shared/ui/error-state';
@@ -26,9 +27,9 @@ import { ToolbarButton, ToolbarSearchField } from '@/shared/ui/toolbar-controls'
 
 import {
   ADMIN_COMPANY_BINDING_STATUS_COLORS,
-  ADMIN_COMPANY_BINDING_STATUS_LABELS,
-  ADMIN_COMPANY_STATUS_LABELS,
   ADMIN_COMPANY_STATUS_OPTIONS,
+  adminCompanyBindingStatusLabel,
+  adminCompanyStatusLabel,
   resolveAdminCompanyListMode,
 } from '../application/admin-company-management.policy';
 import type {
@@ -90,10 +91,12 @@ const CREATE_CONFIRMED_ZERO_SUBMIT_REASONS: ReadonlySet<AdminCompanyCommandFailu
 
 // antd Select 的选项值只接受字符串/数字：维修资格用 'true' / 'false' 承载，
 // 在 onChange 处转回布尔，避免伪造字符串进查询模型。
-const SERVICE_PROVIDER_FILTER_OPTIONS: { label: string; value: 'true' | 'false' }[] = [
-  { label: '提供维修服务', value: 'true' },
-  { label: '不提供维修服务', value: 'false' },
-];
+function serviceProviderFilterOptions(t: Translate): { label: string; value: 'true' | 'false' }[] {
+  return [
+    { label: t('adminCompanies.repairServiceYes'), value: 'true' },
+    { label: t('adminCompanies.repairServiceNo'), value: 'false' },
+  ];
+}
 
 type AdminCompanyDialogKey = 'create' | 'edit' | 'credential-confirm';
 
@@ -116,16 +119,16 @@ function renderOptionalText(value: string | null): string {
  * 陈旧成功的反馈措辞：写入确实发生，仍然给成功提示，
  * 但必须点名**实际提交的目标**，否则在另一个弹窗正打开时会被误读成当前目标的结果。
  */
-function toTargetedSuccessMessage(name: string | null, verb: string): string {
-  return name === null ? `公司档案${verb}。` : `「${name}」${verb}。`;
+function toTargetedSuccessMessage(name: string | null, key: MessageKey, t: Translate): string {
+  return name === null ? t('adminCompanies.success.updated') : t(key, { name });
 }
 
-function toPaginationProps(page: AdminCompanyListPage) {
+function toPaginationProps(page: AdminCompanyListPage, t: Translate) {
   return {
     current: page.page,
     pageSize: page.pageSize,
     showSizeChanger: false,
-    showTotal: (total: number) => `共 ${total} 条`,
+    showTotal: (total: number) => t('adminCompanies.total', { count: total }),
     total: page.total,
   };
 }
@@ -141,6 +144,7 @@ export function AdminCompanyManagementPanel({
    */
   sampleSessionIdentity: () => AdminCompanySessionIdentity | null;
 }) {
+  const { t } = useI18n();
   const mode = resolveAdminCompanyListMode(adminLevel);
   const list = useAdminCompanyList(mode);
   const commands = useAdminCompanyCommands(list.reload);
@@ -298,7 +302,7 @@ export function AdminCompanyManagementPanel({
     const identity = sampleSessionIdentity();
 
     if (identity === null) {
-      return { ok: false, reason: 'forbidden', message: '登录状态已失效，请重新登录后再提交。' };
+      return { ok: false, reason: 'forbidden', message: t('adminCompanies.sessionExpired') };
     }
 
     const storage = window.sessionStorage;
@@ -339,10 +343,12 @@ export function AdminCompanyManagementPanel({
             mustChangePassword: result.provisionedAdmin.mustChangePassword,
             replayed: result.submission.replayed,
           });
-          message.success('公司档案已创建。');
+          message.success(t('adminCompanies.success.created'));
         } else {
           // 陈旧/换号但写入确实发生：点名实际提交的公司，且不展示已失效会话的口令
-          message.success(`「${result.organization.name}」已创建。`);
+          message.success(
+            t('adminCompanies.success.targetCreated', { name: result.organization.name }),
+          );
         }
       } else if (result.reason === 'submission-conflict') {
         // 冲突不代表零提交：标识必须保留，回填首次内容供同标识重放或用户显式另起
@@ -386,9 +392,11 @@ export function AdminCompanyManagementPanel({
             current !== null && current.organizationId === targetId ? null : current,
           );
           dialogSession.advance('edit');
-          message.success('公司档案已更新。');
+          message.success(t('adminCompanies.success.updated'));
         } else {
-          message.success(toTargetedSuccessMessage(targetName, '已更新'));
+          message.success(
+            toTargetedSuccessMessage(targetName, 'adminCompanies.success.targetUpdated', t),
+          );
         }
       }
 
@@ -437,7 +445,7 @@ export function AdminCompanyManagementPanel({
     const identity = sampleSessionIdentity();
 
     if (identity === null) {
-      setReissueError('登录状态已失效，请重新登录后再补发。');
+      setReissueError(t('adminCompanies.sessionExpiredReissue'));
       return;
     }
 
@@ -480,7 +488,7 @@ export function AdminCompanyManagementPanel({
       currentIdentity.epoch !== identity.epoch
     ) {
       // 同级换号或重新登录：口令一律丢弃，避免交给新会话
-      setReissueError('登录身份已变化，口令已丢弃，请重新核对后重试。');
+      setReissueError(t('adminCompanies.identityChanged'));
       return;
     }
 
@@ -489,7 +497,7 @@ export function AdminCompanyManagementPanel({
       result.adminAccountId !== target.accountId
     ) {
       // 响应归属与确认目标不一致：口令一律丢弃，避免把 A 公司换出的口令挂在 B 名下
-      setReissueError('补发结果与目标公司不一致，口令已丢弃，请刷新后重试。');
+      setReissueError(t('adminCompanies.reissueMismatch'));
       return;
     }
 
@@ -504,7 +512,7 @@ export function AdminCompanyManagementPanel({
       mustChangePassword: result.mustChangePassword,
       replayed: false,
     });
-    message.success('临时密码已补发。');
+    message.success(t('adminCompanies.success.reissued'));
   };
 
   const fullColumns: ColumnsType<AdminCompanyRow> = [
@@ -519,44 +527,46 @@ export function AdminCompanyManagementPanel({
           </span>
         </div>
       ),
-      title: '公司',
+      title: t('adminCompanies.column.company'),
     },
     {
       dataIndex: 'contactName',
       ellipsis: true,
       render: renderOptionalText,
-      title: '联系人',
+      title: t('adminCompanies.column.contact'),
       width: 130,
     },
     {
       dataIndex: 'contactPhone',
       ellipsis: true,
       render: renderOptionalText,
-      title: '电话',
+      title: t('adminCompanies.column.phone'),
       width: 150,
     },
     {
       dataIndex: 'contactEmail',
       ellipsis: true,
       render: renderOptionalText,
-      title: '邮箱',
+      title: t('adminCompanies.column.email'),
     },
     {
       dataIndex: 'status',
       render: (status: AdminOrganizationStatus) => (
         <Tag color={status === 'ACTIVE' ? 'success' : 'default'}>
-          {ADMIN_COMPANY_STATUS_LABELS[status]}
+          {adminCompanyStatusLabel(status, t)}
         </Tag>
       ),
-      title: '启用',
+      title: t('adminCompanies.column.enabled'),
       width: 90,
     },
     {
       dataIndex: 'isServiceProvider',
       render: (isServiceProvider: boolean) => (
-        <Tag color={isServiceProvider ? 'blue' : 'default'}>{isServiceProvider ? '是' : '否'}</Tag>
+        <Tag color={isServiceProvider ? 'blue' : 'default'}>
+          {isServiceProvider ? t('adminCompanies.yes') : t('adminCompanies.no')}
+        </Tag>
       ),
-      title: '维修服务',
+      title: t('adminCompanies.column.repair'),
       width: 100,
     },
     {
@@ -564,13 +574,13 @@ export function AdminCompanyManagementPanel({
       render: (_, row) => {
         // 未受管公司不进入绑定判定，直接说明「不适用」，避免与「未配置」混淆
         if (!row.isManagedCompany) {
-          return <span className="text-text-tertiary">不受管</span>;
+          return <span className="text-text-tertiary">{t('adminCompanies.unmanaged')}</span>;
         }
 
         const entry = bindings.bindingOf(row.organizationId);
 
         if (!entry || entry.status === 'loading') {
-          return <span className="text-text-tertiary">读取中…</span>;
+          return <span className="text-text-tertiary">{t('adminCompanies.reading')}</span>;
         }
 
         if (entry.status === 'failed') {
@@ -578,7 +588,7 @@ export function AdminCompanyManagementPanel({
             <Space size={4}>
               <span className="text-text-tertiary text-xs">{entry.message}</span>
               <Button size="small" type="link" onClick={bindings.retry}>
-                重试
+                {t('adminCompanies.retry')}
               </Button>
             </Space>
           );
@@ -589,40 +599,42 @@ export function AdminCompanyManagementPanel({
         return (
           <div className="flex flex-wrap items-center gap-1">
             <Tag color={ADMIN_COMPANY_BINDING_STATUS_COLORS[fact.status]}>
-              {ADMIN_COMPANY_BINDING_STATUS_LABELS[fact.status]}
+              {adminCompanyBindingStatusLabel(fact.status, t)}
             </Tag>
             <span className="text-text-secondary text-xs">
               {renderOptionalText(fact.boundLoginNameMasked)}
             </span>
-            {fact.accountDisabled ? <Tag color="default">账号停用</Tag> : null}
+            {fact.accountDisabled ? (
+              <Tag color="default">{t('adminCompanies.accountDisabled')}</Tag>
+            ) : null}
           </div>
         );
       },
-      title: '二级管理员账号',
+      title: t('adminCompanies.column.levelTwo'),
       width: 170,
     },
     {
       fixed: 'right',
       render: (_, row) => (
-        <Space size={0} wrap>
-          <Button size="small" type="link" onClick={() => void detail.open(row.organizationId)}>
-            详情
+        <Space size={[8, 8]} wrap>
+          <Button autoInsertSpace={false} onClick={() => void detail.open(row.organizationId)}>
+            {t('adminCompanies.action.detail')}
           </Button>
-          <Button size="small" type="link" onClick={() => openEditDialog(row)}>
-            编辑
+          <Button autoInsertSpace={false} onClick={() => openEditDialog(row)}>
+            {t('adminCompanies.action.edit')}
           </Button>
-          <Button size="small" type="link" onClick={() => openAccountDialog(row.organizationId)}>
-            二级管理员账号
+          <Button onClick={() => openAccountDialog(row.organizationId)}>
+            {t('adminCompanies.action.levelTwo')}
           </Button>
         </Space>
       ),
-      title: '操作',
+      title: t('adminCompanies.column.actions'),
       width: 230,
     },
   ];
 
   const nameColumns: ColumnsType<AdminCompanyNameOption> = [
-    { dataIndex: 'name', ellipsis: true, title: '公司名称' },
+    { dataIndex: 'name', ellipsis: true, title: t('adminCompanies.column.companyName') },
   ];
 
   const state = list.state;
@@ -630,12 +642,16 @@ export function AdminCompanyManagementPanel({
   return (
     <>
       <TableContainer>
-        <div className="flex flex-col gap-4">
+        <div className="admin-companies-table-wrap flex flex-col gap-4">
           <FilterBar>
             <ToolbarSearchField
-              clearLabel="清除公司搜索"
+              clearLabel={t('adminCompanies.clearSearch')}
               onChange={setKeywordDraft}
-              placeholder={mode === 'full' ? '搜索公司全称 / 编号 / 简称' : '搜索公司名称'}
+              placeholder={
+                mode === 'full'
+                  ? t('adminCompanies.searchPlaceholder')
+                  : t('adminCompanies.searchPlaceholderNames')
+              }
               value={keywordDraft}
             />
 
@@ -645,7 +661,7 @@ export function AdminCompanyManagementPanel({
                 aria-expanded={filterOpen}
                 onClick={() => setFilterOpen((previous) => !previous)}
               >
-                筛选
+                {t('adminCompanies.filters')}
               </ToolbarButton>
             ) : null}
 
@@ -653,7 +669,7 @@ export function AdminCompanyManagementPanel({
 
             {mode === 'full' ? (
               <Button type="primary" onClick={openCreateDialog}>
-                新增公司
+                {t('adminCompanies.action.create')}
               </Button>
             ) : null}
 
@@ -662,13 +678,13 @@ export function AdminCompanyManagementPanel({
                 <div className="w-36">
                   <Select<AdminOrganizationStatus | undefined>
                     allowClear
-                    placeholder="启用状态"
+                    placeholder={t('adminCompanies.statusFilter')}
                     style={{ width: '100%' }}
                     value={list.query.status ?? undefined}
                     onChange={(status) => list.applyFilters({ status: status ?? null })}
                     options={ADMIN_COMPANY_STATUS_OPTIONS.map((status) => ({
                       value: status,
-                      label: ADMIN_COMPANY_STATUS_LABELS[status],
+                      label: adminCompanyStatusLabel(status, t),
                     }))}
                   />
                 </div>
@@ -676,7 +692,7 @@ export function AdminCompanyManagementPanel({
                 <div className="w-44">
                   <Select<'true' | 'false' | undefined>
                     allowClear
-                    placeholder="维修资格"
+                    placeholder={t('adminCompanies.repairFilter')}
                     style={{ width: '100%' }}
                     value={
                       list.query.isServiceProvider === null
@@ -690,25 +706,27 @@ export function AdminCompanyManagementPanel({
                         isServiceProvider: value === undefined ? null : value === 'true',
                       })
                     }
-                    options={SERVICE_PROVIDER_FILTER_OPTIONS}
+                    options={serviceProviderFilterOptions(t)}
                   />
                 </div>
 
-                <ToolbarButton onClick={clearFilters}>清除筛选</ToolbarButton>
+                <ToolbarButton onClick={clearFilters}>
+                  {t('adminCompanies.clearFilters')}
+                </ToolbarButton>
               </div>
             ) : null}
           </FilterBar>
 
           {/* 二级管理员没有写入口与精确筛选，明确说明当前可见范围，避免误以为数据缺失 */}
           {mode === 'name-only' ? (
-            <p className="text-text-secondary text-sm">当前账号仅可查看公司名称名单。</p>
+            <p className="text-text-secondary text-sm">{t('adminCompanies.scopeHint')}</p>
           ) : null}
 
           {state.status === 'failed' && list.isCurrentQueryDomain ? (
             <ErrorState
               action={
                 <Button size="small" onClick={list.reload}>
-                  重试
+                  {t('adminCompanies.retry')}
                 </Button>
               }
               title={state.message}
@@ -716,7 +734,7 @@ export function AdminCompanyManagementPanel({
           ) : null}
 
           {state.status === 'loading' || !list.isCurrentQueryDomain ? (
-            <LoadingState label="正在加载公司档案…" />
+            <LoadingState label={t('adminCompanies.loading')} />
           ) : null}
 
           {state.status === 'ready' &&
@@ -727,7 +745,7 @@ export function AdminCompanyManagementPanel({
               columns={fullColumns}
               dataSource={state.page.items}
               pagination={{
-                ...toPaginationProps(state.page),
+                ...toPaginationProps(state.page, t),
                 onChange: list.goToPage,
               }}
               rowKey="organizationId"
@@ -744,7 +762,7 @@ export function AdminCompanyManagementPanel({
               columns={nameColumns}
               dataSource={state.page.items}
               pagination={{
-                ...toPaginationProps(state.page),
+                ...toPaginationProps(state.page, t),
                 onChange: list.goToPage,
               }}
               rowKey="id"
@@ -755,7 +773,9 @@ export function AdminCompanyManagementPanel({
           {state.status === 'ready' &&
           list.isCurrentQueryDomain &&
           state.page.items.length === 0 ? (
-            <EmptyState title={mode === 'full' ? '暂无公司档案。' : '暂无可查看的公司。'} />
+            <EmptyState
+              title={mode === 'full' ? t('adminCompanies.empty') : t('adminCompanies.emptyNames')}
+            />
           ) : null}
         </div>
       </TableContainer>

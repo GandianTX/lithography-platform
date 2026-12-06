@@ -7,6 +7,8 @@
  * 一级管理员看到完整列表与写入口，其余情况一律降级为只读名称名单。
  */
 
+import type { MessageKey, Translate } from '@/shared/i18n';
+
 import type {
   AdminCompanyAdminAccountDetail,
   AdminCompanyAdminBinding,
@@ -29,23 +31,38 @@ export const ADMIN_COMPANY_STATUS_OPTIONS: readonly AdminOrganizationStatus[] = 
   'DISABLED',
 ];
 
-export const ADMIN_COMPANY_STATUS_LABELS: Record<AdminOrganizationStatus, string> = {
-  ACTIVE: '启用',
-  DISABLED: '停用',
+const STATUS_MESSAGE_KEYS: Record<AdminOrganizationStatus, MessageKey> = {
+  ACTIVE: 'adminCompanies.status.active',
+  DISABLED: 'adminCompanies.status.disabled',
 };
 
-export const ADMIN_COMPANY_KIND_LABELS: Record<'CLIENT' | 'PEER', string> = {
-  CLIENT: '甲方',
-  PEER: '同行',
+const KIND_MESSAGE_KEYS: Record<'CLIENT' | 'PEER', MessageKey> = {
+  CLIENT: 'adminCompanies.kind.client',
+  PEER: 'adminCompanies.kind.peer',
 };
 
 /** 绑定状态标签：与后端 `evaluateAdminBinding` 四态同口径 */
-export const ADMIN_COMPANY_BINDING_STATUS_LABELS: Record<AdminCompanyAdminBindingStatus, string> = {
-  BOUND: '已绑定',
-  UNCONFIGURED: '未配置',
-  CONFLICT: '冲突',
-  COMPANY_DISABLED: '公司停用',
+const BINDING_STATUS_MESSAGE_KEYS: Record<AdminCompanyAdminBindingStatus, MessageKey> = {
+  BOUND: 'adminCompanies.binding.bound',
+  UNCONFIGURED: 'adminCompanies.binding.unconfigured',
+  CONFLICT: 'adminCompanies.binding.conflict',
+  COMPANY_DISABLED: 'adminCompanies.binding.companyDisabled',
 };
+
+export function adminCompanyStatusLabel(status: AdminOrganizationStatus, t: Translate): string {
+  return t(STATUS_MESSAGE_KEYS[status]);
+}
+
+export function adminCompanyKindLabel(kind: 'CLIENT' | 'PEER', t: Translate): string {
+  return t(KIND_MESSAGE_KEYS[kind]);
+}
+
+export function adminCompanyBindingStatusLabel(
+  status: AdminCompanyAdminBindingStatus,
+  t: Translate,
+): string {
+  return t(BINDING_STATUS_MESSAGE_KEYS[status]);
+}
 
 type BindingTagColor = 'success' | 'default' | 'warning' | 'error';
 
@@ -113,12 +130,12 @@ export function isAdminCompanyStatus(value: string): value is AdminOrganizationS
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 /** 可选邮箱：空白视为未填；非空时校验格式，返回错误文案或 null */
-export function findAdminCompanyEmailIssue(value: string): string | null {
+export function findAdminCompanyEmailIssue(value: string, t: Translate): string | null {
   const trimmed = value.trim();
 
   if (trimmed === '') {
     return null;
   }
 
-  return EMAIL_PATTERN.test(trimmed) ? null : '公司邮箱格式不正确';
+  return EMAIL_PATTERN.test(trimmed) ? null : t('adminCompanies.form.emailInvalid');
 }

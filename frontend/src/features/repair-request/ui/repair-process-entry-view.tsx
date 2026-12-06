@@ -11,6 +11,7 @@
 
 import { Button, Tag } from 'antd';
 
+import { useI18n } from '@/shared/i18n';
 import { formatDateTimeText } from '@/shared/ui/format-date-time';
 
 import type { EngineerRepairProcessEntry } from '../infrastructure/engineer-repair-request.types';
@@ -26,42 +27,52 @@ export function RepairProcessEntryView({
   onEdit?: (entry: EngineerRepairProcessEntry) => void;
   disabled?: boolean;
 }) {
+  const { t } = useI18n();
   return (
     <div className="flex flex-col gap-2">
       <div className="flex flex-wrap items-center gap-2">
         <span className="font-medium text-sm">
-          {entry.occurredAt ? formatDateTimeText(entry.occurredAt) : '服务端记录时间'}
+          {entry.occurredAt
+            ? formatDateTimeText(entry.occurredAt)
+            : t('p07.processEntry.serverTime')}
         </span>
         <Tag color={entry.timeSource === 'MANUAL' ? 'blue' : 'default'}>
-          {entry.timeSource === 'MANUAL' ? '人工时间' : '系统时间'}
+          {t(
+            entry.timeSource === 'MANUAL'
+              ? 'p07.processEntry.manualTime'
+              : 'p07.processEntry.systemTime',
+          )}
         </Tag>
-        <span className="text-text-secondary text-xs">版本 {entry.versionNo}</span>
+        <span className="text-text-secondary text-xs">
+          {t('p07.processEntry.version', { version: entry.versionNo })}
+        </span>
         {!disabled && onEdit ? (
           <Button onClick={() => onEdit(entry)} size="small" type="link">
-            编辑
+            {t('p07.processEntry.edit')}
           </Button>
         ) : null}
       </div>
       <div className="text-sm whitespace-pre-wrap">{entry.operationText}</div>
       {entry.testResult ? (
         <div className="text-sm text-text-secondary whitespace-pre-wrap">
-          测试事实：{entry.testResult}
+          {t('p07.processEntry.testPrefix', { text: entry.testResult })}
         </div>
       ) : null}
       {entry.file ? (
         <div className="flex flex-wrap items-center gap-2">
-          <Tag color="green">已保存绑定</Tag>
+          <Tag color="blue">{t('p07.processEntry.bound')}</Tag>
           <span className="text-sm">{entry.file.originalFilename}</span>
           <span className="text-text-secondary text-xs">
-            {entry.file.byteSize} 字节 · SHA-256 {entry.file.checksumSha256.slice(0, 12)}…
+            {t('p07.process.byteSize', { count: entry.file.byteSize })} · SHA-256{' '}
+            {entry.file.checksumSha256.slice(0, 12)}…
           </span>
           <Button onClick={() => onDownload(entry.file!.fileId)} size="small">
-            下载原件
+            {t('p07.processEntry.download')}
           </Button>
         </div>
       ) : null}
       <div className="text-text-secondary text-xs">
-        记录于 {formatDateTimeText(entry.createdAt)}
+        {t('p07.processEntry.recordedAt', { time: formatDateTimeText(entry.createdAt) })}
       </div>
     </div>
   );

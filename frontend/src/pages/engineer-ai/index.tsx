@@ -31,6 +31,13 @@ function EngineerAiWorkspace({ linkedRequest }: { linkedRequest: string | null }
   const workspace = useAiDiagnosisWorkspace();
   // 创建在途或结果未知时，卸载会丢失草稿和防重状态。所有站内导航共用此守卫。
   const guardNavigation = workspace.creating || workspace.createUnknown;
+  useEffect(() => {
+    if (guardNavigation) document.body.dataset.unsavedChanges = 'true';
+    else delete document.body.dataset.unsavedChanges;
+    return () => {
+      delete document.body.dataset.unsavedChanges;
+    };
+  }, [guardNavigation]);
   const blocker = useBlocker(
     ({ currentLocation, nextLocation }) =>
       guardNavigation &&

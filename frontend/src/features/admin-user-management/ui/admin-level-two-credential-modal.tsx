@@ -13,6 +13,7 @@ import { useCallback, useState } from 'react';
 import { Alert, Button, Descriptions, Input, message, Modal, Space, Table, Tag } from 'antd';
 import type { ColumnsType } from 'antd/es/table';
 
+import { type Translate, useI18n } from '@/shared/i18n';
 import { useStaleSubmitGuard } from '@/shared/ui/dialog-session';
 import { EmptyState } from '@/shared/ui/empty-state';
 import { ErrorState } from '@/shared/ui/error-state';
@@ -44,12 +45,12 @@ type AdminLevelTwoCredentialModalProps = {
   onSubmit: (input: AdminLevelTwoResetInput) => Promise<AdminLevelTwoResetOutcome>;
 };
 
-async function copyCredentialText(text: string): Promise<void> {
+async function copyCredentialText(text: string, t: Translate): Promise<void> {
   try {
     await navigator.clipboard.writeText(text);
-    message.success('临时密码已复制。');
+    message.success(t('adminUsers.levelTwo.copySuccess'));
   } catch {
-    message.error('复制失败，请手动选择文本复制。');
+    message.error(t('adminUsers.levelTwo.copyFailure'));
   }
 }
 
@@ -64,6 +65,7 @@ export function AdminLevelTwoCredentialModal({
   onClose,
   onSubmit,
 }: AdminLevelTwoCredentialModalProps) {
+  const { t } = useI18n();
   const [target, setTarget] = useState<AdminBoundLevelTwoAdmin | null>(null);
   const [reason, setReason] = useState('');
   const showingCredential = credential !== null;
@@ -99,7 +101,7 @@ export function AdminLevelTwoCredentialModal({
     const trimmedReason = reason.trim();
 
     if (trimmedReason === '') {
-      guard.setSubmitError('请填写重置原因。');
+      guard.setSubmitError(t('adminUsers.levelTwo.reasonRequired'));
       return;
     }
 
@@ -140,7 +142,7 @@ export function AdminLevelTwoCredentialModal({
           <span className="truncate text-text-tertiary text-xs">{row.organizationCode}</span>
         </div>
       ),
-      title: '公司',
+      title: t('adminUsers.levelTwo.column.company'),
     },
     {
       dataIndex: 'loginName',
@@ -153,13 +155,17 @@ export function AdminLevelTwoCredentialModal({
           </span>
         </div>
       ),
-      title: '二级管理员',
+      title: t('adminUsers.levelTwo.column.admin'),
     },
     {
       dataIndex: 'accountDisabled',
       render: (accountDisabled: boolean) =>
-        accountDisabled ? <Tag color="default">账号停用</Tag> : <Tag color="success">正常</Tag>,
-      title: '账号状态',
+        accountDisabled ? (
+          <Tag color="default">{t('adminUsers.levelTwo.status.disabled')}</Tag>
+        ) : (
+          <Tag color="success">{t('adminUsers.levelTwo.status.normal')}</Tag>
+        ),
+      title: t('adminUsers.levelTwo.column.status'),
       width: 100,
     },
     {
@@ -171,10 +177,10 @@ export function AdminLevelTwoCredentialModal({
           type="link"
           onClick={() => selectTarget(row)}
         >
-          选择
+          {t('adminUsers.levelTwo.action.select')}
         </Button>
       ),
-      title: '操作',
+      title: t('adminUsers.levelTwo.column.actions'),
       width: 80,
     },
   ];
@@ -188,59 +194,69 @@ export function AdminLevelTwoCredentialModal({
       footer={
         showingCredential ? (
           <Button type="primary" onClick={handleClose}>
-            我已记录并关闭
+            {t('adminUsers.levelTwo.footer.recorded')}
           </Button>
         ) : confirming ? (
           <Space>
             <Button disabled={submitting} onClick={backToSelect}>
-              上一步
+              {t('adminUsers.levelTwo.footer.previous')}
             </Button>
             <Button loading={submitting} type="primary" onClick={() => void submitReset()}>
-              确认重置
+              {t('adminUsers.levelTwo.footer.confirmReset')}
             </Button>
           </Space>
         ) : (
-          <Button onClick={handleClose}>关闭</Button>
+          <Button onClick={handleClose}>{t('adminUsers.levelTwo.footer.close')}</Button>
         )
       }
       open={open || showingCredential}
       title={
         showingCredential
-          ? '二级管理员临时密码'
+          ? t('adminUsers.levelTwo.modal.titleCredential')
           : confirming
-            ? '核对目标与重置原因'
-            : '选择已绑定的二级管理员'
+            ? t('adminUsers.levelTwo.modal.titleConfirm')
+            : t('adminUsers.levelTwo.modal.titleSelect')
       }
       onCancel={handleClose}
     >
       {showingCredential ? (
         <div className="flex flex-col gap-3">
           <Descriptions bordered column={1} size="small">
-            <Descriptions.Item label="目标公司">{credential.companyName}</Descriptions.Item>
-            <Descriptions.Item label="管理员账号">{credential.loginName}</Descriptions.Item>
-            <Descriptions.Item label="昵称">
+            <Descriptions.Item label={t('adminUsers.levelTwo.credential.targetCompany')}>
+              {credential.companyName}
+            </Descriptions.Item>
+            <Descriptions.Item label={t('adminUsers.levelTwo.credential.adminAccount')}>
+              {credential.loginName}
+            </Descriptions.Item>
+            <Descriptions.Item label={t('adminUsers.levelTwo.credential.nickname')}>
               {renderOptionalText(credential.nickname)}
             </Descriptions.Item>
-            <Descriptions.Item label="账号 ID">{credential.adminAccountId}</Descriptions.Item>
-            <Descriptions.Item label="重置原因">{credential.reason}</Descriptions.Item>
-            <Descriptions.Item label="账号状态">
-              <Tag color="warning">待首次改密</Tag>
+            <Descriptions.Item label={t('adminUsers.levelTwo.credential.accountId')}>
+              {credential.adminAccountId}
+            </Descriptions.Item>
+            <Descriptions.Item label={t('adminUsers.levelTwo.credential.resetReason')}>
+              {credential.reason}
+            </Descriptions.Item>
+            <Descriptions.Item label={t('adminUsers.levelTwo.column.status')}>
+              <Tag color="warning">{t('adminUsers.levelTwo.credential.statusPending')}</Tag>
             </Descriptions.Item>
           </Descriptions>
 
           <Alert
             showIcon
             type="warning"
-            message="本次临时密码只显示一次"
-            description="请现在交付给对应管理员；关闭、刷新或离开本页后无法再次查看。旧口令与旧登录会话已作废，账号下次登录会被要求立即改密。"
+            message={t('adminUsers.levelTwo.credential.warningMessage')}
+            description={t('adminUsers.levelTwo.credential.warningDescription')}
           />
 
           <div className="flex flex-col gap-2">
-            <span className="text-text-secondary text-sm">临时密码</span>
+            <span className="text-text-secondary text-sm">
+              {t('adminUsers.levelTwo.credential.tempPassword')}
+            </span>
             <Space.Compact style={{ width: '100%' }}>
               <Input readOnly value={credential.temporaryPassword} />
-              <Button onClick={() => void copyCredentialText(credential.temporaryPassword)}>
-                复制
+              <Button onClick={() => void copyCredentialText(credential.temporaryPassword, t)}>
+                {t('adminUsers.levelTwo.credential.copy')}
               </Button>
             </Space.Compact>
           </div>
@@ -248,29 +264,39 @@ export function AdminLevelTwoCredentialModal({
       ) : confirming ? (
         <div className="flex flex-col gap-3">
           <Descriptions bordered column={1} size="small">
-            <Descriptions.Item label="公司名称">{target.companyName}</Descriptions.Item>
-            <Descriptions.Item label="公司编号">{target.organizationCode}</Descriptions.Item>
-            <Descriptions.Item label="登录名">{target.loginName}</Descriptions.Item>
-            <Descriptions.Item label="昵称">
+            <Descriptions.Item label={t('adminUsers.levelTwo.confirm.companyName')}>
+              {target.companyName}
+            </Descriptions.Item>
+            <Descriptions.Item label={t('adminUsers.levelTwo.confirm.companyCode')}>
+              {target.organizationCode}
+            </Descriptions.Item>
+            <Descriptions.Item label={t('adminUsers.levelTwo.confirm.loginName')}>
+              {target.loginName}
+            </Descriptions.Item>
+            <Descriptions.Item label={t('adminUsers.levelTwo.confirm.nickname')}>
               {renderOptionalText(target.nickname)}
             </Descriptions.Item>
-            <Descriptions.Item label="账号 ID">{target.accountId}</Descriptions.Item>
+            <Descriptions.Item label={t('adminUsers.levelTwo.confirm.accountId')}>
+              {target.accountId}
+            </Descriptions.Item>
           </Descriptions>
 
           <Alert
             showIcon
             type="warning"
-            message="重置会立即作废旧口令与旧登录会话"
-            description="新临时口令只在成功弹窗中显示一次；请确保目标准确后再提交。"
+            message={t('adminUsers.levelTwo.confirm.warningMessage')}
+            description={t('adminUsers.levelTwo.confirm.warningDescription')}
           />
 
           <div className="flex flex-col gap-2">
             <span className="text-text-secondary text-sm">
-              重置原因（必填，写入审计，最多 {ADMIN_LEVEL_TWO_REASON_MAX_LENGTH} 字）
+              {t('adminUsers.levelTwo.confirm.reasonLabel', {
+                limit: ADMIN_LEVEL_TWO_REASON_MAX_LENGTH,
+              })}
             </span>
             <Input.TextArea
               maxLength={ADMIN_LEVEL_TWO_REASON_MAX_LENGTH}
-              placeholder="例如：管理员遗忘密码，经电话核实后重置"
+              placeholder={t('adminUsers.levelTwo.confirm.reasonPlaceholder')}
               rows={3}
               showCount
               value={reason}
@@ -284,7 +310,7 @@ export function AdminLevelTwoCredentialModal({
         <div className="flex flex-col gap-3">
           <Input
             allowClear
-            placeholder="搜索公司全称 / 编号 / 登录名 / 昵称"
+            placeholder={t('adminUsers.levelTwo.select.searchPlaceholder')}
             value={candidates.keywordDraft}
             onChange={(event) => candidates.setKeywordDraft(event.target.value)}
           />
@@ -293,7 +319,7 @@ export function AdminLevelTwoCredentialModal({
             <ErrorState
               action={
                 <Button size="small" onClick={candidates.retry}>
-                  重试
+                  {t('common.retry')}
                 </Button>
               }
               title={listState.message}
@@ -301,7 +327,7 @@ export function AdminLevelTwoCredentialModal({
           ) : null}
 
           {listState.status === 'loading' || listState.status === 'idle' ? (
-            <LoadingState label="正在加载已绑定二级管理员…" />
+            <LoadingState label={t('adminUsers.levelTwo.select.loading')} />
           ) : null}
 
           {listState.status === 'ready' && listState.page.items.length > 0 ? (
@@ -313,7 +339,7 @@ export function AdminLevelTwoCredentialModal({
                 onChange: candidates.goToPage,
                 pageSize: listState.page.pageSize,
                 showSizeChanger: false,
-                showTotal: (total) => `共 ${total} 条`,
+                showTotal: (total) => t('adminUsers.levelTwo.select.total', { count: total }),
                 total: listState.page.total,
               }}
               rowKey="accountId"
@@ -323,7 +349,7 @@ export function AdminLevelTwoCredentialModal({
           ) : null}
 
           {listState.status === 'ready' && listState.page.items.length === 0 ? (
-            <EmptyState title="暂无可选已绑定二级管理员。" />
+            <EmptyState title={t('adminUsers.levelTwo.select.empty')} />
           ) : null}
         </div>
       )}
