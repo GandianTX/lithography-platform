@@ -4041,6 +4041,8 @@ body {
   --demo-page: #f5f8fa;
   --demo-brand-text: #4334a9;
   --demo-brand-subtext: #43576f;
+  /* 品牌区折线渐变的青色端点：取自 Demo 品牌区折线层的渐变末端实测色。 */
+  --demo-cyan: #67e8f9;
   /* 可交互条目（快捷入口 / 可点击列表项）的悬浮投影：Demo「参考 03 KnowDesk 细化」实测值。
      普通容器不消费此变量——它们悬浮保持静止。 */
   --demo-lift-hover: 0 18px 36px -18px rgba(15, 23, 42, 0.333), 0 1px 3px rgba(15, 23, 42, 0.094);
@@ -4115,6 +4117,10 @@ body {
   --polish-shadow-input: 0 3px 12px color-mix(in srgb, var(--polish-text) 6%, transparent);
   --polish-wafer-image: url('/brand/lithography-wafer.webp');
   --polish-brand-image: url('/brand/lithography-brand.webp');
+  /* 品牌区底图：Demo 内嵌 SVG（viewBox 60 50 1850 650）的等价裁切位图。 */
+  --polish-brand-bg-image: url('/brand/lithography-brand-bg.webp');
+  /* 品牌区折线与点阵的遮罩路径。 */
+  --polish-brand-polyline-mask: url('/brand/lithography-brand-polyline.svg');
   --nav-bg: var(--polish-surface);
   --nav-text: var(--polish-text);
   --nav-hover-bg: color-mix(in srgb, var(--demo-accent) 10%, white);
@@ -4316,13 +4322,36 @@ body {
     box-shadow 0.32s;
 }
 
-/* 品牌区底图：Demo「参考 03 KnowDesk 细化」按原比例放大到同高、两侧裁切
-   （background-size:auto 100% / position:-4px center），不得拉伸变形。 */
-.app-sidebar-brand {
-  background: var(--polish-surface);
-  border-color: var(--polish-line);
-  isolation: isolate;
-  overflow: hidden;
+/* 品牌区底图：Demo「美化后」实测为内嵌 SVG（viewBox="60 50 1850 650"），
+   即把 2032×774 源图裁掉左 60px / 顶 50px 后按 background-size:auto 100% 渲染，
+   background-position:-4px 50%。产品改用同源裁切位图
+   （/brand/lithography-brand-bg.webp，1850×650），渲染结果与 Demo 的 SVG 等价：
+   源图左侧与顶部的弧形留白不再进入品牌区，底纹比例与 Demo 一致，且不拉伸变形。 */
+.app-sidebar:not(.app-sidebar--collapsed) .app-sidebar-brand::before {
+  background-image: var(--polish-brand-bg-image);
+  background-position: -4px 50%;
+  background-repeat: no-repeat;
+  background-size: auto 100%;
+  content: '';
+  inset: 0;
+  position: absolute;
+  z-index: var(--z-polish-background-layer);
+}
+
+/* 品牌区底部折线与点阵：Demo 用「线性渐变 + 折线遮罩」绘制（opacity 0.65，
+   遮罩路径 M61 77 H101 L132 49 H169 与三枚 4×4 点阵）。产品沿用同一遮罩素材，
+   渐变两端取 --demo-accent 与 --demo-cyan，保证折线长度与端点位置与 Demo 一致。 */
+.app-sidebar:not(.app-sidebar--collapsed) .app-sidebar-brand::after {
+  background-image: linear-gradient(110deg, var(--demo-accent), var(--demo-cyan));
+  content: '';
+  inset: 0;
+  mask-image: var(--polish-brand-polyline-mask);
+  mask-position: 0 0;
+  mask-repeat: no-repeat;
+  mask-size: 100% 100%;
+  opacity: 0.65;
+  position: absolute;
+  z-index: var(--z-polish-brand-layer);
 }
 
 /* Demo 用 ::before 承载品牌底图（absolute inset:0，背景层级），
@@ -4330,22 +4359,14 @@ body {
    Demo「参考 03」实测该底图只作用于展开态（折叠态品牌区为纯白），
    故此处同样限定为展开态，避免折叠后仍残留底图水波纹。
 
-   2026-12-06 C04：Demo 底图是内嵌 SVG，viewBox="60 50 1850 650"，
-   即源图裁掉左 60px、顶 50px 后再按 background-size: auto 100% 渲染；
-   产品使用整张位图（2032×774），其左上角自带近白弧形留白（内容自源图 x≈148 起），
-   直接铺满会在品牌区左侧留下约 10px 白边、顶部也偏空。
-   此处按 Demo 的等效缩放与偏移还原，并额外左移 10px 让可见内容贴齐左缘：
-     缩放 = 88px / 650 = 0.13538 → 图高 104.8px、图宽 275.1px
-     偏移 x = -60 × 0.13538 - 10 = -18.1px，偏移 y = -50 × 0.13538 = -6.77px */
-.app-sidebar:not(.app-sidebar--collapsed) .app-sidebar-brand::before {
-  background-image: var(--polish-brand-image);
-  background-position: -18.1px -6.77px;
-  background-repeat: no-repeat;
-  background-size: auto 104.8px;
-  content: '';
-  inset: 0;
-  position: absolute;
-  z-index: var(--z-polish-background-layer);
+   2026-12-06 B02：上轮按「整张位图 + 额外左移 10px」近似，等效缩放虽一致，
+   但左侧仍保留源图自带的弧形留白，底纹位置与 Demo 不符。改为直接使用
+   Demo 同源的裁切位图（见上），此处删除旧规则。 */
+.app-sidebar-brand {
+  background: var(--polish-surface);
+  border-color: var(--polish-line);
+  isolation: isolate;
+  overflow: hidden;
 }
 
 .app-sidebar-brand-link {
@@ -4369,7 +4390,12 @@ body {
 /* 侧栏徽章：Demo 的多边形金属徽章——切角外壳 + 深色内芯 + 底部青色光栅（见 --brand-badge-*）。
    2026-12-06 C05：Demo 实测 DOM 徽章为 33×33 @ (20,22)（无缩放），
    产品此前用 33px 盒 + scale(1.15) 放大到 38px，与底图内徽章不重合、比例偏大；
-   此处去掉缩放，使 DOM 徽章与 Demo 及底图徽章三者对齐。 */
+   此处去掉缩放，使 DOM 徽章与 Demo 及底图徽章三者对齐。
+
+   2026-12-06 B02：Demo 侧栏品牌区的 DOM 徽章实测 opacity:0（品牌标识由底图内
+   烘焙的 LF 徽章承担），但折叠态品牌区为纯白、DOM 徽章仍可见（opacity:1）。
+   产品此前把 DOM 徽章叠在底图之上，出现「双标识」且尺寸偏小。
+   此处与 Demo 对齐：仅展开态隐藏 DOM 徽章（该节点为 aria-hidden 装饰文本）。 */
 .app-sidebar-brand .brand-mark {
   background: var(--brand-badge-shell);
   clip-path: polygon(20% 0, 80% 0, 100% 20%, 100% 80%, 80% 100%, 20% 100%, 0 80%, 0 20%);
@@ -4382,6 +4408,10 @@ body {
   position: relative;
   text-shadow: var(--brand-badge-shadow);
   width: 33px;
+}
+
+.app-sidebar:not(.app-sidebar--collapsed) .app-sidebar-brand .brand-mark {
+  opacity: 0;
 }
 
 .app-sidebar-brand .brand-mark::before {

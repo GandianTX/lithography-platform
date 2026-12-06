@@ -108,6 +108,10 @@ AI 区域的小号说明文字仍使用 `--ant-color-text`、`--ant-color-text-s
 
 同轮登记 `--polish-rule-text: #4a6373`：Demo 报修表单字段规则与整表规则提示文字色；仅用于规则说明，不用于错误、警告、空态或字段值。
 
+2026-12-06 登记 `--demo-cyan: #67e8f9`：Demo 品牌区底部折线遮罩层的渐变末端色（`linear-gradient(110deg, --demo-accent, --demo-cyan)`，`opacity .65`）。仅用于侧栏品牌区折线与点阵装饰，不用于按钮、文字、边框或任何状态语义。
+
+2026-12-06 品牌底图素材变更：品牌区底图改用 `public/brand/lithography-brand-bg.webp`（由 Demo 内嵌源图按其 `viewBox="60 50 1850 650"` 裁切的 1850×650 等价位图，77KB）与 `public/brand/lithography-brand-polyline.svg`（折线/点阵遮罩）；原 `public/brand/lithography-brand.webp`（整张 2032×774）保留但不再作为品牌区底图消费。Demo 展开态品牌区的 DOM 徽章实测为 `opacity:0`（标识由底图内烘焙的 LF 徽章承担），折叠态才显示 DOM 徽章，产品按同一口径处理。
+
 ## 2026-12-05 第八轮 S04 可访问性对比度收敛
 
 浏览器逐节点合成实测发现旧弱化文字在白底仅 2.45–3.35:1，警告 Tag 前景 2.76:1，成功 Tag/状态胶囊前景 4.14:1，均低于小号文本 4.5:1。按 WCAG AA 收紧既有语义 token，不改状态含义，也不引入绿色：

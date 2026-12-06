@@ -189,6 +189,7 @@ const ALLOWED_INDEX_CSS_COLOR_TOKENS = new Set([
   '--demo-page',
   '--demo-brand-text',
   '--demo-brand-subtext',
+  '--demo-cyan',
   '--demo-lift-hover',
   '--brand-badge-shell',
   '--brand-badge-shell-a',
