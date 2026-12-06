@@ -69,7 +69,7 @@ function AccountSettingsOverview({ settings }: { settings: AccountSettingsView }
   const { t } = useI18n();
 
   return (
-    <div className="flex flex-col gap-2">
+    <div className="account-settings-overview">
       <ReadonlyField label={t('account.field.loginName')}>
         <ReadonlyValue value={settings.loginName} />
       </ReadonlyField>
@@ -238,6 +238,7 @@ export function AccountSettingsPanel({
         width={520}
       >
         <ChangePasswordForm
+          dialogLayout
           onSucceeded={onPasswordChangeSucceeded}
           onSubmit={updatePassword}
           submitting={isPending('change-password')}

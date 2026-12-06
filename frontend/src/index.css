@@ -3176,7 +3176,7 @@ body {
   padding: 0 20px;
 }
 
-.ai-shell--history .ai-shell-header {
+.ai-shell-header {
   box-shadow: var(--panel-shadow);
 }
 
@@ -3822,6 +3822,12 @@ body {
 .ai-record-summary {
   color: var(--demo-muted);
   font-size: 0.95rem;
+}
+
+.ai-record .ant-table-cell .ant-tag {
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  white-space: normal;
 }
 
 @media (max-width: 767px) {
@@ -5704,11 +5710,9 @@ body {
   margin-top: 8px;
 }
 
-/* Demo 账号设置页实测：主容器 x234 / width1050，两张卡片上下排列、间距 20px、
-   白底 32px 内边距；主页面不铺开修改表单，只保留只读事实与两个弹窗入口。 */
+/* 账号设置采用单独参考版：内容靠工作区左侧，卡片最大宽 1050px。 */
 .app-workspace:has(> .app-main > .page-stack--account-settings) {
-  /* Demo 实测账号设置页工作区水平居中（内容窄于工作区时可见）。 */
-  justify-content: center;
+  justify-content: flex-start;
   padding-left: 24px;
 }
 
@@ -5719,7 +5723,27 @@ body {
 .account-settings-layout {
   display: flex;
   flex-direction: column;
-  gap: 20px;
+  gap: 24px;
+}
+
+.account-settings-overview {
+  display: grid;
+  gap: 18px 32px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.account-settings-overview > .account-settings-note {
+  grid-column: 1 / -1;
+}
+
+.account-settings-company-readonly {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+.account-settings-company-field {
+  max-width: calc((100% - 32px) / 2);
 }
 
 .page-stack--account-settings .account-settings-layout .data-card {
@@ -5733,6 +5757,25 @@ body {
 /* Demo 弹窗基准：520px 宽、16px 表单字号、深色标题；只作用于账户设置两弹窗。 */
 .account-settings-dialog .ant-modal-title {
   color: var(--kdm-ink);
+}
+
+.account-settings-dialog .ant-modal-header {
+  border-bottom: 1px solid var(--polish-line);
+}
+
+.account-settings-dialog .ant-form-item-extra {
+  background: var(--polish-scope-note-bg);
+  border-left: 3px solid var(--demo-accent);
+  border-radius: 8px;
+  color: var(--polish-rule-text);
+  margin-top: 8px;
+  padding: 10px 14px;
+}
+
+.account-settings-dialog .ant-form > .mt-4 {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
 }
 
 .account-settings-dialog .ant-form-item .ant-form-item-label > label,
@@ -5763,13 +5806,40 @@ body {
 }
 
 /* R03：长公司名不得把“公司/Company”标签压成窄列；值允许任意位置断行。 */
-.page-stack--account-settings .account-settings-layout .ant-space {
+.page-stack--account-settings
+  :is(.account-settings-overview, .account-settings-company-field)
+  > .ant-space {
+  align-items: center;
+  border-bottom: 1px solid var(--polish-line);
   display: flex;
+  flex-direction: column;
+  gap: 10px !important;
   min-width: 0;
+  padding-bottom: 12px;
+  text-align: center;
   width: 100%;
 }
 
-.page-stack--account-settings .account-settings-layout .ant-space-item:first-child {
+.page-stack--account-settings
+  :is(.account-settings-overview, .account-settings-company-field)
+  > .ant-space
+  > .ant-space-item {
+  max-width: 100%;
+  min-width: 0;
+}
+
+.page-stack--account-settings
+  :is(.account-settings-overview, .account-settings-company-field)
+  > .ant-space
+  > .ant-space-item:last-child {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.page-stack--account-settings
+  :is(.account-settings-overview, .account-settings-company-field)
+  > .ant-space
+  > .ant-space-item:first-child {
   flex: 0 0 auto;
 }
 
@@ -5784,10 +5854,16 @@ body {
 
 .account-settings-card-actions {
   display: flex;
+  flex-wrap: wrap;
   /* Demo 实测操作区：间距 10px、上外边距 26px。 */
   gap: 10px;
   justify-content: flex-end;
   margin-top: 26px;
+}
+
+.account-settings-card-actions > button {
+  flex: 0 0 auto;
+  max-width: 100%;
 }
 
 /* R05：窄屏 L 字号下账号设置主按钮保持实色，避免半透明态被误判为低对比度。 */
@@ -6338,6 +6414,24 @@ body {
 }
 
 @media (max-width: 640px) {
+  .app-workspace:has(> .app-main > .page-stack--account-settings) {
+    padding-inline: 16px;
+    padding-top: 30px;
+  }
+
+  .page-stack--account-settings .page-title {
+    font-size: 25px;
+    line-height: 1.18;
+  }
+
+  .account-settings-overview {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .account-settings-company-field {
+    max-width: 100%;
+  }
+
   .login-layout {
     width: 100%;
   }

@@ -53,14 +53,16 @@ function ReadonlyCompany({ name }: { name: string | null }) {
   const { t } = useI18n();
 
   return (
-    <Space size={4}>
-      <span className="account-settings-readonly-label">
-        <Typography.Text type="secondary">{t('account.field.company')}</Typography.Text>
-      </span>
-      <span className="account-settings-readonly-value">
-        <Typography.Text>{name ?? t('common.notLinked')}</Typography.Text>
-      </span>
-    </Space>
+    <div className="account-settings-company-field">
+      <Space size={4}>
+        <span className="account-settings-readonly-label">
+          <Typography.Text type="secondary">{t('account.field.company')}</Typography.Text>
+        </span>
+        <span className="account-settings-readonly-value">
+          <Typography.Text>{name ?? t('common.notLinked')}</Typography.Text>
+        </span>
+      </Space>
+    </div>
   );
 }
 
@@ -83,7 +85,7 @@ export function CustomerCompanySupplement({
 
   if (!needsSupplement) {
     return (
-      <div className="flex flex-col gap-2">
+      <div className="account-settings-company-readonly">
         <ReadonlyCompany name={settings.trustedCompanyName} />
         <div className="account-settings-note">{t('account.companyReadonly')}</div>
       </div>
