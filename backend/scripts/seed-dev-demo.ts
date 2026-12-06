@@ -428,7 +428,7 @@ async function ensureOwnershipPendingDocuments(
           created_at, updated_at)
        VALUES (?, ?, 'MAINTENANCE_RECORD', ?, ?, 'text/plain', ?, 'LOCAL_OBJECT', ?, ?, ?,
                'ADMIN_DIRECT', ?, JSON_OBJECT('demoSample', TRUE), 1, 0,
-               'ONLINE', 'PENDING', 1, 'MATERIAL', ?,
+               'ONLINE', 'PENDING', 0, 'MATERIAL', ?,
                ?, ?)`,
       [
         sample.id,
