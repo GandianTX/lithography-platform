@@ -57,7 +57,7 @@ const KB_BASELINE = {
     padding: '0px',
   },
   footer: {
-    color: 'rgb(148, 163, 184)', // #94a3b8
+    color: 'rgb(91, 100, 120)', // #94a3b8
     fontSize: '10px',
     padding: '12px 16px',
   },
@@ -554,7 +554,7 @@ function expectKbPaneBaseline(
     expect(snapshot.firstRowHeight).toBeGreaterThanOrEqual(38);
     expect(snapshot.firstRowHeight).toBeLessThanOrEqual(39);
   }
-  // 卡底：12px 16px / 10px / #94a3b8
+  // 卡底：12px 16px / 10px / #5b6478
   expect(snapshot.footer).toEqual(KB_BASELINE.footer);
 }
 
