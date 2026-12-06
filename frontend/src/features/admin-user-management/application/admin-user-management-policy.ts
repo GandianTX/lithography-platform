@@ -52,6 +52,18 @@ export function adminUserStatusLabel(status: AdminUserStatusFilter, t: Translate
   return t(STATUS_MESSAGE_KEYS[status]);
 }
 
+/** 显示已知只读状态，但不将其加入可写状态集合。 */
+export function adminUserDisplayStatus(status: string, t: Translate): string {
+  if (isAdminUserStatusWritable(status)) return adminUserStatusLabel(status, t);
+  const labels: Record<string, MessageKey> = {
+    PENDING: 'status.account.PENDING',
+    SUSPENDED: 'status.account.SUSPENDED',
+    BANNED: 'status.account.BANNED',
+    DELETED: 'status.account.DELETED',
+  };
+  return labels[status] ? t(labels[status]) : status;
+}
+
 export function isAdminUserRowReadOnly(row: AdminUserRow): boolean {
   return row.role === 'SUPER_ADMIN';
 }

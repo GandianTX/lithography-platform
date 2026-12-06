@@ -45,6 +45,7 @@ import type {
 import {
   ADMIN_USER_ROLE_FILTER_OPTIONS,
   ADMIN_USER_STATUS_FILTER_OPTIONS,
+  adminUserDisplayStatus,
   adminUserRoleLabel,
   adminUserRowReadOnlyReason,
   adminUserStatusLabel,
@@ -52,7 +53,6 @@ import {
   canResetAdminUserPassword,
   canToggleAdminUserStatus,
   isAdminUserRowReadOnly,
-  isAdminUserStatusWritable,
   resolveAdminUserScopeHint,
 } from '../application/admin-user-management-policy';
 import { useAdminLevelTwoCredential } from '../application/use-admin-level-two-credential';
@@ -468,7 +468,7 @@ export function AdminUserManagementPanel({
       dataIndex: 'status',
       render: (status: string) => (
         <Tag color={status === 'ACTIVE' ? 'success' : 'default'}>
-          {isAdminUserStatusWritable(status) ? adminUserStatusLabel(status, t) : status}
+          {adminUserDisplayStatus(status, t)}
         </Tag>
       ),
       title: t('adminUsers.column.status'),

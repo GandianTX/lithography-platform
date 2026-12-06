@@ -26,6 +26,7 @@ import type {
 } from '../application/admin-user-management.types';
 import {
   ADMIN_USER_STATUS_FILTER_OPTIONS,
+  adminUserDisplayStatus,
   adminUserStatusLabel,
   isAdminUserStatusWritable,
 } from '../application/admin-user-management-policy';
@@ -110,9 +111,7 @@ export function AdminUserStatusModal({
         <div className="flex flex-col gap-1">
           <p>
             {t('adminUsers.statusModal.currentLine', {
-              status: isAdminUserStatusWritable(row.status)
-                ? adminUserStatusLabel(row.status, t)
-                : row.status,
+              status: adminUserDisplayStatus(row.status, t),
             })}
           </p>
           <p>{t('adminUsers.statusModal.noticeFull')}</p>
