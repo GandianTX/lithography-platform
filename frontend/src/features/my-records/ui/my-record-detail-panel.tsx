@@ -285,7 +285,9 @@ export function MyRecordDetailPanel({
             {detail.report.maintenanceEngineerName}
           </Descriptions.Item>
           <Descriptions.Item label={t('myRecords.detail.field.aiUsage')}>
-            {detail.report.aiUsage}
+            {detail.report.aiUsage === 'USED' || detail.report.aiUsage === 'NOT_USED'
+              ? t(`myRecords.detail.aiUsage.${detail.report.aiUsage}`)
+              : detail.report.aiUsage}
           </Descriptions.Item>
           {/* AI 评价字段全部可空：有值才渲染，null/缺字段不得误显示成评分 0 */}
           {detail.report.aiScore !== null ? (
@@ -295,7 +297,11 @@ export function MyRecordDetailPanel({
           ) : null}
           {detail.report.aiCorrectness !== null ? (
             <Descriptions.Item label={t('myRecords.detail.field.aiCorrectness')}>
-              {detail.report.aiCorrectness}
+              {detail.report.aiCorrectness === 'CORRECT' ||
+              detail.report.aiCorrectness === 'PARTIAL' ||
+              detail.report.aiCorrectness === 'INCORRECT'
+                ? t(`maintenanceReport.summaryReview.aiCorrectness.${detail.report.aiCorrectness}`)
+                : detail.report.aiCorrectness}
             </Descriptions.Item>
           ) : null}
           {detail.report.aiHelpfulness !== null ? (
