@@ -99,18 +99,18 @@ const KB_BASELINE = {
   },
   summary: {
     cellPadding: '16px',
-    height: 67.5, // border-box（1440/1366/1920 实测一致）
+    height: 88, // 当前紫青 Demo，border-box（1440/1366/1920）
     label: {
-      color: 'rgb(148, 163, 184)',
-      fontSize: '9px',
-      letterSpacing: '0.45px', // 0.05em
+      color: 'rgb(82, 101, 123)',
+      fontSize: '14px',
+      letterSpacing: 'normal',
       textTransform: 'uppercase',
     },
     value: {
-      color: 'rgb(51, 65, 85)',
-      fontSize: '12px',
-      fontWeight: '600',
-      lineHeight: '16px',
+      color: 'rgb(80, 70, 229)',
+      fontSize: '20px',
+      fontWeight: '750',
+      lineHeight: '29px',
       marginTop: '4px',
     },
   },
@@ -497,7 +497,7 @@ function expectKbPageBaseline(snapshot: KbPageSnapshot, viewportWidth: number): 
   expect(snapshot.header.title).toEqual(KB_BASELINE.header.title);
   expect(snapshot.header.description).toEqual(KB_BASELINE.header.description);
   expect(snapshot.header.marginBottom).toBe(KB_BASELINE.header.marginBottom);
-  // 汇总条 67.5px（border-box）+ 卡外观与分区排版
+  // 汇总条 88px（border-box）+ 卡外观与分区排版
   expect(snapshot.summary.rect.height).toBe(KB_BASELINE.summary.height);
   expect(snapshot.summary.cellPadding).toBe(KB_BASELINE.summary.cellPadding);
   expect(snapshot.summary.label).toEqual(KB_BASELINE.summary.label);
@@ -1304,7 +1304,7 @@ test.describe('mocked admin document database - knowledge base visual baseline (
       backgroundColor: 'rgb(255, 255, 255)',
       borderRadius: '18px',
       boxShadow:
-        'color(srgb 0.0431373 0.0705882 0.12549 / 0.035) 0px 2px 5px 0px, color(srgb 0.0431373 0.0705882 0.12549 / 0.12) 0px 16px 32px -10px, color(srgb 0.0392157 0.145098 0.25098 / 0.14) 0px 30px 60px -22px',
+        'color(srgb 0.0431373 0.0705882 0.12549 / 0.035) 0px 2px 5px 0px, color(srgb 0.0431373 0.0705882 0.12549 / 0.118) 0px 16px 32px -10px, color(srgb 0.0392157 0.145098 0.25098 / 0.14) 0px 30px 60px -22px',
       padding: '16px',
     });
     await expectSharedCardLook('admin-users-filter', '.filter-bar', {
