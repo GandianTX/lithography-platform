@@ -118,7 +118,11 @@ function WorkOrderProgressCell({ record }: { record: EngineerRepairRequestListIt
       ) : null}
       {record.acceptedEngineerNickname || record.acceptedAt ? (
         <span className="flex flex-wrap items-center gap-1 text-xs">
-          <span className="font-bold text-text">{record.acceptedEngineerNickname ?? '—'}</span>
+          <Tooltip title={record.acceptedEngineerNickname ?? '—'}>
+            <span className="truncate font-bold text-text">
+              {record.acceptedEngineerNickname ?? '—'}
+            </span>
+          </Tooltip>
           <span aria-hidden className="text-text-tertiary">
             ·
           </span>
@@ -166,7 +170,12 @@ function createColumns(t: Translate): TableColumnsType<EngineerRepairRequestList
       key: 'application',
       render: (_value, record) => (
         <span className="flex min-w-0 flex-col gap-0.5">
-          <span className="font-bold font-mono text-primary text-xs">{record.requestNo}</span>
+          {/* N12：申请编号同样是超长文本来源，截断并以 Tooltip 保留完整值 */}
+          <Tooltip title={record.requestNo}>
+            <span className="truncate font-bold font-mono text-primary text-xs">
+              {record.requestNo}
+            </span>
+          </Tooltip>
           <span className="text-text-tertiary text-xs">{formatDateTimeText(record.createdAt)}</span>
         </span>
       ),
@@ -177,8 +186,13 @@ function createColumns(t: Translate): TableColumnsType<EngineerRepairRequestList
       key: 'customer',
       render: (_value, record) => (
         <span className="flex min-w-0 flex-col gap-0.5">
-          <GroupPrimary>{record.customerNickname}</GroupPrimary>
-          <span className="text-text-secondary text-xs">{record.customerCompanyName ?? '—'}</span>
+          <GroupPrimary truncate>{record.customerNickname}</GroupPrimary>
+          {/* N12：公司名同样可能是超长文本，截断并保留完整值 Tooltip */}
+          <Tooltip title={record.customerCompanyName ?? '—'}>
+            <span className="truncate text-text-secondary text-xs">
+              {record.customerCompanyName ?? '—'}
+            </span>
+          </Tooltip>
         </span>
       ),
       title: t('repairList.col.customer'),
@@ -193,7 +207,9 @@ function createColumns(t: Translate): TableColumnsType<EngineerRepairRequestList
               value: record.equipmentModel.modelCode,
             })}`}
           </GroupPrimary>
-          <span className="text-text-secondary text-xs">{record.errorCode}</span>
+          <Tooltip title={record.errorCode}>
+            <span className="truncate text-text-secondary text-xs">{record.errorCode}</span>
+          </Tooltip>
         </span>
       ),
       title: t('repairList.col.equipment'),
@@ -381,6 +397,11 @@ export function EngineerRepairRequestList({
                 pagination={false}
                 rowKey="id"
                 scroll={{ x: COLUMNS_MIN_WIDTH }}
+                /* N12：客户列长昵称在自动表格布局下会把列撑到整表宽度、
+                   挤走其它列（实测该列被撑到 935px、行高涨到 147px）。
+                   固定表格布局后按列定义宽度渲染，长昵称按既有 truncate + Tooltip
+                   规则省略，完整值仍可通过悬浮查看。 */
+                tableLayout="fixed"
               />
             ) : (
               <EmptyState title={t('repairList.pageEmpty')} />

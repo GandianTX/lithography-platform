@@ -2354,12 +2354,16 @@ body {
   align-items: center;
   border-radius: var(--radius-pill);
   display: inline-flex;
+  /* N11：胶囊是单行语义标签，窄屏下曾被压成逐字换行（工作台「我的接单」）。
+     固定为不收缩 + 不换行，让相邻标题让位而不是把标签拆散。 */
+  flex-shrink: 0;
   font-size: 0.625rem;
   font-weight: 700;
   gap: 6px;
   letter-spacing: 0.02em;
   line-height: 1.5;
   padding: 4px 10px;
+  white-space: nowrap;
 }
 
 .status-pill--critical {
