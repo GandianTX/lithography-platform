@@ -335,7 +335,7 @@ describe('ReferenceDocumentDetailPanel（只读）', () => {
     expect(screen.getByText('工单 #' + 950001)).toBeTruthy();
     expect(screen.getByText('更换光源模块')).toBeTruthy();
     expect(screen.getByText(/评分 4/)).toBeTruthy();
-    expect(screen.getByText(/准确性 CORRECT/)).toBeTruthy();
+    expect(screen.getByText(/准确性 正确/)).toBeTruthy();
     expect(screen.getByText(/帮助性 5/)).toBeTruthy();
     expect(screen.getByText('AI 提示检查光源模块')).toBeTruthy();
   });

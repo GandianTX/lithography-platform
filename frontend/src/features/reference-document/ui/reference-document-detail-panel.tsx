@@ -41,6 +41,9 @@ const DOCUMENT_TYPE_MESSAGE_KEYS: Record<string, MessageKey> = {
   CHECKLIST: 'referenceDocuments.documentType.CHECKLIST',
   ERROR_CODE_MANUAL: 'referenceDocuments.documentType.ERROR_CODE_MANUAL',
   MAINTENANCE_GUIDE: 'referenceDocuments.documentType.MAINTENANCE_GUIDE',
+  MAINTENANCE_RECORD: 'referenceDocuments.documentType.MAINTENANCE_RECORD',
+  MAINTENANCE_REPORT: 'referenceDocuments.documentType.MAINTENANCE_REPORT',
+  FAULT_CASE: 'referenceDocuments.documentType.FAULT_CASE',
   SAFETY_STANDARD: 'referenceDocuments.documentType.SAFETY_STANDARD',
 };
 
@@ -238,7 +241,9 @@ export function ReferenceDocumentDetailPanel({
         <div className="flex flex-col gap-4">
           <Descriptions bordered column={1} size="small">
             <Descriptions.Item label={t('refDocDetail.label.source')}>
-              {t(SOURCE_KIND_LABEL_KEYS[detail.sourceKind] ?? 'refDocDetail.sourceKind.MATERIAL')}
+              {SOURCE_KIND_LABEL_KEYS[detail.sourceKind]
+                ? t(SOURCE_KIND_LABEL_KEYS[detail.sourceKind])
+                : detail.sourceKind}
               {detail.sourceReportVersionId !== null
                 ? t('refDocDetail.label.sourceFrozenVersion', { id: detail.sourceReportVersionId })
                 : ''}
@@ -1001,12 +1006,20 @@ function FrozenReportBlock({ report, t }: { report: ReferenceDocumentFrozenRepor
           })}
         </Descriptions.Item>
         <Descriptions.Item label={t('refDocDetail.field.aiUsage')}>
-          {report.ai.usage}
+          {report.ai.usage === 'USED' || report.ai.usage === 'NOT_USED'
+            ? t(`myRecords.detail.aiUsage.${report.ai.usage}`)
+            : report.ai.usage}
           {report.ai.score !== null
             ? ` · ${t('refDocDetail.field.aiScore')} ${report.ai.score}`
             : ''}
           {report.ai.correctness !== null
-            ? ` · ${t('refDocDetail.field.aiCorrectness')} ${report.ai.correctness}`
+            ? ` · ${t('refDocDetail.field.aiCorrectness')} ${
+                report.ai.correctness === 'CORRECT' ||
+                report.ai.correctness === 'PARTIAL' ||
+                report.ai.correctness === 'INCORRECT'
+                  ? t(`maintenanceReport.summaryReview.aiCorrectness.${report.ai.correctness}`)
+                  : report.ai.correctness
+              }`
             : ''}
           {report.ai.helpfulness !== null
             ? ` · ${t('refDocDetail.field.aiHelpfulness')} ${report.ai.helpfulness}`

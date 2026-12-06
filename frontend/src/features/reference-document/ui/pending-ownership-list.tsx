@@ -16,6 +16,9 @@ const DOCUMENT_TYPE_MESSAGE_KEYS: Record<string, MessageKey> = {
   CHECKLIST: 'referenceDocuments.documentType.CHECKLIST',
   ERROR_CODE_MANUAL: 'referenceDocuments.documentType.ERROR_CODE_MANUAL',
   MAINTENANCE_GUIDE: 'referenceDocuments.documentType.MAINTENANCE_GUIDE',
+  MAINTENANCE_RECORD: 'referenceDocuments.documentType.MAINTENANCE_RECORD',
+  MAINTENANCE_REPORT: 'referenceDocuments.documentType.MAINTENANCE_REPORT',
+  FAULT_CASE: 'referenceDocuments.documentType.FAULT_CASE',
   SAFETY_STANDARD: 'referenceDocuments.documentType.SAFETY_STANDARD',
 };
 

@@ -262,88 +262,82 @@ export function ReferenceDocumentList({ variant = 'default' }: ReferenceDocument
                     role="button"
                     tabIndex={0}
                   >
-                    <div>
-                      <div className="reference-grouped-field reference-grouped-title-field">
-                        <span className="reference-grouped-label">
-                          {t('referenceDocuments.grouped.title')}
-                        </span>
-                        <span className="reference-grouped-title" title={item.title}>
-                          {item.title}
-                        </span>
-                      </div>
-                      <div className="reference-grouped-field">
-                        <span className="reference-grouped-label">
-                          {t('referenceDocuments.grouped.version')}
-                        </span>
-                        <span className="reference-grouped-value">
-                          {item.effectiveRevisionNo > 0
-                            ? `v${item.effectiveRevisionNo}`
-                            : t('referenceDocuments.grouped.originalVersion')}
-                        </span>
-                      </div>
-                      <div className="reference-grouped-field">
-                        <span className="reference-grouped-label">
-                          {t('referenceDocuments.grouped.originalFilename')}
-                        </span>
-                        <span
-                          className="reference-grouped-value"
-                          title={item.originalFilename ?? t('referenceDocuments.grouped.plainText')}
-                        >
-                          {item.originalFilename ?? t('referenceDocuments.grouped.plainText')}
-                        </span>
-                      </div>
+                    <div className="reference-grouped-field reference-grouped-title-field">
+                      <span className="reference-grouped-label">
+                        {t('referenceDocuments.grouped.title')}
+                      </span>
+                      <span className="reference-grouped-title" title={item.title}>
+                        {item.title}
+                      </span>
                     </div>
-                    <div>
-                      <div className="reference-grouped-field">
-                        <span className="reference-grouped-label">
-                          {t('referenceDocuments.grouped.equipmentModel')}
-                        </span>
-                        <span className="reference-grouped-value">
-                          {item.equipmentModelId === null
-                            ? t('referenceDocuments.grouped.general')
-                            : item.equipmentModelName}
-                        </span>
-                      </div>
-                      <div className="reference-grouped-field">
-                        <span className="reference-grouped-label">
-                          {t('referenceDocuments.grouped.documentType')}
-                        </span>
-                        <span className="reference-grouped-value">
-                          {documentTypeLabel(item.documentType)}
-                        </span>
-                      </div>
-                      <div className="reference-grouped-field">
-                        <span className="reference-grouped-label">
-                          {t('referenceDocuments.grouped.description')}
-                        </span>
-                        <span className="reference-grouped-value" title={item.description ?? '—'}>
-                          {item.description ?? '—'}
-                        </span>
-                      </div>
+                    <div className="reference-grouped-field">
+                      <span className="reference-grouped-label">
+                        {t('referenceDocuments.grouped.documentType')}
+                      </span>
+                      <span className="reference-grouped-value">
+                        {documentTypeLabel(item.documentType)}
+                      </span>
                     </div>
-                    <div>
-                      <div className="reference-grouped-field">
-                        <span className="reference-grouped-label">
-                          {t('referenceDocuments.grouped.source')}
-                        </span>
-                        <span className="reference-grouped-value">
-                          {sourceKindLabel(item.sourceKind)}
-                        </span>
-                      </div>
-                      <div className="reference-grouped-field">
-                        <span className="reference-grouped-label">
-                          {t('referenceDocuments.grouped.creator')}
-                        </span>
-                        <span className="reference-grouped-value">{item.creatorNickname}</span>
-                      </div>
-                      <div className="reference-grouped-field">
-                        <span className="reference-grouped-label">
-                          {t('referenceDocuments.grouped.createdAt')}
-                        </span>
-                        <span className="reference-grouped-value">
-                          {formatDateTimeText(item.createdAt)}
-                        </span>
-                      </div>
+                    <div className="reference-grouped-field">
+                      <span className="reference-grouped-label">
+                        {t('referenceDocuments.grouped.source')}
+                      </span>
+                      <span className="reference-grouped-value">
+                        {sourceKindLabel(item.sourceKind)}
+                      </span>
+                    </div>
+                    <div className="reference-grouped-field">
+                      <span className="reference-grouped-label">
+                        {t('referenceDocuments.grouped.version')}
+                      </span>
+                      <span className="reference-grouped-value">
+                        {item.effectiveRevisionNo > 0
+                          ? `v${item.effectiveRevisionNo}`
+                          : t('referenceDocuments.grouped.originalVersion')}
+                      </span>
+                    </div>
+                    <div className="reference-grouped-field">
+                      <span className="reference-grouped-label">
+                        {t('referenceDocuments.grouped.equipmentModel')}
+                      </span>
+                      <span className="reference-grouped-value">
+                        {item.equipmentModelId === null
+                          ? t('referenceDocuments.grouped.general')
+                          : item.equipmentModelName}
+                      </span>
+                    </div>
+                    <div className="reference-grouped-field">
+                      <span className="reference-grouped-label">
+                        {t('referenceDocuments.grouped.description')}
+                      </span>
+                      <span className="reference-grouped-value" title={item.description ?? '—'}>
+                        {item.description ?? '—'}
+                      </span>
+                    </div>
+                    <div className="reference-grouped-field">
+                      <span className="reference-grouped-label">
+                        {t('referenceDocuments.grouped.originalFilename')}
+                      </span>
+                      <span
+                        className="reference-grouped-value"
+                        title={item.originalFilename ?? t('referenceDocuments.grouped.plainText')}
+                      >
+                        {item.originalFilename ?? t('referenceDocuments.grouped.plainText')}
+                      </span>
+                    </div>
+                    <div className="reference-grouped-field">
+                      <span className="reference-grouped-label">
+                        {t('referenceDocuments.grouped.creator')}
+                      </span>
+                      <span className="reference-grouped-value">{item.creatorNickname}</span>
+                    </div>
+                    <div className="reference-grouped-field">
+                      <span className="reference-grouped-label">
+                        {t('referenceDocuments.grouped.createdAt')}
+                      </span>
+                      <span className="reference-grouped-value">
+                        {formatDateTimeText(item.createdAt)}
+                      </span>
                     </div>
                   </div>
                 );

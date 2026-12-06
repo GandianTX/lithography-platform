@@ -407,12 +407,12 @@ export function ReferenceDocumentRevisePanel({
           <Card size="small" title={t('refDocRevise.section.submit')}>
             <div className="flex flex-col gap-3">
               {reasonInput}
-              <div className="flex gap-2">
-                <Button loading={busy} onClick={() => void handleSaveStructured()} type="primary">
-                  {t('refDocRevise.action.save')}
-                </Button>
+              <div className="flex flex-wrap justify-end gap-2">
                 <Button disabled={busy} onClick={handleCancel}>
                   {t('common.cancel')}
+                </Button>
+                <Button loading={busy} onClick={() => void handleSaveStructured()} type="primary">
+                  {t('refDocRevise.action.save')}
                 </Button>
               </div>
             </div>
@@ -453,12 +453,12 @@ export function ReferenceDocumentRevisePanel({
               />
             </div>
             {reasonInput}
-            <div className="flex gap-2">
-              <Button loading={busy} onClick={() => void handleSaveFlat()} type="primary">
-                {t('refDocRevise.action.saveFlat')}
-              </Button>
+            <div className="flex flex-wrap justify-end gap-2">
               <Button disabled={busy} onClick={handleCancel}>
                 {t('common.cancel')}
+              </Button>
+              <Button loading={busy} onClick={() => void handleSaveFlat()} type="primary">
+                {t('refDocRevise.action.saveFlat')}
               </Button>
             </div>
           </div>
