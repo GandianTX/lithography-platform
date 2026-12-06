@@ -198,7 +198,7 @@ export function AdminAiReportsTab() {
       >
         {state.status === 'ready' && state.total > 0 ? (
           <>
-            <div className="kb-table-scope">
+            <div className="kb-table-scope kb-ai-reports-table">
               <Table<AdminAiReportListItem>
                 columns={columns}
                 dataSource={state.items}

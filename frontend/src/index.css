@@ -1482,17 +1482,19 @@ body {
   min-width: 0;
 }
 
-.admin-ai-conversations-table .kb-table-scope .ant-table .ant-table-tbody > tr > td.ant-table-cell {
+.admin-ai-conversations-table .kb-table-scope .ant-table .ant-table-tbody > tr > td.ant-table-cell,
+.kb-ai-reports-table .ant-table .ant-table-tbody > tr > td.ant-table-cell {
   font-size: 1rem;
   height: auto;
   max-height: none;
   overflow: visible;
-  padding: 12px 0.5625rem;
+  padding: 15px 18px;
   white-space: normal;
 }
 
 /* Demo「参考 03」实测 AI 会话记录表头：左右 18px、上下 15px、行高 1.55（高 54.31px）。 */
-.admin-ai-conversations-table .kb-table-scope .ant-table .ant-table-thead > tr > th.ant-table-cell {
+.admin-ai-conversations-table .kb-table-scope .ant-table .ant-table-thead > tr > th.ant-table-cell,
+.kb-ai-reports-table .ant-table .ant-table-thead > tr > th.ant-table-cell {
   height: auto;
   line-height: 1.55;
   padding: 15px 18px;

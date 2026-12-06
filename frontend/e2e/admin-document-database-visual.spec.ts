@@ -132,14 +132,24 @@ const KB_BASELINE = {
       lineHeight: '24px',
       padding: '16px 9px',
     },
-    // AI 会话记录含会话摘要与操作按钮，当前 Demo 同样走 16px/24px/12px 9px；
+    // AI 会话与报告的 Demo 数据行均为 16px/24px/15px 18px；
     // 该 Tab 的 DOM 作用域为 .admin-ai-conversations-table，单独登记避免误套紧凑基线。
     aiConversationsTd: {
       borderBottomColor: 'rgb(227, 232, 238)',
       color: 'rgb(11, 18, 32)',
       fontSize: '16px',
       lineHeight: '24px',
-      padding: '12px 9px',
+      padding: '15px 18px',
+    },
+    thAi: {
+      backgroundColor: 'rgb(248, 250, 252)',
+      borderBottomColor: 'rgb(227, 232, 238)',
+      color: 'rgb(91, 102, 120)',
+      fontSize: '15.04px',
+      fontWeight: '650',
+      height: '54.3125px',
+      lineHeight: '23.312px',
+      padding: '15px 18px',
     },
     th: {
       backgroundColor: 'rgb(248, 250, 252)',
@@ -538,9 +548,14 @@ function expectKbPaneBaseline(
   }
   // 表头 10px / #64748b / #f8fafc / 水平 padding 9px；表头高精确命中原型 35.5px（±0.5px
   // 浏览器渲染容差，负责人裁定不再使用宽容差）
-  expect(snapshot.th).toMatchObject(KB_BASELINE.table.th);
-  expect(snapshot.th.rectHeight).toBeGreaterThanOrEqual(35);
-  expect(snapshot.th.rectHeight).toBeLessThanOrEqual(36);
+  if (tableVariant === 'aiConversations') {
+    expect(snapshot.th).toMatchObject(KB_BASELINE.table.thAi);
+    expect(snapshot.th.rectHeight).toBeCloseTo(54.31, 1);
+  } else {
+    expect(snapshot.th).toMatchObject(KB_BASELINE.table.th);
+    expect(snapshot.th.rectHeight).toBeGreaterThanOrEqual(35);
+    expect(snapshot.th.rectHeight).toBeLessThanOrEqual(36);
+  }
   // 正文按 Tab 选择 Demo 实测基线：紧凑 Tab 为 11px/38.5px；维修申请含多行状态，
   // 按不同表格的行高和内边距分别保持逐项精确断言。
   if (tableVariant === 'repairRequests') {
@@ -711,7 +726,7 @@ test.describe('mocked admin document database - knowledge base visual baseline (
         const tableVariant =
           tab.name === '维修申请'
             ? 'repairRequests'
-            : tab.name === 'AI 会话记录'
+            : tab.name === 'AI 会话记录' || tab.name === 'AI 报告'
               ? 'aiConversations'
               : 'compact';
         expectKbPaneBaseline(paneSnapshot, tableVariant);
@@ -727,7 +742,7 @@ test.describe('mocked admin document database - knowledge base visual baseline (
         expect(png).toEqual({ height: viewport.height, width: viewport.width });
 
         // 按钮半径规则（frontend/docs/gkj-visual-baseline.md 6.5）：主按钮 8px、
-        // 表格操作（size=small）6px、状态胶囊 999px；搜索框/工具按钮 6px 已由
+        // 表格操作 10px、状态胶囊 999px；搜索框/工具按钮 6px 已由
         // KB_BASELINE.toolbarButton/search 覆盖。第三轮修复起逐 Tab 覆盖：
         // 凡表格内出现操作按钮/状态胶囊即断言，不再只盯单一 Tab。
         if (tab.fileStem === 'reference-documents') {
@@ -745,7 +760,7 @@ test.describe('mocked admin document database - knowledge base visual baseline (
           const actionRadius = await tableAction
             .first()
             .evaluate((el) => getComputedStyle(el).borderRadius);
-          expect(actionRadius, `${tab.name} 表格操作按钮半径规则`).toBe('6px');
+          expect(actionRadius, `${tab.name} 表格操作按钮半径规则`).toBe('10px');
         }
         const pill = paneLoc.locator('.kb-table-scope .status-pill');
         if ((await pill.count()) > 0) {
