@@ -33,6 +33,8 @@ import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { DataSource, type DataSourceOptions, type EntityManager } from 'typeorm';
 
+import { ensureBusinessSamples } from './seed-dev-demo.business';
+
 type MysqlDataSourceOptions = Extract<DataSourceOptions, { type: 'mysql' | 'mariadb' }>;
 
 interface MysqlConnectionConfig {
@@ -197,10 +199,9 @@ async function ensureServiceOrganization(manager: EntityManager): Promise<number
     return existingId;
   }
 
-  const byId: unknown = await manager.query(
-    `SELECT id FROM organization WHERE id = ? LIMIT 1`,
-    [DEMO_SERVICE_ORGANIZATION_ID],
-  );
+  const byId: unknown = await manager.query(`SELECT id FROM organization WHERE id = ? LIMIT 1`, [
+    DEMO_SERVICE_ORGANIZATION_ID,
+  ]);
   const idRows = byId as Array<Record<string, unknown>>;
   if (idRows.length > 0) {
     throw new Error(`固定主键 ${DEMO_SERVICE_ORGANIZATION_ID} 已被其他组织占用，拒绝覆盖`);
@@ -280,7 +281,9 @@ async function ensureRegistrationSamples(
         sample.status,
         sample.note,
         FIXED_CREATED_AT,
-        sample.reviewedBy === null ? null : await findAccountIdByLoginName(manager, sample.reviewedBy),
+        sample.reviewedBy === null
+          ? null
+          : await findAccountIdByLoginName(manager, sample.reviewedBy),
         sample.reviewedAt,
         sample.reviewComment,
         FIXED_CREATED_AT,
@@ -370,7 +373,7 @@ async function ensureAuditEventSamples(manager: EntityManager): Promise<number> 
 /** 归属待核实资料样例：ownership_status = PENDING。 */
 async function ensureOwnershipPendingDocuments(
   manager: EntityManager,
-  serviceOrganizationId: number,
+  customerOrganizationId: number,
 ): Promise<number> {
   const authorAccountId = await findAccountIdByLoginName(manager, 'mock_engineer_chen');
   if (authorAccountId === null) return 0;
@@ -401,10 +404,20 @@ async function ensureOwnershipPendingDocuments(
   let created = 0;
   for (const sample of samples) {
     const existing: unknown = await manager.query(
-      `SELECT id FROM reference_document WHERE id = ? LIMIT 1`,
+      `SELECT id, owner_organization_id FROM reference_document WHERE id = ? LIMIT 1`,
       [sample.id],
     );
-    if ((existing as unknown[]).length > 0) continue;
+    const existingRows = existing as Array<Record<string, unknown>>;
+    if (existingRows.length > 0) {
+      // 归属组织缺失时补齐，使管理端能按本公司范围打开该资料（不改动标题与正文）。
+      if (Number(existingRows[0].owner_organization_id) !== customerOrganizationId) {
+        await manager.query(
+          `UPDATE reference_document SET owner_organization_id = ?, updated_at = CURRENT_TIMESTAMP(3) WHERE id = ?`,
+          [customerOrganizationId, sample.id],
+        );
+      }
+      continue;
+    }
 
     await manager.query(
       `INSERT INTO reference_document
@@ -425,7 +438,7 @@ async function ensureOwnershipPendingDocuments(
         `${sample.description}\n`,
         `demo/reference-documents/${sample.fileName}`,
         authorAccountId,
-        serviceOrganizationId,
+        customerOrganizationId,
         authorAccountId,
         `demo-${sample.id}`,
         FIXED_CREATED_AT,
@@ -466,10 +479,15 @@ async function ensureDemoEngineerAccounts(
   manager: EntityManager,
   password: string,
   encrypt: (plain: string) => string,
+  resetPassword: boolean,
 ): Promise<number> {
   const samples = [
     { loginName: 'demo_engineer_pending', nickname: '演示待审工程师', status: 'PENDING' as const },
-    { loginName: 'demo_engineer_pending2', nickname: '演示待审工程师二', status: 'PENDING' as const },
+    {
+      loginName: 'demo_engineer_pending2',
+      nickname: '演示待审工程师二',
+      status: 'PENDING' as const,
+    },
     { loginName: 'demo_engineer_approved', nickname: '演示已审工程师', status: 'ACTIVE' as const },
   ];
 
@@ -488,6 +506,19 @@ async function ensureDemoEngineerAccounts(
          WHERE account_id = ? AND (meta_digest IS NULL OR meta_digest = '')`,
         [encrypt(JSON.stringify(['ENGINEER'])), existingId],
       );
+      // 显式提供了密码时，重置演示账号密码（盐取库中 created_at，与登录校验同源）。
+      if (resetPassword) {
+        const rows: unknown = await manager.query(
+          `SELECT created_at FROM base_user_account WHERE id = ? LIMIT 1`,
+          [existingId],
+        );
+        const list = rows as Array<Record<string, unknown>>;
+        const createdAt = list.length > 0 ? new Date(String(list[0].created_at)) : FIXED_CREATED_AT;
+        await manager.query(
+          `UPDATE base_user_account SET login_password = ?, updated_at = CURRENT_TIMESTAMP(3) WHERE id = ?`,
+          [hashPasswordWithTimestamp(password, createdAt), existingId],
+        );
+      }
       continue;
     }
 
@@ -543,6 +574,53 @@ async function nextAccountId(manager: EntityManager): Promise<number> {
   return current + 1;
 }
 
+/**
+ * 演示工程师的组织成员关系：
+ * 只有「已通过审批」的演示账号才具备工程师成员身份（可正常接单与处理维修记录）；
+ * 待审账号不写成员关系，保持「审批中」受限会话语义。
+ */
+async function ensureDemoEngineerMemberships(manager: EntityManager): Promise<number> {
+  const accountId = await findAccountIdByLoginName(manager, 'demo_engineer_approved');
+  if (accountId === null) return 0;
+
+  // 成员组织必须与申请目标组织一致（资格生效口径：账号恰有一个有效 ENGINEER 成员组织，
+  // 且该组织就是申请目标组织），否则会落到「已批准但资格未生效」。
+  const applicationRows: unknown = await manager.query(
+    `SELECT organization_id FROM engineer_registration_application
+     WHERE account_id = ? AND status = 'APPROVED'
+     ORDER BY id DESC LIMIT 1`,
+    [accountId],
+  );
+  const applications = applicationRows as Array<Record<string, unknown>>;
+  if (applications.length === 0) return 0;
+  const targetOrganizationId = Number(applications[0].organization_id);
+
+  const existing: unknown = await manager.query(
+    `SELECT id, organization_id FROM organization_membership WHERE account_id = ? LIMIT 1`,
+    [accountId],
+  );
+  const memberships = existing as Array<Record<string, unknown>>;
+  if (memberships.length > 0) {
+    if (Number(memberships[0].organization_id) === targetOrganizationId) return 0;
+    await manager.query(
+      `UPDATE organization_membership
+       SET organization_id = ?, member_role = 'ENGINEER', status = 'ACTIVE', left_at = NULL,
+           updated_at = CURRENT_TIMESTAMP(3)
+       WHERE id = ?`,
+      [targetOrganizationId, Number(memberships[0].id)],
+    );
+    return 1;
+  }
+
+  await manager.query(
+    `INSERT INTO organization_membership
+       (organization_id, account_id, member_role, status, joined_at, created_at, updated_at)
+     VALUES (?, ?, 'ENGINEER', 'ACTIVE', ?, ?, ?)`,
+    [targetOrganizationId, accountId, FIXED_CREATED_AT, FIXED_CREATED_AT, FIXED_CREATED_AT],
+  );
+  return 1;
+}
+
 async function run(): Promise<void> {
   loadScriptEnv();
   const config = readConfig();
@@ -575,16 +653,25 @@ async function run(): Promise<void> {
         manager,
         demoAccountPassword,
         buildFieldEncryptionCodec().encrypt,
+        passwordProvided,
       );
+      process.stdout.write('  · 业务样例批次开始\n');
+      const business = await ensureBusinessSamples(manager);
+      const memberships = await ensureDemoEngineerMemberships(manager);
       const registrations = await ensureRegistrationSamples(manager, serviceOrganizationId);
       const auditEvents = await ensureAuditEventSamples(manager);
-      const ownershipDocuments = await ensureOwnershipPendingDocuments(manager, serviceOrganizationId);
+      const ownershipDocuments = await ensureOwnershipPendingDocuments(
+        manager,
+        customerOrganizationId,
+      );
 
       return {
         customerOrganizationId,
         serviceOrganizationId,
         customersUpdated,
         demoAccounts,
+        memberships,
+        business,
         registrations,
         auditEvents,
         ownershipDocuments,
@@ -603,6 +690,8 @@ async function run(): Promise<void> {
 }
 
 run().catch((error: unknown) => {
-  process.stderr.write(`开发演示样例导入失败：${error instanceof Error ? error.message : String(error)}\n`);
+  process.stderr.write(
+    `开发演示样例导入失败：${error instanceof Error ? error.message : String(error)}\n`,
+  );
   process.exit(1);
 });
