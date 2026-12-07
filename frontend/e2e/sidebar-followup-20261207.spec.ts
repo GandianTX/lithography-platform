@@ -20,6 +20,7 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 
 import { AUTH_SESSION_STORAGE_KEY, seedAuthSession } from './helpers/auth-session-seed';
+import { captureStableViewport } from './helpers/visual-evidence';
 
 const EVIDENCE_DIR = path.resolve(
   process.cwd(),
@@ -143,10 +144,7 @@ for (const viewport of VIEWPORTS) {
         }
 
         // B02：侧栏导航无横向滚动（纵向滚动保留不受影响）
-        expect(
-          measurement.navHorizontalOverflow,
-          '侧栏导航出现横向溢出',
-        ).toBeLessThanOrEqual(0);
+        expect(measurement.navHorizontalOverflow, '侧栏导航出现横向溢出').toBeLessThanOrEqual(0);
 
         // B03：每个标签 title = 全文；确实溢出的项才带 data-label-overflow
         for (const label of measurement.labels) {
@@ -163,9 +161,9 @@ for (const viewport of VIEWPORTS) {
         expect(measurement.logoutAriaLabel).toBe(lang === 'en' ? 'Log out' : '退出登录');
 
         mkdirSync(EVIDENCE_DIR, { recursive: true });
-        await page.screenshot({
-          fullPage: true,
-          path: path.join(EVIDENCE_DIR, `sidebar-${viewport.kind}-${lang}-${scale}.png`),
+        await captureStableViewport(page, {
+          fileName: `sidebar-${viewport.kind}-${lang}-${scale}`,
+          filePath: path.join(EVIDENCE_DIR, `sidebar-${viewport.kind}-${lang}-${scale}.png`),
         });
         writeFileSync(
           path.join(EVIDENCE_DIR, `sidebar-${viewport.kind}-${lang}-${scale}.json`),
@@ -192,9 +190,9 @@ test('B06 桌面折叠态：圆形退出入口保留且无横向溢出', async (
   expect(measurement.nickname.visible).toBe(false);
 
   mkdirSync(EVIDENCE_DIR, { recursive: true });
-  await page.screenshot({
-    fullPage: true,
-    path: path.join(EVIDENCE_DIR, 'sidebar-desktop-collapsed.png'),
+  await captureStableViewport(page, {
+    fileName: 'sidebar-desktop-collapsed',
+    filePath: path.join(EVIDENCE_DIR, 'sidebar-desktop-collapsed.png'),
   });
 });
 
@@ -209,8 +207,8 @@ test('B01 登录页品牌保持完整英文名称（不随侧栏键简化）', a
   await expect(page.getByText('Lithography Service Platform').first()).toBeVisible();
 
   mkdirSync(EVIDENCE_DIR, { recursive: true });
-  await page.screenshot({
-    fullPage: true,
-    path: path.join(EVIDENCE_DIR, 'login-brand-en-1440x900.png'),
+  await captureStableViewport(page, {
+    fileName: 'login-brand-en-1440x900',
+    filePath: path.join(EVIDENCE_DIR, 'login-brand-en-1440x900.png'),
   });
 });

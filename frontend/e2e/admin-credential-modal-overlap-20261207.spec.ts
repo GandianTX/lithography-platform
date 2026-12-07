@@ -16,6 +16,7 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 
 import { seedAuthSession } from './helpers/auth-session-seed';
+import { captureStableViewport } from './helpers/visual-evidence';
 
 const EVIDENCE_DIR = path.resolve(
   process.cwd(),
@@ -153,7 +154,10 @@ async function openConfirmingStep(page: Page) {
 
   // 选择目标步骤：候选表格就绪后选择第一个（未停用）候选
   await expect(page.getByText('林氏精密制造').first()).toBeVisible();
-  await page.getByRole('button', { name: /^选\s*择$/ }).first().click();
+  await page
+    .getByRole('button', { name: /^选\s*择$/ })
+    .first()
+    .click();
 
   // 核对步骤：原因 TextArea 与 footer「确认重置」出现
   await expect(page.getByText(/^重置原因/)).toBeVisible();
@@ -226,17 +230,22 @@ for (const viewport of [
 
     // 选择目标 → 核对 → 上一步往返不破坏布局（相邻区域自检）
     await page.getByRole('button', { name: /^上\s*一\s*步$/ }).click();
-    await expect(page.locator('.ant-modal').getByText(BOUND_LEVEL_TWO_ITEMS[0].loginName)).toBeVisible();
-    await page.getByRole('button', { name: /^选\s*择$/ }).first().click();
+    await expect(
+      page.locator('.ant-modal').getByText(BOUND_LEVEL_TWO_ITEMS[0].loginName),
+    ).toBeVisible();
+    await page
+      .getByRole('button', { name: /^选\s*择$/ })
+      .first()
+      .click();
     await expect(page.getByRole('button', { name: /^确\s*认\s*重\s*置$/ })).toBeVisible();
     const reMeasurement = await measureCountVsFooter(page);
     expect(reMeasurement.overlaps).toEqual([]);
 
     // 截图 + 测量 JSON 证据
     mkdirSync(EVIDENCE_DIR, { recursive: true });
-    await page.screenshot({
-      path: path.join(EVIDENCE_DIR, `credential-confirming-${viewport.label}.png`),
-      fullPage: true,
+    await captureStableViewport(page, {
+      fileName: `credential-confirming-${viewport.label}`,
+      filePath: path.join(EVIDENCE_DIR, `credential-confirming-${viewport.label}.png`),
     });
     writeFileSync(
       path.join(EVIDENCE_DIR, `credential-measure-${viewport.label}.json`),
@@ -282,8 +291,8 @@ test('C04 空白原因拦截提交：校验错误区与 footer 不交叠', async
   expect(alertOverlap).toBe(false);
 
   mkdirSync(EVIDENCE_DIR, { recursive: true });
-  await page.screenshot({
-    path: path.join(EVIDENCE_DIR, 'credential-validation-error-1440x900.png'),
-    fullPage: true,
+  await captureStableViewport(page, {
+    fileName: 'credential-validation-error-1440x900',
+    filePath: path.join(EVIDENCE_DIR, 'credential-validation-error-1440x900.png'),
   });
 });

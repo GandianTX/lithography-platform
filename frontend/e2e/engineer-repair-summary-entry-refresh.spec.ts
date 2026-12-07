@@ -19,6 +19,7 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 
 import { seedAuthSession } from './helpers/auth-session-seed';
+import { captureStableViewport } from './helpers/visual-evidence';
 
 const REQUEST_ID = 8802;
 const DETAIL_PATH = `/engineer/repair-requests/${REQUEST_ID}`;
@@ -143,7 +144,9 @@ async function installRoutes(page: Page, options: HarnessOptions) {
 
     if (operationName === 'EngineerRepairRequest') {
       counters.detail += 1;
-      const closed = closeSucceeded && (options.initiallyClosed === true || options.detailClosedAfterClose === true);
+      const closed =
+        closeSucceeded &&
+        (options.initiallyClosed === true || options.detailClosedAfterClose === true);
       await fulfillData(route, { engineerRepairRequest: buildDetail(closed) });
       return;
     }
@@ -280,15 +283,15 @@ test('D05 结单+回读确认后总结入口无需页面刷新即出现', async 
   expect(counters.close).toBe(1);
 
   // 入场动画类挂在包裹层（U08/D04）
-  const hasEntryClass = await page.evaluate(() =>
-    document.querySelector('.work-order-summary-entry-card') !== null,
+  const hasEntryClass = await page.evaluate(
+    () => document.querySelector('.work-order-summary-entry-card') !== null,
   );
   expect(hasEntryClass).toBe(true);
 
   mkdirSync(EVIDENCE_DIR, { recursive: true });
-  await page.screenshot({
-    path: path.join(EVIDENCE_DIR, 'summary-entry-after-close-1440x900.png'),
-    fullPage: true,
+  await captureStableViewport(page, {
+    fileName: 'summary-entry-after-close-1440x900',
+    filePath: path.join(EVIDENCE_DIR, 'summary-entry-after-close-1440x900.png'),
   });
   writeFileSync(
     path.join(EVIDENCE_DIR, 'summary-entry-counters.json'),
@@ -314,9 +317,7 @@ test('D05 回读未确认（详情未结束）时不触发资格重查', async (
   await page.getByRole('button', { name: '确认结单' }).click();
 
   // 结单 mutation 已发出且成功，但回读详情未结束：不得推进刷新信号
-  await expect
-    .poll(() => counters.close, { timeout: 5_000 })
-    .toBe(1);
+  await expect.poll(() => counters.close, { timeout: 5_000 }).toBe(1);
   await page.waitForTimeout(500);
   expect(counters.summary, '回读未确认时不应重查总结资格').toBe(1);
   await expect(page.locator('.work-order-summary-entry-card')).toHaveCount(0);
@@ -336,9 +337,9 @@ test('D05 已结单工单刷新页面：首次资格查询成功即出现入口'
   expect(counters.summary).toBe(1);
 
   mkdirSync(EVIDENCE_DIR, { recursive: true });
-  await page.screenshot({
-    path: path.join(EVIDENCE_DIR, 'summary-entry-on-closed-load-1440x900.png'),
-    fullPage: true,
+  await captureStableViewport(page, {
+    fileName: 'summary-entry-on-closed-load-1440x900',
+    filePath: path.join(EVIDENCE_DIR, 'summary-entry-on-closed-load-1440x900.png'),
   });
 });
 
@@ -367,8 +368,8 @@ test('F02 工单总结核对页导出下拉触发按钮带可见下拉箭头', a
   }
   const exportButton = page.getByRole('button', { name: /导\s*出/ });
   await expect(exportButton).toBeVisible();
-  const hasArrow = await exportButton.evaluate((button) =>
-    button.querySelector('.anticon-down') !== null,
+  const hasArrow = await exportButton.evaluate(
+    (button) => button.querySelector('.anticon-down') !== null,
   );
   expect(hasArrow, '导出按钮缺少可见下拉箭头（U05/F02）').toBe(true);
 
@@ -378,8 +379,8 @@ test('F02 工单总结核对页导出下拉触发按钮带可见下拉箭头', a
   await expect(page.getByRole('menuitem', { name: /PDF/ })).toBeVisible();
 
   mkdirSync(EVIDENCE_DIR, { recursive: true });
-  await page.screenshot({
-    path: path.join(EVIDENCE_DIR, 'summary-review-export-arrow-1440x900.png'),
-    fullPage: false,
+  await captureStableViewport(page, {
+    fileName: 'summary-review-export-arrow-1440x900',
+    filePath: path.join(EVIDENCE_DIR, 'summary-review-export-arrow-1440x900.png'),
   });
 });
