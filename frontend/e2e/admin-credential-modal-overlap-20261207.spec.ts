@@ -8,7 +8,7 @@
  * Modal footer「确认重置」等按钮矩形无交叠（真实 getBoundingClientRect 测量，
  * 非像素猜测）；选择目标 / 校验错误 / 上一步 / 处理中路径不受本次样式修复影响。
  *
- * 证据写入 .local/visual-followup-20261207/（截图 + 测量 JSON），不随仓库提交。
+ * 证据写入每次测试的独立输出目录，不随仓库提交。
  */
 
 import { expect, type Page, type Route, test } from '@playwright/test';
@@ -18,13 +18,9 @@ import path from 'node:path';
 import { seedAuthSession } from './helpers/auth-session-seed';
 import { captureStableViewport } from './helpers/visual-evidence';
 
-const EVIDENCE_DIR = path.resolve(
-  process.cwd(),
-  '..',
-  '.local',
-  'visual-followup-20261207',
-  'admin-credential-modal',
-);
+function evidenceDir() {
+  return test.info().outputPath('evidence');
+}
 
 type GraphQLPayload = {
   operationName?: string;
@@ -242,13 +238,13 @@ for (const viewport of [
     expect(reMeasurement.overlaps).toEqual([]);
 
     // 截图 + 测量 JSON 证据
-    mkdirSync(EVIDENCE_DIR, { recursive: true });
+    mkdirSync(evidenceDir(), { recursive: true });
     await captureStableViewport(page, {
       fileName: `credential-confirming-${viewport.label}`,
-      filePath: path.join(EVIDENCE_DIR, `credential-confirming-${viewport.label}.png`),
+      filePath: path.join(evidenceDir(), `credential-confirming-${viewport.label}.png`),
     });
     writeFileSync(
-      path.join(EVIDENCE_DIR, `credential-measure-${viewport.label}.json`),
+      path.join(evidenceDir(), `credential-measure-${viewport.label}.json`),
       JSON.stringify({ measurement: reMeasurement, viewport }, null, 2),
     );
   });
@@ -290,9 +286,9 @@ test('C04 空白原因拦截提交：校验错误区与 footer 不交叠', async
   });
   expect(alertOverlap).toBe(false);
 
-  mkdirSync(EVIDENCE_DIR, { recursive: true });
+  mkdirSync(evidenceDir(), { recursive: true });
   await captureStableViewport(page, {
     fileName: 'credential-validation-error-1440x900',
-    filePath: path.join(EVIDENCE_DIR, 'credential-validation-error-1440x900.png'),
+    filePath: path.join(evidenceDir(), 'credential-validation-error-1440x900.png'),
   });
 });

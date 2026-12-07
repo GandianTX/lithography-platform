@@ -290,9 +290,8 @@ export function EngineerRepairRequestList({
     <TableContainer title={t('repairList.title')}>
       <div className="flex flex-col gap-4">
         <FilterBar>
-          {/* 四态选项宽度不可压缩：容器按可用宽度收缩，超出部分由本控件自身滚动，
-              保证窄屏整页与导航不横向溢出（计划 V2.3） */}
-          <div className="max-w-full min-w-0 overflow-x-auto">
+          {/* 窄屏换行展示全部范围，避免末项被裁切而难以发现。 */}
+          <div className="engineer-repair-scope max-w-full min-w-0">
             <Segmented
               onChange={(value) => setScope(value as EngineerRepairListScope)}
               options={SCOPE_VALUES.map((value) => ({

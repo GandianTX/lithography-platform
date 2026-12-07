@@ -367,6 +367,22 @@ test.describe('创建页：型号三态与表单统一（S2-1 / S2-2）', () => 
 // ---------------------------------------------------------------- 列表页（S2-3 / S2-4 / S2-5）
 
 test.describe('列表页：五态与删除入口（S2-3 / S2-4 / S2-5）', () => {
+  test('不同接单状态的内容列和状态列保持对齐', async ({ page }) => {
+    await openPage(page, { list: 'ready' }, { path: LIST_PATH });
+    const items = page.locator('.customer-workspace-list-pane .activity-item');
+    await expect(items).toHaveCount(2);
+    const bounds = await items.evaluateAll((elements) =>
+      elements.map((item) => {
+        const main = item.querySelector('.customer-workspace-item-main')!.getBoundingClientRect();
+        const rail = item.querySelector('.customer-workspace-item-rail')!.getBoundingClientRect();
+        return { mainRight: main.right, railLeft: rail.left, railWidth: rail.width };
+      }),
+    );
+    expect(Math.abs(bounds[0].mainRight - bounds[1].mainRight)).toBeLessThanOrEqual(1);
+    expect(Math.abs(bounds[0].railLeft - bounds[1].railLeft)).toBeLessThanOrEqual(1);
+    expect(Math.abs(bounds[0].railWidth - bounds[1].railWidth)).toBeLessThanOrEqual(1);
+  });
+
   test('加载中：列表与详情占位各自呈加载态，不提前给出空态文案', async ({ page }, testInfo) => {
     const capturedAt = new Date();
     const evidence: Record<string, unknown> = {};

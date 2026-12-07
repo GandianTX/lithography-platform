@@ -467,10 +467,24 @@ body {
   white-space: nowrap;
 }
 
+.app-nav-item-label-text {
+  display: inline-block;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  vertical-align: bottom;
+}
+
 .app-nav-item[data-label-overflow='true']:hover .app-nav-item-label,
 .app-nav-item[data-label-overflow='true']:focus-visible .app-nav-item-label {
-  animation: nav-label-reveal 3s var(--kdm-ease, ease) 0.2s forwards;
   text-overflow: clip;
+}
+
+.app-nav-item[data-label-overflow='true']:hover .app-nav-item-label-text,
+.app-nav-item[data-label-overflow='true']:focus-visible .app-nav-item-label-text {
+  animation: nav-label-reveal 3s var(--kdm-ease, ease) 0.2s forwards;
+  max-width: none;
+  overflow: visible;
 }
 
 @keyframes nav-label-reveal {
@@ -485,10 +499,9 @@ body {
 
 /* U06/B03：减少动态效果下停止滚动，完整名称仍由 title 与链接文本承担 */
 @media (prefers-reduced-motion: reduce) {
-  .app-nav-item[data-label-overflow='true']:hover .app-nav-item-label,
-  .app-nav-item[data-label-overflow='true']:focus-visible .app-nav-item-label {
+  .app-nav-item[data-label-overflow='true']:hover .app-nav-item-label-text,
+  .app-nav-item[data-label-overflow='true']:focus-visible .app-nav-item-label-text {
     animation: none;
-    text-overflow: ellipsis;
   }
 }
 
@@ -977,15 +990,12 @@ body {
   outline-offset: 2px;
 }
 
-/* 右栏按状态文字宽度伸展，窄屏改为上下排列以保留主内容的可读宽度。 */
+/* 状态列统一宽度以对齐不同条目，长状态换行；窄屏改为上下排列。 */
 .customer-workspace-item {
-  --customer-workspace-item-rail-width: 4.5rem;
+  --customer-workspace-item-rail-width: 6.5rem;
   align-items: stretch;
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(
-      var(--customer-workspace-item-rail-width),
-      max-content
-    );
+  grid-template-columns: minmax(0, 1fr) minmax(0, var(--customer-workspace-item-rail-width));
 }
 
 /* rail：桌面与主按钮首行同顶，状态和操作靠右对齐。 */
@@ -1242,15 +1252,10 @@ body {
 
 .page-header--kb .page-title,
 .page-header--reference-library .page-title {
-  font-size: 2.125rem;
+  font-size: clamp(27px, 2vw, 34px);
   font-weight: 780;
   letter-spacing: -0.025em;
   line-height: 1.18;
-}
-
-/* 2026-12-01 紫青基准：资料库与知识库页头标题同为 34px。 */
-.page-header--reference-library .page-title {
-  font-size: 2.125rem;
 }
 
 .page-header--kb .page-description,
@@ -2523,6 +2528,8 @@ body {
   font-weight: 700;
   line-height: 1.4;
   margin: 0;
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 .data-card-extra {
@@ -3613,7 +3620,7 @@ body {
 .ai-panel-work-order {
   align-items: baseline;
   display: grid;
-  gap: 4px 8px;
+  gap: 12px 8px;
   grid-template-columns: auto minmax(0, 1fr);
 }
 
@@ -4368,10 +4375,18 @@ body {
 /* 2026-12-01 Demo 紫青成品页头层级（全局）：任务 09 V44 视觉基线已同步更新。 */
 .page-title {
   color: var(--kdm-ink);
-  font-size: 2.125rem;
+  font-size: clamp(27px, 2vw, 34px);
   font-weight: 780;
   letter-spacing: -0.025em;
   line-height: 1.18;
+}
+
+@media (max-width: 760px) {
+  .page-title,
+  .page-header--kb .page-title,
+  .page-header--reference-library .page-title {
+    font-size: 25px;
+  }
 }
 
 .page-header-extra {
@@ -4475,6 +4490,11 @@ body {
   transform: translateY(-50%);
   /* Demo 实测折叠按钮层级为 2（高于品牌文字，低于高亮层）。 */
   z-index: var(--z-polish-highlight-layer);
+}
+
+.app-sidebar--collapsed .app-sidebar-brand .app-sidebar-collapse-button {
+  position: static;
+  transform: none;
 }
 
 /* 侧栏徽章：Demo 的多边形金属徽章——切角外壳 + 深色内芯 + 底部青色光栅（见 --brand-badge-*）。
@@ -5078,6 +5098,21 @@ body {
 
 /* 2026-12-01 四视口基准：窄屏允许长英文提示与操作按钮断行，表格只在容器内滚动。 */
 @media (max-width: 900px) {
+  .data-card-header {
+    flex-wrap: wrap;
+  }
+
+  .app-main .ant-descriptions-bordered .ant-descriptions-view table {
+    table-layout: fixed;
+    width: 100%;
+  }
+
+  .app-main .ant-descriptions-bordered .ant-descriptions-item-label {
+    min-width: 0;
+    overflow-wrap: anywhere;
+    white-space: normal;
+  }
+
   .app-main .ant-btn:not(.ant-btn-icon-only),
   .ant-alert .ant-btn,
   .data-card-extra .ant-btn {
@@ -5703,10 +5738,16 @@ body {
 
 .login-intro-title {
   color: var(--kdm-ink);
-  font-size: clamp(28px, 2.4vw, 40px);
+  font-size: 40px;
   font-weight: 700;
   letter-spacing: -0.03em;
   line-height: 1.2;
+}
+
+@media (max-width: 760px) {
+  .login-intro-title {
+    font-size: 32px;
+  }
 }
 
 .login-intro-subtitle {
@@ -5977,6 +6018,8 @@ body {
     var(--polish-surface) 75%
   );
   border-bottom: 1px solid var(--polish-ai-line);
+  border-start-end-radius: inherit;
+  border-start-start-radius: inherit;
   padding: 22px 24px;
 }
 
@@ -6462,6 +6505,16 @@ body {
 }
 
 @media (max-width: 760px) {
+  .app-workspace {
+    padding-top: var(--app-workspace-pad-top);
+  }
+
+  .engineer-repair-scope .ant-segmented-group {
+    flex-wrap: wrap;
+  }
+}
+
+@media (max-width: 760px) {
   .app-workspace:not(:has(> .app-main > .ai-shell--workspace))::before {
     height: 45vh;
     opacity: 0.15;
@@ -6476,6 +6529,10 @@ body {
 }
 
 @media (max-width: 640px) {
+  .admin-companies-table-wrap .filter-bar > .toolbar-search {
+    flex-basis: 100%;
+  }
+
   .app-workspace:has(> .app-main > .page-stack--account-settings) {
     padding-inline: 16px;
     padding-top: 30px;

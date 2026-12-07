@@ -12,7 +12,7 @@
  * - 长昵称（中英混合 60+ 字符）不覆盖头像与退出入口，title 保留全文（B04）；
  * - 退出入口为圆形图标按钮且可访问名称随语言本地化（B05）。
  *
- * 证据写入 .local/visual-followup-20261207/sidebar/（截图 + 测量 JSON）。
+ * 证据写入每次测试的独立输出目录（截图 + 测量 JSON）。
  */
 
 import { expect, type Page, test } from '@playwright/test';
@@ -22,13 +22,9 @@ import path from 'node:path';
 import { AUTH_SESSION_STORAGE_KEY, seedAuthSession } from './helpers/auth-session-seed';
 import { captureStableViewport } from './helpers/visual-evidence';
 
-const EVIDENCE_DIR = path.resolve(
-  process.cwd(),
-  '..',
-  '.local',
-  'visual-followup-20261207',
-  'sidebar',
-);
+function evidenceDir() {
+  return test.info().outputPath('evidence');
+}
 
 /** B04 长昵称夹具：中文 + 连续英文 + 数字与特殊字符，超过任何档位下的昵称列宽 */
 const LONG_NICKNAME =
@@ -80,7 +76,9 @@ async function measureSidebar(page: Page) {
       (label) => ({
         overflowMarked:
           label.closest('.app-nav-item')?.getAttribute('data-label-overflow') === 'true',
-        scrollWider: label.scrollWidth > label.clientWidth,
+        scrollWider:
+          (label.querySelector<HTMLElement>('.app-nav-item-label-text')?.scrollWidth ?? 0) >
+          label.clientWidth,
         text: (label.textContent ?? '').trim(),
         title: label.getAttribute('title') ?? '',
       }),
@@ -160,19 +158,53 @@ for (const viewport of VIEWPORTS) {
         expect(measurement.logoutCircle).toBe(true);
         expect(measurement.logoutAriaLabel).toBe(lang === 'en' ? 'Log out' : '退出登录');
 
-        mkdirSync(EVIDENCE_DIR, { recursive: true });
+        mkdirSync(evidenceDir(), { recursive: true });
         await captureStableViewport(page, {
           fileName: `sidebar-${viewport.kind}-${lang}-${scale}`,
-          filePath: path.join(EVIDENCE_DIR, `sidebar-${viewport.kind}-${lang}-${scale}.png`),
+          filePath: path.join(evidenceDir(), `sidebar-${viewport.kind}-${lang}-${scale}.png`),
         });
         writeFileSync(
-          path.join(EVIDENCE_DIR, `sidebar-${viewport.kind}-${lang}-${scale}.json`),
+          path.join(evidenceDir(), `sidebar-${viewport.kind}-${lang}-${scale}.json`),
           JSON.stringify({ lang, measurement, scale, viewport }, null, 2),
         );
       });
     }
   }
 }
+
+test('英文长导航悬浮和键盘聚焦时显示完整末尾，裁切框保持原位', async ({ page }) => {
+  await page.setViewportSize({ height: 900, width: 1440 });
+  await page.addInitScript(() => window.localStorage.setItem('ui-language', 'en'));
+  await seedAuthSession(page, 'ENGINEER');
+  await page.goto('/engineer');
+
+  const item = page.locator('.app-nav-item').filter({ hasText: 'Maintenance record library' });
+  const label = item.locator('.app-nav-item-label');
+  const text = label.locator('.app-nav-item-label-text');
+  await expect(item).toHaveAttribute('data-label-overflow', 'true');
+  const before = await label.boundingBox();
+  expect(before).not.toBeNull();
+
+  for (const trigger of ['hover', 'focus'] as const) {
+    if (trigger === 'hover') {
+      await item.hover();
+    } else {
+      await page.mouse.move(1400, 850);
+      await item.focus();
+    }
+    await expect(text).toHaveCSS('animation-name', 'nav-label-reveal');
+    await text.evaluate((element) =>
+      element.getAnimations().forEach((animation) => animation.finish()),
+    );
+    const bounds = await label.evaluate((element) => {
+      const clip = element.getBoundingClientRect();
+      const content = element.firstElementChild!.getBoundingClientRect();
+      return { clipLeft: clip.left, clipRight: clip.right, contentRight: content.right };
+    });
+    expect(Math.abs(bounds.clipLeft - before!.x)).toBeLessThan(1);
+    expect(bounds.contentRight).toBeLessThanOrEqual(bounds.clipRight + 1);
+  }
+});
 
 test('B06 桌面折叠态：圆形退出入口保留且无横向溢出', async ({ page }) => {
   await page.setViewportSize({ height: 1080, width: 1920 });
@@ -189,10 +221,10 @@ test('B06 桌面折叠态：圆形退出入口保留且无横向溢出', async (
   // 长昵称在折叠态不可见（信息列 display:none），不产生溢出
   expect(measurement.nickname.visible).toBe(false);
 
-  mkdirSync(EVIDENCE_DIR, { recursive: true });
+  mkdirSync(evidenceDir(), { recursive: true });
   await captureStableViewport(page, {
     fileName: 'sidebar-desktop-collapsed',
-    filePath: path.join(EVIDENCE_DIR, 'sidebar-desktop-collapsed.png'),
+    filePath: path.join(evidenceDir(), 'sidebar-desktop-collapsed.png'),
   });
 });
 
@@ -206,9 +238,9 @@ test('B01 登录页品牌保持完整英文名称（不随侧栏键简化）', a
   // 登录页仍用完整 layout.brand，而非侧栏专用的 Lithography
   await expect(page.getByText('Lithography Service Platform').first()).toBeVisible();
 
-  mkdirSync(EVIDENCE_DIR, { recursive: true });
+  mkdirSync(evidenceDir(), { recursive: true });
   await captureStableViewport(page, {
     fileName: 'login-brand-en-1440x900',
-    filePath: path.join(EVIDENCE_DIR, 'login-brand-en-1440x900.png'),
+    filePath: path.join(evidenceDir(), 'login-brand-en-1440x900.png'),
   });
 });

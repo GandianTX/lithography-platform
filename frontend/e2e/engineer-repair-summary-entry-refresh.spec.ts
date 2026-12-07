@@ -11,7 +11,7 @@
  * - 已结单工单直接打开/刷新页面：首次资格查询成功即出现入口。
  * - F02 回归：工单总结核对页导出下拉触发按钮带可见下拉箭头。
  *
- * 证据写入 .local/visual-followup-20261207/summary-entry/。
+ * 证据写入每次测试的独立输出目录。
  */
 
 import { expect, type Page, type Route, test } from '@playwright/test';
@@ -24,13 +24,9 @@ import { captureStableViewport } from './helpers/visual-evidence';
 const REQUEST_ID = 8802;
 const DETAIL_PATH = `/engineer/repair-requests/${REQUEST_ID}`;
 const REVIEW_PATH = `/engineer/work-order-summaries/${REQUEST_ID}`;
-const EVIDENCE_DIR = path.resolve(
-  process.cwd(),
-  '..',
-  '.local',
-  'visual-followup-20261207',
-  'summary-entry',
-);
+function evidenceDir() {
+  return test.info().outputPath('evidence');
+}
 
 type GraphQLPayload = {
   operationName?: string;
@@ -288,13 +284,13 @@ test('D05 结单+回读确认后总结入口无需页面刷新即出现', async 
   );
   expect(hasEntryClass).toBe(true);
 
-  mkdirSync(EVIDENCE_DIR, { recursive: true });
+  mkdirSync(evidenceDir(), { recursive: true });
   await captureStableViewport(page, {
     fileName: 'summary-entry-after-close-1440x900',
-    filePath: path.join(EVIDENCE_DIR, 'summary-entry-after-close-1440x900.png'),
+    filePath: path.join(evidenceDir(), 'summary-entry-after-close-1440x900.png'),
   });
   writeFileSync(
-    path.join(EVIDENCE_DIR, 'summary-entry-counters.json'),
+    path.join(evidenceDir(), 'summary-entry-counters.json'),
     JSON.stringify({ counters, viewport: '1440x900' }, null, 2),
   );
 });
@@ -336,10 +332,10 @@ test('D05 已结单工单刷新页面：首次资格查询成功即出现入口'
   await expect(page.locator('.work-order-summary-entry-card')).toBeVisible();
   expect(counters.summary).toBe(1);
 
-  mkdirSync(EVIDENCE_DIR, { recursive: true });
+  mkdirSync(evidenceDir(), { recursive: true });
   await captureStableViewport(page, {
     fileName: 'summary-entry-on-closed-load-1440x900',
-    filePath: path.join(EVIDENCE_DIR, 'summary-entry-on-closed-load-1440x900.png'),
+    filePath: path.join(evidenceDir(), 'summary-entry-on-closed-load-1440x900.png'),
   });
 });
 
@@ -378,9 +374,9 @@ test('F02 工单总结核对页导出下拉触发按钮带可见下拉箭头', a
   await expect(page.getByRole('menuitem', { name: /Word/ })).toBeVisible();
   await expect(page.getByRole('menuitem', { name: /PDF/ })).toBeVisible();
 
-  mkdirSync(EVIDENCE_DIR, { recursive: true });
+  mkdirSync(evidenceDir(), { recursive: true });
   await captureStableViewport(page, {
     fileName: 'summary-review-export-arrow-1440x900',
-    filePath: path.join(EVIDENCE_DIR, 'summary-review-export-arrow-1440x900.png'),
+    filePath: path.join(evidenceDir(), 'summary-review-export-arrow-1440x900.png'),
   });
 });

@@ -283,7 +283,8 @@ export function AppLayout({ children }: AppLayoutProps = {}) {
           return;
         }
 
-        const overflow = element.scrollWidth - element.clientWidth;
+        const text = element.querySelector<HTMLElement>('.app-nav-item-label-text');
+        const overflow = (text?.scrollWidth ?? 0) - element.clientWidth;
 
         if (overflow > 1 && !reduceMotion) {
           item.setAttribute('data-label-overflow', 'true');
@@ -594,7 +595,7 @@ export function AppLayout({ children }: AppLayoutProps = {}) {
                 }}
                 title={item.label}
               >
-                {item.label}
+                <span className="app-nav-item-label-text">{item.label}</span>
               </span>
             </Link>
           ))}
