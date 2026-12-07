@@ -21,6 +21,8 @@ vi.mock('../infrastructure/maintenance-report-adapter', async (importOriginal) =
   return { ...actual, fetchWorkOrderSummaryAiConversations: fetchAiMock };
 });
 
+import { createTranslator, I18nContext } from '@/shared/i18n';
+
 import {
   type WorkOrderSummaryAiDraftValue,
   type WorkOrderSummaryAiReadiness,
@@ -161,6 +163,65 @@ describe('WorkOrderSummaryAiSection', () => {
     );
   });
 
+  it('已保存/已选会话不在可用候选：清除失效引用（不继续提交不可评价会话）', async () => {
+    const { onChange, readiness } = renderSection({
+      value: {
+        conversationId: 799999,
+        contentVersion: 2,
+        score: 4,
+        correctness: 'CORRECT',
+        helpfulness: 3,
+        note: '旧会话评价',
+      },
+    });
+
+    await waitFor(() => {
+      expect(readiness).toEqual(['loading', 'ready']);
+    });
+    await waitFor(() => {
+      expect(onChange).toHaveBeenCalledWith(null);
+    });
+    // 候选仍在：展示有效候选，是否重新选择由用户决定
+    expect(screen.getByLabelText('选择评价的 AI 会话')).toBeTruthy();
+  });
+
+  it('候选仍包含已保存会话（即使已有新内容）：不清除引用，保留已选版本', async () => {
+    const { onChange } = renderSection({
+      value: {
+        conversationId: 700001,
+        contentVersion: 2,
+        score: 4,
+        correctness: 'CORRECT',
+        helpfulness: 3,
+        note: '',
+      },
+    });
+
+    await waitFor(() => {
+      expect(screen.getByLabelText('选择评价的 AI 会话')).toBeTruthy();
+    });
+    expect(onChange).not.toHaveBeenCalled();
+  });
+
+  it('候选查询失败：无法确认事实，不清除已保存引用（不按无会话处理）', async () => {
+    fetchAiMock.mockRejectedValueOnce(new Error('network down'));
+    const { onChange } = renderSection({
+      value: {
+        conversationId: 799999,
+        contentVersion: 2,
+        score: 4,
+        correctness: null,
+        helpfulness: null,
+        note: '',
+      },
+    });
+
+    await waitFor(() => {
+      expect(screen.getByText('无法读取 AI 辅助排查会话。')).toBeTruthy();
+    });
+    expect(onChange).not.toHaveBeenCalled();
+  });
+
   it('确认无会话：如实展示空状态，不出现评分控件，就绪态为 confirmedEmpty', async () => {
     fetchAiMock.mockResolvedValue([]);
     const { readiness } = renderSection({});
@@ -235,5 +296,72 @@ describe('WorkOrderSummaryAiSection', () => {
 
     expect(screen.getByText('本报告未使用 AI 辅助排查评价。')).toBeTruthy();
     expect(fetchAiMock).not.toHaveBeenCalled();
+  });
+});
+
+describe('WorkOrderSummaryAiSection 英文回归（三种状态都走现有词条）', () => {
+  const t = createTranslator('en');
+
+  function renderEnglish(): WorkOrderSummaryAiReadiness[] {
+    const readiness: WorkOrderSummaryAiReadiness[] = [];
+    render(
+      <I18nContext.Provider value={{ language: 'en', setLanguage: vi.fn(), t }}>
+        <WorkOrderSummaryAiSection
+          onChange={vi.fn()}
+          onReadiness={(next) => readiness.push(next)}
+          readOnly={false}
+          repairRequestId={955001}
+          saved={null}
+          value={null}
+        />
+      </I18nContext.Provider>,
+    );
+    return readiness;
+  }
+
+  beforeEach(() => {
+    fetchAiMock.mockReset();
+  });
+
+  afterEach(() => {
+    cleanup();
+  });
+
+  it('有有效会话：英文提示必须选择会话，选择器与占位均为英文', async () => {
+    fetchAiMock.mockResolvedValue([CANDIDATE]);
+    const readiness = renderEnglish();
+
+    expect(
+      await screen.findByLabelText(t('maintenanceReport.summaryReview.aiSelectLabel')),
+    ).toBeTruthy();
+    expect(screen.getByText(t('maintenanceReport.summaryReview.aiRequired'))).toBeTruthy();
+    expect(readiness).toEqual(['loading', 'ready']);
+  });
+
+  it('确认无会话：英文说明可如实提交，不出现强制评分', async () => {
+    fetchAiMock.mockResolvedValue([]);
+    const readiness = renderEnglish();
+
+    expect(await screen.findByText(t('maintenanceReport.summaryReview.aiEmpty'))).toBeTruthy();
+    expect(screen.getByText(t('maintenanceReport.summaryReview.aiEmptyHint'))).toBeTruthy();
+    expect(readiness).toEqual(['loading', 'confirmedEmpty']);
+  });
+
+  it('查询失败：英文显示无法确认并可重试，重试成功后回到可选状态', async () => {
+    fetchAiMock.mockRejectedValueOnce(new Error('boom'));
+    fetchAiMock.mockResolvedValueOnce([CANDIDATE]);
+    const readiness = renderEnglish();
+
+    expect(
+      await screen.findByText(t('maintenanceReport.summaryReview.aiLoadFailedHint')),
+    ).toBeTruthy();
+    expect(readiness).toContain('failed');
+
+    fireEvent.click(screen.getByRole('button', { name: t('maintenanceReport.retry') }));
+    expect(
+      await screen.findByLabelText(t('maintenanceReport.summaryReview.aiSelectLabel')),
+    ).toBeTruthy();
+    expect(fetchAiMock).toHaveBeenCalledTimes(2);
+    expect(readiness[readiness.length - 1]).toBe('ready');
   });
 });

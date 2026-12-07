@@ -105,6 +105,16 @@ export function WorkOrderSummaryAiSection({
     else onReadiness(state.items.length === 0 ? 'confirmedEmpty' : 'ready');
   }, [onReadiness, readOnly, state]);
 
+  // 失效引用清理（2026-12 S2）：服务端可用候选成功加载后，当前已保存/已选的会话
+  // 不在候选里说明它已不可评价，继续提交只会被服务端拒绝。清除该引用并复用既有
+  // 「请选择会话」提示；候选为空时按服务端确认无会话提交（不携带失效引用）。
+  // 加载中或查询失败时无法确认事实，保留原值，不销毁已填评价。
+  useEffect(() => {
+    if (readOnly || state.kind !== 'ready' || value === null) return;
+    if (state.items.some((item) => item.conversationId === value.conversationId)) return;
+    onChange(null);
+  }, [onChange, readOnly, state, value]);
+
   const retry = useCallback(() => {
     // 重试由用户事件触发：先回到加载态，再由 effect 发起查询
     setState({ kind: 'loading' });

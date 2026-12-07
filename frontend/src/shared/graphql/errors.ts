@@ -207,6 +207,11 @@ export type GraphQLErrorDetail = {
   errorCode: string | null;
   /** 后端业务消息（extensions.errorMessage），为空时用前端兜底文案 */
   errorMessage: string | null;
+  /**
+   * 后端显式登记为「生产可外发」的结构化细节（extensions.details）；
+   * 大多数业务码在产环境不带该字段，调用方必须按可选处理。
+   */
+  details: Readonly<Record<string, unknown>> | null;
 };
 
 function normalizeOptionalString(value: unknown): string | null {
@@ -225,10 +230,17 @@ export function readGraphQLErrorDetail(error: unknown): GraphQLErrorDetail | nul
 
   const [firstError] = error.graphqlErrors;
   const extensions = (firstError.extensions as Record<string, unknown> | undefined) || {};
+  const details =
+    extensions.details !== null &&
+    typeof extensions.details === 'object' &&
+    !Array.isArray(extensions.details)
+      ? (extensions.details as Record<string, unknown>)
+      : null;
 
   return {
     code: normalizeOptionalString(extensions.code),
     errorCode: normalizeOptionalString(extensions.errorCode),
     errorMessage: normalizeOptionalString(extensions.errorMessage),
+    details,
   };
 }

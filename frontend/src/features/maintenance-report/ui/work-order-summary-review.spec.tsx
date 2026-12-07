@@ -11,6 +11,7 @@
 // - AI 评价：查询进行中/失败/存在适用会话未选择时禁止提交；确认无会话才放行；
 //   不提供「未使用 AI」强制选项。
 
+import { type ReactElement, useState } from 'react';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -63,6 +64,7 @@ vi.mock('../infrastructure/maintenance-report-adapter', async (importOriginal) =
 });
 
 import { GraphQLIngressError } from '@/shared/graphql';
+import { createTranslator, I18nContext, translate } from '@/shared/i18n';
 
 import { WorkOrderSummaryReviewPage } from './work-order-summary-review';
 
@@ -353,7 +355,117 @@ describe('WorkOrderSummaryReviewPage（只读核对，一次正式提交）', ()
     await waitFor(() => {
       expect(submitReportMock).toHaveBeenCalledTimes(1);
     });
-    expect(submitReportMock.mock.calls[0]?.[0]).toMatchObject({ draft: {} });
+    // 精确为空：确认无会话时不携带任何 AI 字段（服务端按 NOT_USED 复核）
+    const submitParams = submitReportMock.mock.calls[0]?.[0] as { draft: Record<string, unknown> };
+    expect(submitParams.draft).toEqual({});
+  });
+
+  it('已保存评价会话已不可用（候选仅剩其他会话）：清除失效引用并要求重新选择，不提交不可评价会话', async () => {
+    fetchAiConversationsMock.mockResolvedValue([CANDIDATE]);
+    renderPage({
+      report: editableReport({
+        aiUsage: 'USED',
+        aiSourceType: 'AI_CONVERSATION',
+        aiSourceId: '799999',
+        aiSourceVersion: '2',
+        aiScore: 4,
+        aiCorrectness: 'CORRECT',
+        aiHelpfulness: 3,
+        aiNote: '旧会话评价',
+      }),
+    });
+
+    // 失效引用被清除 → 复用既有「请选择会话」门禁，而不是继续携带 799999 提交
+    expect(
+      await screen.findByText('该工单存在可评价的 AI 辅助排查会话，请选择会话并填写评价后再提交。'),
+    ).toBeTruthy();
+    await waitFor(() => {
+      expect((screen.getByRole('button', { name: '正式提交' }) as HTMLButtonElement).disabled).toBe(
+        true,
+      );
+    });
+    expect(submitReportMock).not.toHaveBeenCalled();
+
+    // 有其他候选时可重新选择，提交只携带新会话
+    fireEvent.mouseDown(screen.getByLabelText('选择评价的 AI 会话'));
+    fireEvent.click(await screen.findByText(new RegExp('会话 #' + 700001 + ' · 内容版本 v3')));
+    await waitFor(() => {
+      expect((screen.getByRole('button', { name: '正式提交' }) as HTMLButtonElement).disabled).toBe(
+        false,
+      );
+    });
+    // 正式提交需在确认弹窗再点一次（与页面按钮同名）
+    await clickSubmitAndConfirm();
+    await waitFor(() => {
+      expect(submitReportMock).toHaveBeenCalledTimes(1);
+    });
+    // 精确比对：只允许新会话与本次填写的评价组，旧会话/旧评分不得残留
+    const submitParams = submitReportMock.mock.calls[0]?.[0] as { draft: Record<string, unknown> };
+    expect(submitParams.draft).toEqual({
+      aiUsage: 'USED',
+      aiSourceType: 'AI_CONVERSATION',
+      aiSourceId: '700001',
+      aiSourceVersion: '3',
+      aiScore: null,
+      aiCorrectness: null,
+      aiHelpfulness: null,
+      aiNote: null,
+    });
+  });
+
+  it('已保存评价会话失效且服务端确认无会话：清除失效引用后不评分提交（不携带旧会话）', async () => {
+    renderPage({
+      report: editableReport({
+        aiUsage: 'USED',
+        aiSourceType: 'AI_CONVERSATION',
+        aiSourceId: '799999',
+        aiSourceVersion: '2',
+        aiScore: 4,
+        aiCorrectness: 'CORRECT',
+        aiHelpfulness: 3,
+        aiNote: '旧会话评价',
+      }),
+    });
+
+    await waitFor(() => {
+      expect((screen.getByRole('button', { name: '正式提交' }) as HTMLButtonElement).disabled).toBe(
+        false,
+      );
+    });
+    await clickSubmitAndConfirm();
+    await waitFor(() => {
+      expect(submitReportMock).toHaveBeenCalledTimes(1);
+    });
+    // 确认无会话且清除了旧引用：显式 NOT_USED 覆盖草稿旧值（空补丁会被服务端沿用旧引用）
+    const submitParams = submitReportMock.mock.calls[0]?.[0] as { draft: Record<string, unknown> };
+    expect(submitParams.draft).toEqual({ aiUsage: 'NOT_USED' });
+  });
+
+  it('草稿本就是 NOT_USED（无需覆盖旧引用）：确认无会话时不额外下发 AI 字段', async () => {
+    renderPage({
+      report: editableReport({
+        aiUsage: 'NOT_USED',
+        aiSourceType: null,
+        aiSourceId: null,
+        aiSourceVersion: null,
+        aiScore: null,
+        aiCorrectness: null,
+        aiHelpfulness: null,
+        aiNote: null,
+      }),
+    });
+
+    await waitFor(() => {
+      expect((screen.getByRole('button', { name: '正式提交' }) as HTMLButtonElement).disabled).toBe(
+        false,
+      );
+    });
+    await clickSubmitAndConfirm();
+    await waitFor(() => {
+      expect(submitReportMock).toHaveBeenCalledTimes(1);
+    });
+    const submitParams = submitReportMock.mock.calls[0]?.[0] as { draft: Record<string, unknown> };
+    expect(submitParams.draft).toEqual({});
   });
 
   it('未知错误：通用文案兜底，不显示原始异常，也不显示「刷新并重新核对」，评价保留', async () => {
@@ -573,5 +685,140 @@ describe('WorkOrderSummaryReviewPage（只读核对，一次正式提交）', ()
         false,
       );
     });
+  });
+});
+
+describe('WorkOrderSummaryReviewPage 初始故障口径（2026-12：必须含 INITIAL）', () => {
+  const MISSING_INITIAL_ZH = translate(
+    'zh-CN',
+    'maintenanceReport.summaryReview.missingInitialFault',
+  );
+  const MISSING_INITIAL_EN = translate('en', 'maintenanceReport.summaryReview.missingInitialFault');
+
+  /** 只有步骤新故障：有故障面板但没有 INITIAL，不得被当成已填初始故障 */
+  const STEP_NEW_FAULT_ONLY_PANEL = {
+    panelType: 'STEP_NEW_FAULT',
+    stepNo: 1,
+    phaseCode: 'PHASE_02',
+    mainError: 'E-01',
+    unitError: null,
+    source: 'ALARM_HISTORY',
+    errorType: null,
+    gpibStatus: null,
+    faultStatus: 'PERSISTENT',
+    description: '步骤中新出现的报警',
+    action: '更换部件',
+  };
+
+  const previewWithStepNewFaultOnly = {
+    ...sourcePreviewFixture,
+    panels: [STEP_NEW_FAULT_ONLY_PANEL],
+  };
+
+  async function waitForSubmitReady(): Promise<HTMLButtonElement> {
+    // AI 候选就绪（确认无会话）后按钮才具备可提交条件；等待空态文案出现
+    await screen.findByText('服务端确认本工单没有可用的 AI 辅助排查会话。');
+    return getPageSubmitButton() as HTMLButtonElement;
+  }
+
+  beforeEach(() => {
+    fetchMyWorkOrderSummaryMock.mockReset();
+    downloadSourceFileMock.mockReset();
+    submitReportMock.mockReset();
+    exportMaintenanceReportMock.mockReset();
+    fetchAiConversationsMock.mockReset();
+    fetchAiConversationsMock.mockResolvedValue([]);
+  });
+
+  afterEach(() => {
+    cleanup();
+  });
+
+  it('无草稿路径：只有步骤新故障时提示初始故障缺失并禁止提交', async () => {
+    renderPage({ sourcePreview: previewWithStepNewFaultOnly });
+
+    expect(await screen.findByText(MISSING_INITIAL_ZH)).toBeTruthy();
+    const submitButton = await waitForSubmitReady();
+    expect(submitButton.disabled).toBe(true);
+    // 有后续故障不能被描述成「没有故障记录」
+    expect(screen.queryByText(/没有故障记录/)).toBeNull();
+    expect(screen.queryByText(/故障记录（至少一条）/)).toBeNull();
+  });
+
+  it('已有草稿路径：同样提示初始故障缺失并禁止提交', async () => {
+    renderPage({
+      report: editableReport(),
+      sourcePreview: previewWithStepNewFaultOnly,
+    });
+
+    expect(await screen.findByText(MISSING_INITIAL_ZH)).toBeTruthy();
+    const submitButton = await waitForSubmitReady();
+    expect(submitButton.disabled).toBe(true);
+    expect(submitReportMock).not.toHaveBeenCalled();
+  });
+
+  it('英文：提示为 Initial fault information，未回落中文文案', async () => {
+    fetchMyWorkOrderSummaryMock.mockResolvedValue({
+      ...entryFixture,
+      sourcePreview: previewWithStepNewFaultOnly,
+    });
+    const t = createTranslator('en');
+    render(
+      <I18nContext.Provider value={{ language: 'en', setLanguage: vi.fn(), t }}>
+        <WorkOrderSummaryReviewPage
+          downloadSourceFile={downloadSourceFileMock}
+          repairRequestId={955001}
+        />
+      </I18nContext.Provider>,
+    );
+
+    expect(await screen.findByText(MISSING_INITIAL_EN)).toBeTruthy();
+    expect(MISSING_INITIAL_EN).toContain('Initial fault information');
+    expect(screen.queryByText(MISSING_INITIAL_ZH)).toBeNull();
+    expect(screen.queryByText(/No fault record/i)).toBeNull();
+  });
+
+  it('语言切换：提示按新语言展示，不误显示成没有故障记录', async () => {
+    function LanguageSwitchHarness(): ReactElement {
+      const [language, setLanguage] = useState<'zh-CN' | 'en'>('zh-CN');
+      return (
+        <I18nContext.Provider
+          value={{
+            language,
+            setLanguage: (next) => setLanguage(next === 'en' ? 'en' : 'zh-CN'),
+            t: createTranslator(language),
+          }}
+        >
+          <WorkOrderSummaryReviewPage
+            downloadSourceFile={downloadSourceFileMock}
+            repairRequestId={955001}
+          />
+          <button onClick={() => setLanguage('en')} type="button">
+            switch-to-en
+          </button>
+        </I18nContext.Provider>
+      );
+    }
+    fetchMyWorkOrderSummaryMock.mockResolvedValue({
+      ...entryFixture,
+      sourcePreview: previewWithStepNewFaultOnly,
+    });
+
+    render(<LanguageSwitchHarness />);
+
+    expect(await screen.findByText(MISSING_INITIAL_ZH)).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'switch-to-en' }));
+
+    expect(await screen.findByText(MISSING_INITIAL_EN)).toBeTruthy();
+    expect(screen.queryByText(MISSING_INITIAL_ZH)).toBeNull();
+  });
+
+  it('有有效 INITIAL 时不显示初始故障缺失提示', async () => {
+    renderPage();
+
+    await waitFor(() => {
+      expect(screen.getAllByText('RR-2026-1001').length).toBeGreaterThan(0);
+    });
+    expect(screen.queryByText(MISSING_INITIAL_ZH)).toBeNull();
   });
 });

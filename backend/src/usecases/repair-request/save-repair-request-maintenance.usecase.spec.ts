@@ -246,3 +246,43 @@ describe('SaveRepairRequestMaintenanceUsecase', () => {
     ).rejects.toBeInstanceOf(DomainError);
   });
 });
+
+describe('SaveRepairRequestMaintenanceUsecase 不完整记录的分次保存（2026-12 结单校验对齐）', () => {
+  it('只填维修日期（无步骤/故障面板）仍可保存：完整性问题留到结单时一次提示', async () => {
+    const { usecase, maintenanceService } = makeUsecase();
+
+    await usecase.execute(command({ maintenanceDate: '2026-11-18', steps: [], panels: [] }));
+
+    expect(maintenanceService.saveMaintenance).toHaveBeenCalledWith(
+      expect.objectContaining({
+        requestId: 102,
+        maintenanceDate: '2026-11-18',
+        steps: [],
+        panels: [],
+      }),
+      expect.anything(),
+    );
+  });
+
+  it('只填排查步骤（无维修日期）也可保存：多轮补齐不被保存路径阻断', async () => {
+    const { usecase, maintenanceService } = makeUsecase();
+
+    await usecase.execute(
+      command({
+        maintenanceDate: null,
+        steps: [{ stepNo: 1, actionText: '清洁镜头', resultCode: 'UNRESOLVED' }],
+        panels: [],
+      }),
+    );
+
+    expect(maintenanceService.saveMaintenance).toHaveBeenCalledWith(
+      expect.objectContaining({
+        requestId: 102,
+        maintenanceDate: null,
+        steps: [expect.objectContaining({ stepNo: 1, resultCode: 'UNRESOLVED' })],
+        panels: [],
+      }),
+      expect.anything(),
+    );
+  });
+});

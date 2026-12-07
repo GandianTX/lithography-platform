@@ -195,6 +195,11 @@ Object.freeze(TIME_ERROR);
 export const REPAIR_REQUEST_ERROR = {
   CREATION_FAILED: 'REPAIR_REQUEST_CREATION_FAILED',
   INVALID_PARAMS: 'REPAIR_REQUEST_INVALID_PARAMS',
+  // 结单前维修事实缺项（2026-12 结单/总结对齐）：与工单维修总结共用 core 纯规则。
+  // 对外大类仍为 BAD_USER_INPUT（客户端补齐后可重试）；缺项键是固定白名单，
+  // 因此该码是唯一允许在生产响应中透出结构化 details.missingFields 的业务码，
+  // 供前端本地化逐项展示，其余业务码的生产 details 口径不变
+  MAINTENANCE_FACTS_INCOMPLETE: 'REPAIR_REQUEST_MAINTENANCE_FACTS_INCOMPLETE',
   EQUIPMENT_MODEL_NOT_FOUND: 'REPAIR_REQUEST_EQUIPMENT_MODEL_NOT_FOUND',
   EQUIPMENT_MODEL_DISABLED: 'REPAIR_REQUEST_EQUIPMENT_MODEL_DISABLED',
   // 唯一索引冲突（并发写入同一申请编号），由 usecase 内部重试消化，外泄时属系统异常

@@ -28,6 +28,7 @@ import { type MessageKey, translateNow } from '@/shared/i18n';
 import type {
   AcceptRepairRequestFailureReason,
   AcceptRepairRequestResult,
+  CloseMissingMaintenanceFactKey,
   CloseRepairRequestFailureReason,
   CloseRepairRequestInput,
   CloseRepairRequestResult,
@@ -986,6 +987,37 @@ const CLOSE_FAILURE_REASON_BY_CATEGORY_CODE: Record<string, CloseRepairRequestFa
   INTERNAL_SERVER_ERROR: 'close-failed',
 };
 
+/**
+ * 结单缺项键白名单（与后端 core 的维修事实字段同源，`satisfies` 保证类型同步）。
+ * 服务端只发送白名单键；未知键一律丢弃，由调用方退回展示后端 message。
+ */
+const CLOSE_MISSING_MAINTENANCE_FACT_KEYS = [
+  'customerFactoryName',
+  'maintenanceDate',
+  'equipmentModel',
+  'handlingResult',
+  'steps',
+  'faults',
+] as const satisfies readonly CloseMissingMaintenanceFactKey[];
+
+/** 从 GraphQL 错误的 details.missingFields 读缺项键：去重、保序、丢弃未知键 */
+function readMissingMaintenanceFactKeys(
+  details: Readonly<Record<string, unknown>> | null,
+): CloseMissingMaintenanceFactKey[] {
+  const raw = details?.missingFields;
+  if (!Array.isArray(raw)) return [];
+  const seen = new Set<CloseMissingMaintenanceFactKey>();
+  const result: CloseMissingMaintenanceFactKey[] = [];
+  for (const value of raw) {
+    if (typeof value !== 'string') continue;
+    const matched = CLOSE_MISSING_MAINTENANCE_FACT_KEYS.find((key) => key === value);
+    if (matched === undefined || seen.has(matched)) continue;
+    seen.add(matched);
+    result.push(matched);
+  }
+  return result;
+}
+
 const CLOSE_FALLBACK_MESSAGE_BY_REASON: Record<CloseRepairRequestFailureReason, MessageKey> = {
   'not-accessible': 'p07.processWrite.notAccessible',
   closed: 'p07.close.closed',
@@ -1136,10 +1168,14 @@ export async function closeRepairRequest(
       throw error;
     }
 
+    // 缺项键只做「键 → 本地化文案」映射；无结构化缺项时退回后端 message（保持既有行为）
+    const missingMaintenanceFactKeys = readMissingMaintenanceFactKeys(detail.details);
+
     return {
       ok: false,
       reason,
       message: detail.errorMessage ?? translateNow(CLOSE_FALLBACK_MESSAGE_BY_REASON[reason]),
+      ...(missingMaintenanceFactKeys.length > 0 ? { missingMaintenanceFactKeys } : {}),
     };
   }
 }

@@ -1439,6 +1439,187 @@ describe('SubmitMaintenanceReportFormalUsecase 机型登记裁决', () => {
   });
 });
 
+describe('SubmitMaintenanceReportFormalUsecase 工单总结初始故障口径（2026-12）', () => {
+  const panelBase = {
+    phaseCode: 'PHASE_02',
+    mainError: 'E-01',
+    unitError: null,
+    source: 'ALARM_HISTORY',
+    errorType: null,
+    gpibStatus: null,
+    faultStatus: 'PERSISTENT',
+    description: '上电报警',
+    action: '检查供电',
+  };
+
+  /** 只有步骤新故障（步骤结果 NEW_FAULT 使该分支保留），无 INITIAL */
+  const stepNewFaultOnly = () => ({
+    ...makeMaintenanceQueryService(),
+    listSteps: jest.fn().mockResolvedValue([
+      {
+        id: 'step-1',
+        stepNo: 1,
+        errorCode: null,
+        partName: '激光器',
+        actionText: '重新插拔线缆',
+        resultCode: 'NEW_FAULT',
+      },
+    ]),
+    listFaultPanels: jest.fn().mockResolvedValue([
+      {
+        ...panelBase,
+        id: 'panel-step-new',
+        panelType: 'STEP_NEW_FAULT',
+        stepId: 'step-1',
+      },
+    ]),
+  });
+
+  /** 只有复位新故障（复位结果为 NEW_FAULT 使该分支保留），无 INITIAL */
+  const resetNewFaultOnly = () => ({
+    ...makeMaintenanceQueryService(),
+    findRecord: jest.fn().mockResolvedValue({
+      maintenanceDate: '2026-10-02',
+      resetResult: 'NEW_FAULT',
+      supplementaryNote: '已现场培训',
+      attachment: null,
+    }),
+    listFaultPanels: jest
+      .fn()
+      .mockResolvedValue([
+        { ...panelBase, id: 'panel-reset-new', panelType: 'RESET_NEW_FAULT', stepId: null },
+      ]),
+  });
+
+  async function expectFormalSubmitRejected(params: {
+    maintenanceQueryService: ReturnType<typeof makeMaintenanceQueryService>;
+  }): Promise<void> {
+    // 直接提交（无报告）路径：来源确认与派生事实同源
+    const direct = makeUsecase({ maintenanceQueryService: params.maintenanceQueryService });
+    direct.writeService.readRepairRequestWriteContext.mockResolvedValue(closedWorkOrderContext);
+    await expect(
+      direct.usecase.execute({
+        session: engineerSession,
+        sourceType: 'WORK_ORDER_SUMMARY',
+        repairRequestId: REPAIR_REQUEST_ID,
+        submissionRequestId: REQUEST_ID,
+        sourceConfirmation: await confirmationOf(params.maintenanceQueryService),
+        draft: {},
+      }),
+    ).rejects.toMatchObject({
+      code: MAINTENANCE_REPORT_ERROR.INVALID_PARAMS,
+      message: '提交前必须填写初始故障信息',
+      details: { fieldName: 'faults' },
+    });
+    expect(direct.writeService.insertReport).not.toHaveBeenCalled();
+    expect(direct.writeService.insertVersion).not.toHaveBeenCalled();
+
+    // 已有草稿正式提交路径：同样拒绝且不冻结版本
+    const report = makeReport({
+      sourceType: 'WORK_ORDER_SUMMARY',
+      repairRequestId: REPAIR_REQUEST_ID,
+    });
+    const writeService = {
+      ...makeWriteService(),
+      lockReportForWrite: jest.fn().mockResolvedValue(report),
+      readRepairRequestWriteContext: jest.fn().mockResolvedValue(closedWorkOrderContext),
+    };
+    const existing = makeUsecase({
+      writeService,
+      queryService: makeQueryService(makeSummaryDetail()),
+      maintenanceQueryService: params.maintenanceQueryService,
+    });
+    await expect(
+      existing.usecase.execute({
+        session: engineerSession,
+        sourceType: 'WORK_ORDER_SUMMARY',
+        repairRequestId: REPAIR_REQUEST_ID,
+        reportId: REPORT_ID,
+        expectedVersionNo: 0,
+        submissionRequestId: REQUEST_ID,
+        sourceConfirmation: await confirmationOf(params.maintenanceQueryService),
+        draft: {},
+      }),
+    ).rejects.toMatchObject({
+      code: MAINTENANCE_REPORT_ERROR.INVALID_PARAMS,
+      message: '提交前必须填写初始故障信息',
+      details: { fieldName: 'faults' },
+    });
+    expect(writeService.updateDraft).not.toHaveBeenCalled();
+    expect(writeService.insertVersion).not.toHaveBeenCalled();
+    expect(writeService.markSubmitted).not.toHaveBeenCalled();
+  }
+
+  it('只有步骤新故障：直接提交与已有草稿提交两条路径都拒绝', async () => {
+    await expectFormalSubmitRejected({
+      maintenanceQueryService: stepNewFaultOnly(),
+    });
+  });
+
+  it('只有复位新故障：两条提交路径同样拒绝', async () => {
+    await expectFormalSubmitRejected({
+      maintenanceQueryService: resetNewFaultOnly(),
+    });
+  });
+
+  it('客户报修原文不能代替：无任何故障面板时仍拒绝', async () => {
+    const intakeOnly = {
+      ...makeMaintenanceQueryService(),
+      findIntakeSource: jest.fn().mockResolvedValue({
+        intakeId: 977001,
+        faultDescription: '客户描述：设备上片失败并报警',
+        customerFile: null,
+        analysis: null,
+      }),
+      listFaultPanels: jest.fn().mockResolvedValue([]),
+    };
+    await expectFormalSubmitRejected({ maintenanceQueryService: intakeOnly });
+  });
+
+  it('存在 INITIAL 且其他必填齐全：即使另有步骤/复位新故障也提交成功', async () => {
+    const withInitial = {
+      ...makeMaintenanceQueryService(),
+      findRecord: jest.fn().mockResolvedValue({
+        maintenanceDate: '2026-10-02',
+        resetResult: 'NEW_FAULT',
+        supplementaryNote: '已现场培训',
+        attachment: null,
+      }),
+      listSteps: jest.fn().mockResolvedValue([
+        {
+          id: 'step-1',
+          stepNo: 1,
+          errorCode: null,
+          partName: '激光器',
+          actionText: '重新插拔线缆',
+          resultCode: 'NEW_FAULT',
+        },
+      ]),
+      listFaultPanels: jest.fn().mockResolvedValue([
+        { ...panelBase, id: 'panel-initial', panelType: 'INITIAL', stepId: null },
+        { ...panelBase, id: 'panel-step-new', panelType: 'STEP_NEW_FAULT', stepId: 'step-1' },
+        { ...panelBase, id: 'panel-reset-new', panelType: 'RESET_NEW_FAULT', stepId: null },
+      ]),
+    };
+    const { usecase, writeService } = makeUsecase({
+      maintenanceQueryService: withInitial,
+    });
+    writeService.readRepairRequestWriteContext.mockResolvedValue(closedWorkOrderContext);
+
+    const result = await usecase.execute({
+      session: engineerSession,
+      sourceType: 'WORK_ORDER_SUMMARY',
+      repairRequestId: REPAIR_REQUEST_ID,
+      submissionRequestId: REQUEST_ID,
+      sourceConfirmation: await confirmationOf(withInitial),
+      draft: {},
+    });
+
+    expect(result.status).toBe('SUBMITTED');
+    expect(writeService.insertReport).toHaveBeenCalledTimes(1);
+  });
+});
+
 describe('SubmitMaintenanceReportFormalUsecase 正式完整性', () => {
   it.each([
     ['customerFactoryName', formalDraftInput({ customerFactoryName: null })],
@@ -2451,6 +2632,239 @@ describe('SubmitMaintenanceReportFormalUsecase 工单总结结单原因口径（
       message: '提交前必须填写维修日期',
     });
     expect(writeService.insertReport).not.toHaveBeenCalled();
+    expect(writeService.insertVersion).not.toHaveBeenCalled();
+  });
+
+  it.each<[string, Partial<ReturnType<typeof makeMaintenanceQueryService>>, string]>([
+    ['无排查步骤', { listSteps: jest.fn().mockResolvedValue([]) }, '正式提交至少需要一条排查步骤'],
+    [
+      '无故障面板',
+      { listFaultPanels: jest.fn().mockResolvedValue([]) },
+      '提交前必须填写初始故障信息',
+    ],
+  ])(
+    '工单事实%s：正式提交按与结单相同的必填口径拒绝',
+    async (_label, maintenanceOverrides, expectedMessage) => {
+      const { usecase, writeService } = makeUsecase({
+        writeService: {
+          ...makeWriteService(),
+          readRepairRequestWriteContext: jest.fn().mockResolvedValue(closedWorkOrderContext),
+        },
+        maintenanceQueryService: {
+          ...makeMaintenanceQueryService(),
+          ...maintenanceOverrides,
+        },
+      });
+
+      await expect(
+        usecase.execute({
+          session: engineerSession,
+          sourceType: 'WORK_ORDER_SUMMARY',
+          repairRequestId: REPAIR_REQUEST_ID,
+          submissionRequestId: REQUEST_ID,
+          sourceConfirmation: await factsFingerprint(closedWorkOrderContext, maintenanceOverrides),
+          draft: {},
+        }),
+      ).rejects.toMatchObject({
+        code: MAINTENANCE_REPORT_ERROR.INVALID_PARAMS,
+        message: expectedMessage,
+      });
+      expect(writeService.insertReport).not.toHaveBeenCalled();
+      expect(writeService.insertVersion).not.toHaveBeenCalled();
+    },
+  );
+
+  /** 库内草稿已存失效 AI 会话引用（候选查询确认该会话不可评价） */
+  const staleAiStoredDetail = () => {
+    const detail = makeSummaryDetail();
+    return {
+      ...detail,
+      report: {
+        ...detail.report,
+        aiUsage: 'USED',
+        aiSourceType: 'AI_CONVERSATION',
+        aiSourceId: '799999',
+        aiSourceVersion: '2',
+        aiScore: 4,
+        aiCorrectness: 'CORRECT',
+        aiHelpfulness: 3,
+        aiNote: '旧会话评价',
+      },
+    } as unknown as ReturnType<typeof makeSummaryDetail>;
+  };
+
+  /** 事务内复核用：一个确实可评价的会话（本工单、有成功回复） */
+  const aiApplicableDetail = () => ({
+    id: 700001,
+    requestId: REPAIR_REQUEST_ID,
+    ownerOrganizationId: ORGANIZATION_ID,
+    contentVersion: 2,
+    createdAt: new Date('2026-09-30T00:00:00.000Z'),
+    completedAt: new Date('2026-10-01T00:00:00.000Z'),
+    messages: [
+      {
+        id: 1,
+        messageSeq: 1,
+        turnNo: 1,
+        role: 'USER',
+        contentText: '上片失败怎么排查？',
+        contentVersion: 1,
+        turnState: 'SUCCEEDED',
+        createdAt: new Date('2026-09-30T00:00:00.000Z'),
+      },
+      {
+        id: 2,
+        messageSeq: 2,
+        turnNo: 1,
+        role: 'ASSISTANT',
+        contentText: '先检查真空与载台。',
+        contentVersion: 2,
+        turnState: 'SUCCEEDED',
+        createdAt: new Date('2026-10-01T01:00:00.000Z'),
+      },
+    ],
+  });
+
+  const makeStaleAiSubmit = () => {
+    const writeService = {
+      ...makeWriteService(),
+      lockReportForWrite: jest
+        .fn()
+        .mockResolvedValue(
+          makeReport({ sourceType: 'WORK_ORDER_SUMMARY', repairRequestId: REPAIR_REQUEST_ID }),
+        ),
+      readRepairRequestWriteContext: jest.fn().mockResolvedValue(closedWorkOrderContext),
+    };
+    const stored = staleAiStoredDetail();
+    const queryService = makeQueryService(stored);
+    const listVisible = jest.fn().mockResolvedValue({ items: [], total: 0, hasMore: false });
+    const findVisibleDetail = jest.fn().mockResolvedValue(null);
+    const built = makeUsecase({
+      writeService,
+      queryService,
+      aiConversationQueryService: { listVisible, findVisibleDetail },
+    });
+    return { ...built, stored, listVisible, findVisibleDetail };
+  };
+
+  it('既有草稿含失效 AI 会话引用：页面清除后下发空补丁，仍按草稿沿用旧引用并拒绝提交（真实合并规则回归）', async () => {
+    const { usecase, writeService, listVisible, findVisibleDetail } = makeStaleAiSubmit();
+
+    await expect(
+      usecase.execute({
+        session: engineerSession,
+        sourceType: 'WORK_ORDER_SUMMARY',
+        repairRequestId: REPAIR_REQUEST_ID,
+        reportId: REPORT_ID,
+        submissionRequestId: REQUEST_ID,
+        sourceConfirmation: await factsFingerprint(closedWorkOrderContext),
+        draft: {},
+      }),
+    ).rejects.toMatchObject({
+      code: MAINTENANCE_REPORT_ERROR.AI_EVALUATION_INVALID,
+      message: 'AI 评价来源会话不存在或无权访问',
+    });
+
+    // 空补丁没有表达「不评分」：服务端把草稿的 USED 引用合并回来并校验失败，
+    // 因此也不会进入「确认无适用会话」的复核分支
+    expect(findVisibleDetail).toHaveBeenCalledWith(
+      expect.objectContaining({ conversationId: 799999 }),
+    );
+    expect(listVisible).not.toHaveBeenCalled();
+    expect(writeService.updateDraft).not.toHaveBeenCalled();
+    expect(writeService.insertVersion).not.toHaveBeenCalled();
+  });
+
+  it('确认无适用会话且需覆盖旧引用：显式 NOT_USED 提交，后端最终按不评分冻结', async () => {
+    const { usecase, writeService, queryService, listVisible, findVisibleDetail, stored } =
+      makeStaleAiSubmit();
+    const persisted = {
+      ...stored,
+      report: {
+        ...stored.report,
+        aiUsage: 'NOT_USED',
+        aiSourceType: null,
+        aiSourceId: null,
+        aiSourceVersion: null,
+        aiScore: null,
+        aiCorrectness: null,
+        aiHelpfulness: null,
+        aiNote: null,
+      },
+    };
+    queryService.readDraftDetail.mockResolvedValueOnce(stored).mockResolvedValue(persisted);
+
+    const result = await usecase.execute({
+      session: engineerSession,
+      sourceType: 'WORK_ORDER_SUMMARY',
+      repairRequestId: REPAIR_REQUEST_ID,
+      reportId: REPORT_ID,
+      submissionRequestId: REQUEST_ID,
+      sourceConfirmation: await factsFingerprint(closedWorkOrderContext),
+      draft: { aiUsage: 'NOT_USED' },
+    });
+
+    expect(result.status).toBe('SUBMITTED');
+    // 事务内逐页枚举确认没有可评价会话后才允许不评分
+    expect(listVisible).toHaveBeenCalled();
+    expect(findVisibleDetail).not.toHaveBeenCalled();
+    expect(writeService.updateDraft).toHaveBeenCalledWith(
+      REPORT_ID,
+      expect.objectContaining({
+        aiUsage: 'NOT_USED',
+        aiSourceType: null,
+        aiSourceId: null,
+        aiSourceVersion: null,
+        aiScore: null,
+        aiCorrectness: null,
+        aiHelpfulness: null,
+        aiNote: null,
+      }),
+      transactionContext,
+    );
+    expect(writeService.insertVersion).toHaveBeenCalledWith(
+      expect.objectContaining({
+        payloadSnapshot: expect.objectContaining({
+          ai: {
+            usage: 'NOT_USED',
+            sourceType: null,
+            sourceId: null,
+            sourceVersion: null,
+            score: null,
+            correctness: null,
+            helpfulness: null,
+            note: null,
+          },
+        }),
+      }),
+      transactionContext,
+    );
+  });
+
+  it('显式 NOT_USED 但事务内仍有可评价会话：仍要求选择并拒绝提交（复核不放松）', async () => {
+    const { usecase, writeService, listVisible, findVisibleDetail } = makeStaleAiSubmit();
+    listVisible.mockResolvedValue({
+      items: [{ id: 700001, requestId: REPAIR_REQUEST_ID }],
+      total: 1,
+      hasMore: false,
+    });
+    findVisibleDetail.mockResolvedValue(aiApplicableDetail());
+
+    await expect(
+      usecase.execute({
+        session: engineerSession,
+        sourceType: 'WORK_ORDER_SUMMARY',
+        repairRequestId: REPAIR_REQUEST_ID,
+        reportId: REPORT_ID,
+        submissionRequestId: REQUEST_ID,
+        sourceConfirmation: await factsFingerprint(closedWorkOrderContext),
+        draft: { aiUsage: 'NOT_USED' },
+      }),
+    ).rejects.toMatchObject({
+      code: MAINTENANCE_REPORT_ERROR.AI_EVALUATION_REQUIRED,
+      message: '该工单存在可评价的 AI 辅助排查会话，请选择会话并填写评价后再提交',
+    });
+    expect(writeService.updateDraft).not.toHaveBeenCalled();
     expect(writeService.insertVersion).not.toHaveBeenCalled();
   });
 });
