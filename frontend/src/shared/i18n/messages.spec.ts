@@ -79,4 +79,19 @@ describe('translate', () => {
       'administrator binding is invalid',
     );
   });
+
+  it('结单缺项词条中英双语逐项可读，故障项按 INITIAL 初始故障口径描述', () => {
+    expect(translate('zh-CN', 'p07.close.missingTitle')).toContain('结单');
+    expect(translate('zh-CN', 'p07.close.missingHint')).toContain('补齐');
+    expect(translate('zh-CN', 'p07.close.missingSteps')).toContain('排查步骤');
+    expect(translate('zh-CN', 'p07.close.missingFaults')).toBe('初始故障信息');
+    // 不再用“故障记录（至少一条）”这类会被后续新故障误解的描述
+    expect(translate('zh-CN', 'p07.close.missingFaults')).not.toContain('故障记录');
+    expect(translate('en', 'p07.close.missingTitle')).toBe(
+      'Complete the maintenance record before closing',
+    );
+    expect(translate('en', 'p07.close.missingSteps')).toBe('Troubleshooting step (at least one)');
+    expect(translate('en', 'p07.close.missingFaults')).toBe('Initial fault information');
+    expect(translate('en', 'p07.close.missingFaults')).not.toContain('Fault record');
+  });
 });

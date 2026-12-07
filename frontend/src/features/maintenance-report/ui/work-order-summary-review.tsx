@@ -250,14 +250,29 @@ function SummaryReviewBody({
     readSavedAiValue(report === null ? null : report.report),
   );
   const [aiReadiness, setAiReadiness] = useState<WorkOrderSummaryAiReadiness>('loading');
+  // 已保存/已选会话被服务端候选证明不可评价而清除：正式提交必须显式覆盖草稿旧引用，
+  // 否则空补丁会被服务端按「沿用落库值」合并回旧引用（2026-12 S2 收尾回归确认）
+  const [aiStaleReferenceCleared, setAiStaleReferenceCleared] = useState(false);
   // R051-01：提交标识绑定内容摘要——同内容重试沿用，内容变化才生成新标识
   const [submissionKey, setSubmissionKey] = useState<string | null>(null);
 
-  // AI 评价补丁：显式选择会话才提交 USED 组；未选择时不下发任何 AI 字段
-  // （服务端沿用落库值；确认无会话时按 NOT_USED 落库，服务端事务内复核）
+  const handleAiValueChange = useCallback(
+    (next: WorkOrderSummaryAiDraftValue | null) => {
+      // 仅当清除的是一份已存在的引用时才记「需要覆盖旧值」；正常未选择仍下发空补丁
+      if (next === null && aiValue !== null) setAiStaleReferenceCleared(true);
+      setAiValue(next);
+    },
+    [aiValue],
+  );
+
+  // AI 评价补丁：显式选择会话提交 USED 组；
+  // - 确认无适用会话且刚清除了失效旧引用：显式 NOT_USED 覆盖草稿旧值；
+  // - 其余未选择场景下发空补丁（服务端沿用落库值或事务内确认为 NOT_USED）
   const aiDraftPatch = useMemo<MaintenanceReportDraftInput>(() => {
     if (aiValue === null) {
-      return {};
+      return aiStaleReferenceCleared && aiReadiness === 'confirmedEmpty'
+        ? { aiUsage: 'NOT_USED' }
+        : {};
     }
     return {
       aiUsage: 'USED',
@@ -269,13 +284,18 @@ function SummaryReviewBody({
       aiHelpfulness: aiValue.helpfulness,
       aiNote: aiValue.note.trim().length === 0 ? null : aiValue.note.trim(),
     };
-  }, [aiValue]);
+  }, [aiValue, aiStaleReferenceCleared, aiReadiness]);
 
   // 2026-11-21 需求：AI 候选查询进行中/失败、或存在适用会话但未选择时禁止提交
   const aiSubmitBlocked =
     aiReadiness === 'loading' ||
     aiReadiness === 'failed' ||
     (aiReadiness === 'ready' && aiValue === null);
+
+  // 2026-12 口径：正式提交工单维修总结必须含 INITIAL 初始故障——只认预览里的
+  // INITIAL 面板；只有步骤新故障/复位新故障时不得当作「已填初始故障」，
+  // 也不能把这种状态显示成「没有故障记录」。
+  const missingInitialFault = !preview.panels.some((panel) => panel.panelType === 'INITIAL');
 
   // 正式提交：一次提交完成冻结（不预建草稿）；服务端在事务内核验来源与评价；
   // 首提响应丢失后沿用同一提交标识重试，由服务端幂等返回原冻结结果
@@ -617,9 +637,17 @@ function SummaryReviewBody({
           saved={report === null ? null : report.report}
           value={aiValue}
           onReadiness={setAiReadiness}
-          onChange={setAiValue}
+          onChange={handleAiValueChange}
         />
       </Card>
+
+      {canEdit && missingInitialFault ? (
+        <Alert
+          showIcon
+          title={t('maintenanceReport.summaryReview.missingInitialFault')}
+          type="warning"
+        />
+      ) : null}
 
       {canEdit ? (
         <div className="work-order-summary-submit-actions">
@@ -629,7 +657,7 @@ function SummaryReviewBody({
             </Typography.Text>
           </span>
           <Button
-            disabled={aiSubmitBlocked}
+            disabled={aiSubmitBlocked || missingInitialFault}
             loading={submitting}
             onClick={() => setConfirmingSubmit(true)}
             type="primary"

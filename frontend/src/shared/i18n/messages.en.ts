@@ -2073,6 +2073,8 @@ export const EN_MESSAGES = {
   'maintenanceReport.summaryReview.download': 'Download original',
   'maintenanceReport.summaryReview.sourceChanged':
     'The source work order was revised after the draft was saved. Re-verify the content and save the summary again before submitting.',
+  'maintenanceReport.summaryReview.missingInitialFault':
+    'Initial fault information is missing: the initial fault must be entered by the engineer in the work order maintenance record; step or reset new faults cannot replace it. Add and save it before submitting.',
   'maintenanceReport.summaryReview.aiTitle': 'AI troubleshooting assistance evaluation',
   'maintenanceReport.summaryReview.aiLoading':
     'Loading AI troubleshooting sessions for this work order…',
@@ -2995,6 +2997,13 @@ export const EN_MESSAGES = {
   'p07.close.insufficientPermission': 'This account cannot close the request',
   'p07.close.invalidInput': 'The closure data is invalid. Check and retry.',
   'p07.close.failed': 'Failed to close the request. Please try again later.',
+  // Closure gap items: localized by field key (same whitelist as the backend core policy)
+  'p07.close.missingTitle': 'Complete the maintenance record before closing',
+  'p07.close.missingHint':
+    'The following required items are not saved yet. Complete and save them, then close again.',
+  'p07.close.missingSteps': 'Troubleshooting step (at least one)',
+  // 2026-12: closure and work-order summary both require the engineer's INITIAL fault
+  'p07.close.missingFaults': 'Initial fault information',
   'p07.upload.invalidInput': 'The uploaded data is invalid. Check and retry.',
   'p07.upload.fileTooLarge': 'The original file exceeds the size limit',
   'p07.upload.fileTypeNotAllowed': 'This original file type is not allowed',

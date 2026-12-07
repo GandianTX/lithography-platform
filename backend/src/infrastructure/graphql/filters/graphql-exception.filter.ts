@@ -27,6 +27,7 @@ import {
   SYNC_ERROR,
   THIRDPARTY_ERROR,
 } from '@core/common/errors';
+import { MAINTENANCE_FACT_FIELD } from '@core/repair-request/policy/repair-maintenance-facts-completeness.policy';
 import { ArgumentsHost, Catch, HttpException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { BaseExceptionFilter } from '@nestjs/core';
@@ -216,6 +217,9 @@ const DOMAIN_ERROR_GQL_CODE_MAP: Record<string, string> = {
   [REPAIR_REQUEST_ERROR.EQUIPMENT_MODEL_NOT_FOUND]: 'NOT_FOUND',
   [REPAIR_REQUEST_ERROR.EQUIPMENT_MODEL_DISABLED]: 'BAD_USER_INPUT',
   [REPAIR_REQUEST_ERROR.INVALID_PARAMS]: 'BAD_USER_INPUT',
+  // 结单前维修事实缺项：与通用输入非法同属客户端可补齐后重试的输入类；
+  // 保持 BAD_USER_INPUT 大类不漂移，前端既有 CLOSE_FAILURE_REASON 映射零改动
+  [REPAIR_REQUEST_ERROR.MAINTENANCE_FACTS_INCOMPLETE]: 'BAD_USER_INPUT',
   [REPAIR_REQUEST_ERROR.CREATION_FAILED]: 'INTERNAL_SERVER_ERROR',
   [REPAIR_REQUEST_ERROR.REQUEST_NO_CONFLICT]: 'INTERNAL_SERVER_ERROR',
   [REPAIR_REQUEST_ERROR.NOT_FOUND]: 'NOT_FOUND',
@@ -536,10 +540,56 @@ function mapDomainErrorToGqlCode(errorCode: string): string {
   return DOMAIN_ERROR_GQL_CODE_MAP[errorCode] || 'BAD_USER_INPUT';
 }
 
+/**
+ * 生产环境可外发的结构化 details 投影表（按 DomainError.code 精确登记）。
+ *
+ * 通用口径仍是「生产不返回 details」：details 可能含包内相对路径、表名等内部事实。
+ * 仅当某业务拒绝的 details 是客户端本地化展示所必需、且键名与取值集合都固定时才在
+ * 此登记：键名与每个键允许的取值都必须在表内，其余键（如 requestId）与表外取值
+ * （未知字段、自由文本、非字符串）一律不外发。
+ */
+const PRODUCTION_DETAIL_PROJECTION: Record<string, Readonly<Record<string, readonly string[]>>> = {
+  // 结单维修事实缺项：只透出缺项键，取值集合与 core 完整性规则同源，供前端本地化
+  [REPAIR_REQUEST_ERROR.MAINTENANCE_FACTS_INCOMPLETE]: {
+    missingFields: Object.values(MAINTENANCE_FACT_FIELD),
+  },
+};
+
+/**
+ * 生产环境投影 details：按登记表过滤键与取值，去重保序后拷贝。
+ *
+ * 无登记、非对象、无合法值时返回 null（整个 details 不外发）。
+ */
+function projectProductionDetails(
+  errorCode: string,
+  details: unknown,
+): Record<string, unknown> | null {
+  const spec = PRODUCTION_DETAIL_PROJECTION[errorCode];
+  if (!spec || details === null || typeof details !== 'object' || Array.isArray(details)) {
+    return null;
+  }
+  const source = details as Record<string, unknown>;
+  const projected: Record<string, unknown> = {};
+  for (const [key, allowedValues] of Object.entries(spec)) {
+    const value = source[key];
+    if (!Array.isArray(value)) continue;
+    const filtered: string[] = [];
+    for (const item of value) {
+      // 未知字符串、非字符串与重复项都不外发；保留原始出现顺序
+      if (typeof item === 'string' && allowedValues.includes(item) && !filtered.includes(item)) {
+        filtered.push(item);
+      }
+    }
+    if (filtered.length > 0) projected[key] = filtered;
+  }
+  return Object.keys(projected).length > 0 ? projected : null;
+}
+
 /** 从 DomainError 构建 GraphQL 错误对象
  *
  * 生产环境口径：`details` 属结构化细节（可能含包内相对路径、表名等内部事实），
- * 与 HttpException 路径"生产隐藏细节"保持一致 → 生产不返回 details；
+ * 与 HttpException 路径"生产隐藏细节"保持一致 → 生产默认不返回 details；
+ * 只有登记在 `PRODUCTION_DETAIL_KEY_ALLOWLIST` 的业务码按白名单键投影后外发。
  * `code`（错误大类）、`errorCode`（受控业务码）与 `errorMessage`（受控文案）保留，
  * 前端据此区分"无权限 / 不存在 / 状态冲突"，不得因环境差异改变错误类别。
  */
@@ -548,13 +598,17 @@ function buildGraphQLErrorFromDomainError(
   host: ArgumentsHost,
   isProdEnv: boolean,
 ): GraphQLError {
+  const detailPayload = isProdEnv
+    ? projectProductionDetails(exception.code, exception.details)
+    : (exception.details ?? null);
+
   return new GraphQLError(exception.message, {
     path: getGqlPath(host),
     extensions: {
       code: mapDomainErrorToGqlCode(exception.code),
       errorCode: exception.code,
       errorMessage: exception.message,
-      ...(exception.details && !isProdEnv ? { details: exception.details } : {}),
+      ...(detailPayload ? { details: detailPayload } : {}),
     },
   });
 }

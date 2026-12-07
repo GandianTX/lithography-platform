@@ -46,6 +46,8 @@ describe(GqlAllExceptionsFilter.name, () => {
     [REPAIR_REQUEST_ERROR.EQUIPMENT_MODEL_NOT_FOUND, 'NOT_FOUND'],
     [REPAIR_REQUEST_ERROR.EQUIPMENT_MODEL_DISABLED, 'BAD_USER_INPUT'],
     [REPAIR_REQUEST_ERROR.INVALID_PARAMS, 'BAD_USER_INPUT'],
+    // 结单缺项：白名单结构化 detail 允许生产外发，但错误大类保持输入类
+    [REPAIR_REQUEST_ERROR.MAINTENANCE_FACTS_INCOMPLETE, 'BAD_USER_INPUT'],
     // 系统侧故障不得误报为输入错误
     [REPAIR_REQUEST_ERROR.CREATION_FAILED, 'INTERNAL_SERVER_ERROR'],
     [REPAIR_REQUEST_ERROR.REQUEST_NO_CONFLICT, 'INTERNAL_SERVER_ERROR'],
@@ -391,5 +393,125 @@ describe(GqlAllExceptionsFilter.name, () => {
     ) as GraphQLError;
 
     expect(devError.extensions).toHaveProperty('details', details);
+  });
+
+  // 结单缺项是唯一登记在生产白名单里的业务码：只投影 missingFields（字符串数组），
+  // 同载荷里的其他键（requestId 等）与非法值一律不外发；前端不依赖 errorCode 也能取到缺项。
+  it('exposes only the whitelisted missingFields for the closure completeness code in production', () => {
+    const host = {
+      getType: () => 'graphql',
+      getArgs: () => [undefined, {}, {}, { fieldName: 'closeRepairRequest' }],
+    } as unknown as ArgumentsHost;
+    const prodFilter = new GqlAllExceptionsFilter({
+      get: jest.fn().mockReturnValue('production'),
+    } as unknown as ConfigService);
+
+    const error = prodFilter.catch(
+      new DomainError(REPAIR_REQUEST_ERROR.MAINTENANCE_FACTS_INCOMPLETE, '受控文案', {
+        requestId: 42,
+        missingFields: ['maintenanceDate', 'steps'],
+      }),
+      host,
+    ) as GraphQLError;
+
+    expect(error.extensions).toMatchObject({
+      code: 'BAD_USER_INPUT',
+      errorCode: REPAIR_REQUEST_ERROR.MAINTENANCE_FACTS_INCOMPLETE,
+      details: { missingFields: ['maintenanceDate', 'steps'] },
+    });
+    // requestId 等非白名单键不随生产响应外发
+    expect((error.extensions as { details?: Record<string, unknown> }).details).not.toHaveProperty(
+      'requestId',
+    );
+  });
+
+  // 取值也要过滤：未知字段键、自由文本、非字符串与重复项都不外发，合法的去重保序
+  it('drops unknown or malformed missingFields values and keeps the allowed ones deduped in order', () => {
+    const host = {
+      getType: () => 'graphql',
+      getArgs: () => [undefined, {}, {}, { fieldName: 'closeRepairRequest' }],
+    } as unknown as ArgumentsHost;
+    const prodFilter = new GqlAllExceptionsFilter({
+      get: jest.fn().mockReturnValue('production'),
+    } as unknown as ConfigService);
+
+    const error = prodFilter.catch(
+      new DomainError(REPAIR_REQUEST_ERROR.MAINTENANCE_FACTS_INCOMPLETE, '受控文案', {
+        requestId: 42,
+        missingFields: [
+          'faults',
+          'unknownField',
+          'maintenanceDate',
+          1,
+          null,
+          { path: 'chunk-0/part-1' },
+          'maintenanceDate',
+          'steps',
+          'customerFactoryName',
+          'handlingResult',
+          'equipmentModel',
+          'faults',
+        ],
+      }),
+      host,
+    ) as GraphQLError;
+
+    expect(error.extensions).toMatchObject({
+      code: 'BAD_USER_INPUT',
+      errorCode: REPAIR_REQUEST_ERROR.MAINTENANCE_FACTS_INCOMPLETE,
+      details: {
+        missingFields: [
+          'faults',
+          'maintenanceDate',
+          'steps',
+          'customerFactoryName',
+          'handlingResult',
+          'equipmentModel',
+        ],
+      },
+    });
+    expect((error.extensions as { details?: Record<string, unknown> }).details).not.toHaveProperty(
+      'requestId',
+    );
+  });
+
+  it('drops the whitelisted detail when every value is filtered out', () => {
+    const host = {
+      getType: () => 'graphql',
+      getArgs: () => [undefined, {}, {}, { fieldName: 'closeRepairRequest' }],
+    } as unknown as ArgumentsHost;
+    const prodFilter = new GqlAllExceptionsFilter({
+      get: jest.fn().mockReturnValue('production'),
+    } as unknown as ConfigService);
+
+    const error = prodFilter.catch(
+      new DomainError(REPAIR_REQUEST_ERROR.MAINTENANCE_FACTS_INCOMPLETE, '受控文案', {
+        missingFields: [1, 2, 'unknownField'],
+      }),
+      host,
+    ) as GraphQLError;
+
+    expect(error.extensions).not.toHaveProperty('details');
+  });
+
+  // 其他业务错误保持原样：同一 details 结构换一个错误码就不投影
+  it('keeps project-less business codes hidden in production', () => {
+    const host = {
+      getType: () => 'graphql',
+      getArgs: () => [undefined, {}, {}, { fieldName: 'saveRepairRequestMaintenance' }],
+    } as unknown as ArgumentsHost;
+    const prodFilter = new GqlAllExceptionsFilter({
+      get: jest.fn().mockReturnValue('production'),
+    } as unknown as ConfigService);
+
+    const error = prodFilter.catch(
+      new DomainError(REPAIR_REQUEST_ERROR.INVALID_PARAMS, '受控文案', {
+        missingFields: ['maintenanceDate'],
+      }),
+      host,
+    ) as GraphQLError;
+
+    expect(error.extensions).toMatchObject({ code: 'BAD_USER_INPUT' });
+    expect(error.extensions).not.toHaveProperty('details');
   });
 });

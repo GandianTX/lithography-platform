@@ -318,7 +318,8 @@ export class SubmitMaintenanceReportFormalUsecase {
           { reportId, repairRequestId },
         );
       }
-      assertFormalSubmitCompleteness(derived.draft);
+      // 已有草稿提交路径：与首次提交同口径，必须含 INITIAL 初始故障
+      assertFormalSubmitCompleteness(derived.draft, { requireInitialFault: true });
       effectiveDraft = derived.draft;
       sourceFacts = derived.facts;
       digest = computeSubmissionPayloadHash({
@@ -464,7 +465,8 @@ export class SubmitMaintenanceReportFormalUsecase {
         aiPatch: command.draft,
         transactionContext,
       });
-      assertFormalSubmitCompleteness(derived.draft);
+      // 全新提交路径：与已有草稿路径同口径，必须含 INITIAL 初始故障
+      assertFormalSubmitCompleteness(derived.draft, { requireInitialFault: true });
       effectiveDraft = derived.draft;
       sourceFacts = derived.facts;
       digest = computeSubmissionPayloadHash({
