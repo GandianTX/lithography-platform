@@ -149,6 +149,12 @@ export const ZH_CN_MESSAGES = {
   'language.switchToEnglish': '切换到英文',
   'language.switchToChinese': '切换到中文',
   'layout.brand': '光刻维护平台',
+  // 侧栏品牌专用键（U06/B01）：中文侧栏保持原品牌名，与登录页一致。
+  'layout.sidebarBrandName': '光刻维护平台',
+  'layout.logoutConfirmTitle': '确认退出登录？',
+  'layout.logoutConfirmDescription': '退出后将清除当前会话并返回登录页。',
+  'layout.logoutConfirmOk': '退出登录',
+  'layout.logoutConfirmCancel': '取消',
   'layout.aiEntry': 'AI 助手入口',
   'layout.role.CUSTOMER': '客户',
   'layout.role.ENGINEER': '工程师',

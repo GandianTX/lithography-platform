@@ -45,7 +45,9 @@ export function EngineerAiHistoryPage() {
       {
         dataIndex: 'status',
         render: (value: AiConversationListItem['status']) => (
-          <Tag color={value === 'COMPLETED' ? 'green' : 'processing'}>
+          // 原 'green' 语义名已被全局 Tag 覆盖规则改为紫青成功色；
+          // 改用语义等价的 'success'，消除绿色语义残留，视觉不变（45 项之 2）。
+          <Tag color={value === 'COMPLETED' ? 'success' : 'processing'}>
             {t(`ai.record.status.${value}`)}
           </Tag>
         ),

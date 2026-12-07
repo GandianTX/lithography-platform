@@ -393,6 +393,9 @@ body {
   flex-direction: column;
   gap: 4px;
   min-height: 0;
+  /* U06/B02：仅侧栏导航禁止横向滚动（业务表格内的横滚不受影响）；
+     超长文字由 .app-nav-item-label 省略号 + 悬浮/聚焦滚动动画承担 */
+  overflow-x: hidden;
   overflow-y: auto;
   padding: 12px;
 }
@@ -450,6 +453,43 @@ body {
 
 .app-sidebar--collapsed .app-nav-item-label {
   display: none;
+}
+
+/* U06/B02/B03：导航项文字默认省略号，不产生横向滚动；
+   确实溢出的项（JS 测量后标记 data-label-overflow）在悬浮/键盘聚焦时
+   以受控动画向左平移展示完整名称，结束后停在末尾，离开即复位。
+   文字不溢出时不标记，因此短文本不会出现动画。 */
+.app-nav-item-label {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.app-nav-item[data-label-overflow='true']:hover .app-nav-item-label,
+.app-nav-item[data-label-overflow='true']:focus-visible .app-nav-item-label {
+  animation: nav-label-reveal 3s var(--kdm-ease, ease) 0.2s forwards;
+  text-overflow: clip;
+}
+
+@keyframes nav-label-reveal {
+  from {
+    transform: translateX(0);
+  }
+
+  to {
+    transform: translateX(calc(-1 * var(--nav-label-shift, 0px)));
+  }
+}
+
+/* U06/B03：减少动态效果下停止滚动，完整名称仍由 title 与链接文本承担 */
+@media (prefers-reduced-motion: reduce) {
+  .app-nav-item[data-label-overflow='true']:hover .app-nav-item-label,
+  .app-nav-item[data-label-overflow='true']:focus-visible .app-nav-item-label {
+    animation: none;
+    text-overflow: ellipsis;
+  }
 }
 
 /* Demo「参考 03」实测字号 / 语言控件区：10px 8px 外边距、3px 4px 内边距、
@@ -597,11 +637,15 @@ body {
 }
 
 .app-user-card-info {
-  /* Demo 实测：昵称与角色文字在信息列内居中（角色胶囊宽度随文字收缩）。 */
+  /* Demo 实测：昵称与角色文字在信息列内居中（角色胶囊宽度随文字收缩）。
+     U07/B04：信息列为可收缩列（flex-basis 0），overflow hidden 形成裁切边界，
+     长昵称/长角色不再向外顶开头像与退出按钮。 */
   align-items: center;
   display: flex;
+  flex: 1 1 0;
   flex-direction: column;
   min-width: 0;
+  overflow: hidden;
 }
 
 .app-user-card-name {
@@ -610,6 +654,9 @@ body {
   font-weight: 700;
   /* 原型用户昵称 12px/700/16px（逐条复核报告 3.2 节） */
   line-height: 1.3333;
+  /* U07/B04：列内居中布局下 span 交叉轴尺寸为 fit-content，必须限宽，
+     否则长昵称的 nowrap 文本会把盒子撑到侧栏之外、越过头像与按钮 */
+  max-width: 100%;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -618,7 +665,16 @@ body {
 .app-user-card-role {
   color: var(--text-muted);
   font-size: 0.625rem;
-  margin-top: 2px;
+  /* U07/B04：长角色文案同样受裁切边界约束，不覆盖相邻元素 */
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* U07/B04/B05：退出入口不可收缩，头像列由 .user-avatar 的 flex: 0 0 auto 保证 */
+.app-user-card-actions {
+  flex: 0 0 auto;
 }
 
 .app-user-card-actions .ant-btn {
@@ -3567,8 +3623,12 @@ body {
 }
 
 .ai-panel-work-order-label {
-  color: var(--polish-text);
+  /* U03/E01：对齐 Demo（16px / 400 / 深墨色）——颜色取 --polish-ink，
+     字重回 400（原 600）；顶部 2px 内的位置差来自排版行高，
+     保持不动以免影响同排元素。 */
+  color: var(--polish-ink);
   font-size: 1rem !important;
+  font-weight: 400;
   grid-column: 1;
   grid-row: 1;
 }
@@ -6518,5 +6578,40 @@ body {
 
   .ant-btn:not(.ant-btn-icon-only) {
     white-space: normal;
+  }
+}
+
+/* U01/C01：二级管理员凭据重置弹窗的原因 TextArea。
+   antd v6 的 showCount 计数元素（.ant-input-data-count）为 absolute 定位、
+   bottom 取负的「字号 × 行高」，悬挂在输入框下方；不预留真实布局空间时会
+   压到 Modal footer 的「确认重置」按钮（1440×900 与 390×844 均实测重叠）。
+   此处按 wrapper 字号的 em 预留一行行高空间，随字号档位同步缩放；
+   不提高 z-index、不遮挡计数。 */
+.admin-level-two-reason-field .ant-input-textarea-show-count {
+  margin-block-end: 1.6em;
+}
+
+/* U08/D04：工单总结入口卡片在服务端资格确认后自动出现，
+   提供轻量上浮进入效果（仅 opacity/transform，不改布局与字体）；
+   减少动态效果下停止动画，卡片仍以最终态直接出现。 */
+.work-order-summary-entry-card {
+  animation: summary-entry-rise 0.3s var(--kdm-ease, ease);
+}
+
+@keyframes summary-entry-rise {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .work-order-summary-entry-card {
+    animation: none;
   }
 }

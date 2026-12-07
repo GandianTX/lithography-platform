@@ -251,6 +251,26 @@ describeRowModalSubmitGuard<{ accountId: number }>({
   titleOfRow: (row) => `重置密码：${row.nickname}`,
 });
 
+// U02/C03：启停弹窗的视觉与 DOM 顺序必须为「确认、取消」（原为 antd 默认的
+// 「取消、确认」）；重置弹窗维持默认顺序，不受本次修改影响。
+describe('启停弹窗的按钮顺序', () => {
+  it('footer 中「确认」出现在「取消」之前', () => {
+    render(
+      <AdminUserStatusModal submitting={false} row={ROW_A} onCancel={vi.fn()} onSubmit={vi.fn()} />,
+    );
+
+    const footer = document.querySelector('.ant-modal-footer');
+
+    expect(footer).not.toBeNull();
+
+    const buttons = Array.from(footer?.querySelectorAll('button') ?? []);
+    const texts = buttons.map((button) => button.textContent ?? '');
+
+    expect(texts[0]).toMatch(/^确\s*认$/);
+    expect(texts[1]).toMatch(/^取\s*消$/);
+  });
+});
+
 /**
  * 重置弹窗的确认语义：不收集密码、只提交目标 accountId。
  * 与上面的并发守卫分开描述，因为它们钉住的是不同的不变量。

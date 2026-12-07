@@ -1,6 +1,6 @@
 // src/features/auth-session/ui/logout-button.spec.tsx
 
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { ConfigProvider } from 'antd';
 import { MemoryRouter, Route, Routes } from 'react-router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -32,17 +32,55 @@ function renderLogoutRoute(iconOnly = false) {
   );
 }
 
+// 确认弹窗渲染在 portal 中：以 .ant-modal 容器作用域查找弹窗内按钮，
+// 避免与触发按钮（可访问名称同为「退出登录」）混淆。
+function getConfirmModal(): HTMLElement {
+  const modal = document.querySelector('.ant-modal');
+
+  if (!(modal instanceof HTMLElement)) {
+    throw new Error('logout confirm modal not rendered');
+  }
+
+  return modal;
+}
+
+async function openConfirmModal() {
+  fireEvent.click(screen.getByRole('button', { name: /退出登录/ }));
+
+  await waitFor(() => {
+    expect(screen.getByText('确认退出登录？')).toBeInTheDocument();
+  });
+
+  return getConfirmModal();
+}
+
 describe('LogoutButton', () => {
   afterEach(() => {
     cleanup();
     vi.clearAllMocks();
   });
 
-  it('服务端清除成功后清理本地会话并返回登录页', async () => {
+  it('点击退出先弹确认；取消不发起任何退出请求', async () => {
+    renderLogoutRoute();
+
+    const modal = await openConfirmModal();
+    // AntD 会在两个汉字按钮文字间自动插入空格（「取消」渲染为「取 消」）
+    fireEvent.click(within(modal).getByRole('button', { name: /^取\s*消$/ }));
+
+    // 取消语义：不发起退出请求，也不跳转登录页。
+    // （jsdom 中 Modal 关闭动画不结束，断言以退出链路语义为准。）
+    await waitFor(() => {
+      expect(mockedLogout).not.toHaveBeenCalled();
+    });
+    expect(screen.queryByText('login-page-marker')).not.toBeInTheDocument();
+  });
+
+  it('确认后服务端清除成功则清理本地会话并返回登录页', async () => {
     mockedLogout.mockResolvedValue('ok');
     renderLogoutRoute();
 
-    fireEvent.click(screen.getByRole('button', { name: /退出登录/ }));
+    const modal = await openConfirmModal();
+    fireEvent.click(within(modal).getByRole('button', { name: '退出登录' }));
 
     await waitFor(() => {
       expect(screen.getByText('login-page-marker')).toBeInTheDocument();
@@ -54,7 +92,8 @@ describe('LogoutButton', () => {
     mockedLogout.mockResolvedValue('sign-out-failed');
     renderLogoutRoute();
 
-    fireEvent.click(screen.getByRole('button', { name: /退出登录/ }));
+    const modal = await openConfirmModal();
+    fireEvent.click(within(modal).getByRole('button', { name: '退出登录' }));
 
     // 不跳转：新标签页仍可能恢复登录，不能假装已退出
     await waitFor(() => {
@@ -64,13 +103,17 @@ describe('LogoutButton', () => {
     expect(mockedLogout).toHaveBeenCalledTimes(1);
   });
 
-  it('重试态再次点击会重新发起退出', async () => {
+  it('重试态再次确认会重新发起退出', async () => {
     mockedLogout.mockResolvedValueOnce('sign-out-failed').mockResolvedValueOnce('ok');
     renderLogoutRoute();
 
-    fireEvent.click(screen.getByRole('button', { name: /退出登录/ }));
+    const modal = await openConfirmModal();
+    fireEvent.click(within(modal).getByRole('button', { name: '退出登录' }));
     const retryButton = await screen.findByRole('button', { name: /重试退出/ });
+
     fireEvent.click(retryButton);
+    const retryModal = getConfirmModal();
+    fireEvent.click(within(retryModal).getByRole('button', { name: /重试退出/ }));
 
     await waitFor(() => {
       expect(screen.getByText('login-page-marker')).toBeInTheDocument();
@@ -82,7 +125,8 @@ describe('LogoutButton', () => {
     mockedLogout.mockRejectedValue(new Error('clear failed'));
     renderLogoutRoute();
 
-    fireEvent.click(screen.getByRole('button', { name: /退出登录/ }));
+    const modal = await openConfirmModal();
+    fireEvent.click(within(modal).getByRole('button', { name: '退出登录' }));
 
     await waitFor(() => {
       expect(screen.getByText('login-page-marker')).toBeInTheDocument();
@@ -99,13 +143,14 @@ describe('LogoutButton', () => {
     );
     renderLogoutRoute();
 
-    const logoutButton = screen.getByRole('button', { name: /退出登录/ });
-    fireEvent.click(logoutButton);
+    const modal = await openConfirmModal();
+    const okButton = within(modal).getByRole('button', { name: '退出登录' });
+    fireEvent.click(okButton);
 
     await waitFor(() => {
-      expect(logoutButton).toHaveClass('ant-btn-loading');
+      expect(okButton).toHaveClass('ant-btn-loading');
     });
-    fireEvent.click(logoutButton);
+    fireEvent.click(okButton);
     expect(mockedLogout).toHaveBeenCalledTimes(1);
 
     resolveLogout('ok');
@@ -115,16 +160,18 @@ describe('LogoutButton', () => {
     });
   });
 
-  it('iconOnly 态：不渲染文字，可访问名称由 aria-label 提供，点击仍走退出链路', async () => {
+  it('iconOnly 态：圆形图标按钮不渲染文字，可访问名称由 aria-label 提供，确认后走退出链路', async () => {
     mockedLogout.mockResolvedValue('ok');
     renderLogoutRoute(true);
 
     const iconButton = screen.getByRole('button', { name: '退出登录' });
 
     expect(iconButton).toHaveTextContent('');
+    expect(iconButton).toHaveClass('ant-btn-circle');
     expect(screen.queryByText('退出登录')).not.toBeInTheDocument();
 
-    fireEvent.click(iconButton);
+    const modal = await openConfirmModal();
+    fireEvent.click(within(modal).getByRole('button', { name: '退出登录' }));
 
     await waitFor(() => {
       expect(screen.getByText('login-page-marker')).toBeInTheDocument();

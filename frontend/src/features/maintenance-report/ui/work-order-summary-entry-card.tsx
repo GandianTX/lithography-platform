@@ -25,7 +25,15 @@ type EntryState =
   | { kind: 'loading' }
   | { kind: 'ready'; entry: MyWorkOrderSummaryEntry };
 
-export function WorkOrderSummaryEntryCard({ repairRequestId }: { repairRequestId: number }) {
+export function WorkOrderSummaryEntryCard({
+  repairRequestId,
+  refreshToken = 0,
+}: {
+  repairRequestId: number;
+  /** U08/D02：页面装配层传入的窄刷新信号。仅由「结单成功 + 回读确认成功」链推进；
+   *  卡片在 token 变化时重新查询服务端资格，查询语义与首次一致（读请求，不重放结单）。 */
+  refreshToken?: number;
+}) {
   const { t } = useI18n();
   const navigate = useNavigate();
   const [state, setState] = useState<EntryState>({ kind: 'loading' });
@@ -41,9 +49,11 @@ export function WorkOrderSummaryEntryCard({ repairRequestId }: { repairRequestId
         if (!cancelled) setState({ kind: 'hidden' });
       });
     return () => {
+      // U08/D03：token 变化、工单切换或卸载时取消旧查询，
+      // 迟到的旧响应不会写进新上下文
       cancelled = true;
     };
-  }, [repairRequestId]);
+  }, [repairRequestId, refreshToken]);
 
   if (state.kind !== 'ready') {
     return null;
@@ -53,35 +63,38 @@ export function WorkOrderSummaryEntryCard({ repairRequestId }: { repairRequestId
   const isDraft = reportStatus === 'DRAFT' || reportStatus === 'RETURNED';
 
   return (
-    <Card
-      size="small"
-      title={t('maintenanceReport.summary.title')}
-      extra={
-        <Button
-          size="small"
-          type={reportStatus === null ? 'primary' : 'default'}
-          onClick={() => void navigate(`${WORK_ORDER_SUMMARIES_PATH}/${repairRequestId}`)}
-        >
-          {reportStatus === null
-            ? t('maintenanceReport.summary.start')
-            : isDraft
-              ? t('maintenanceReport.summary.resume')
-              : t('maintenanceReport.open')}
-        </Button>
-      }
-    >
-      <Space size="small" wrap>
-        <Tag>
-          {t('maintenanceReport.column.requestNo')}：{entry.requestNo}
-        </Tag>
-        {reportStatus === null ? (
-          <Tag color="blue">{t('maintenanceReport.draft.notStarted')}</Tag>
-        ) : isDraft ? (
-          <Tag color="gold">{t('maintenanceReport.status.DRAFT')}</Tag>
-        ) : (
-          <Tag color="blue">{t('maintenanceReport.status.SUBMITTED')}</Tag>
-        )}
-      </Space>
-    </Card>
+    /* U08/D04：入场动画类放在包裹层（antd 组件体不得挂 className） */
+    <div className="work-order-summary-entry-card">
+      <Card
+        size="small"
+        title={t('maintenanceReport.summary.title')}
+        extra={
+          <Button
+            size="small"
+            type={reportStatus === null ? 'primary' : 'default'}
+            onClick={() => void navigate(`${WORK_ORDER_SUMMARIES_PATH}/${repairRequestId}`)}
+          >
+            {reportStatus === null
+              ? t('maintenanceReport.summary.start')
+              : isDraft
+                ? t('maintenanceReport.summary.resume')
+                : t('maintenanceReport.open')}
+          </Button>
+        }
+      >
+        <Space size="small" wrap>
+          <Tag>
+            {t('maintenanceReport.column.requestNo')}：{entry.requestNo}
+          </Tag>
+          {reportStatus === null ? (
+            <Tag color="blue">{t('maintenanceReport.draft.notStarted')}</Tag>
+          ) : isDraft ? (
+            <Tag color="gold">{t('maintenanceReport.status.DRAFT')}</Tag>
+          ) : (
+            <Tag color="blue">{t('maintenanceReport.status.SUBMITTED')}</Tag>
+          )}
+        </Space>
+      </Card>
+    </div>
   );
 }

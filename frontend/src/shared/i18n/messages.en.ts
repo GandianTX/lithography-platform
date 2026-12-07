@@ -155,6 +155,14 @@ export const EN_MESSAGES = {
   'language.switchToEnglish': 'Switch to English',
   'language.switchToChinese': 'Switch to Chinese',
   'layout.brand': 'Lithography Service Platform',
+  // 侧栏品牌专用键（U06/B01）：英文侧栏主标题仅显示 Lithography，
+  // 完整品牌名（layout.brand）仍用于登录/注册页与页面标题，不受影响。
+  'layout.sidebarBrandName': 'Lithography',
+  'layout.logoutConfirmTitle': 'Sign out of the platform?',
+  'layout.logoutConfirmDescription':
+    'Signing out clears the current session and returns you to the sign-in page.',
+  'layout.logoutConfirmOk': 'Sign out',
+  'layout.logoutConfirmCancel': 'Cancel',
   'layout.aiEntry': 'Open AI assistant',
   'layout.role.CUSTOMER': 'Customer',
   'layout.role.ENGINEER': 'Engineer',

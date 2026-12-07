@@ -18,7 +18,7 @@
  */
 
 import { useEffect } from 'react';
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { EngineerRepairRequestDetailPage } from './index';
@@ -59,19 +59,43 @@ vi.mock('@/features/repair-request', async (importOriginal) => {
 
   function PanelStub(props: {
     canHandleAsEngineer: boolean;
+    onClosureReadbackConfirmed?: () => void;
     requestId: number | null;
     scopeKey?: string;
   }) {
-    const { canHandleAsEngineer, requestId, scopeKey } = props;
+    const { canHandleAsEngineer, onClosureReadbackConfirmed, requestId, scopeKey } = props;
     // 仅在挂载/身份变化时记录：key 变化触发重挂载，log 长度即可区分重建与复用
     useEffect(() => {
       panelMountLog.push({ canHandleAsEngineer, requestId, scopeKey });
     }, [canHandleAsEngineer, requestId, scopeKey]);
 
-    return null;
+    // U08/D02 接线验证入口：模拟「结单成功 + 回读确认成功」的既有链路通知
+    return (
+      <button onClick={() => onClosureReadbackConfirmed?.()} type="button">
+        closure-readback-confirmed-trigger
+      </button>
+    );
   }
 
   return { ...actual, EngineerRepairRequestDetailPanel: PanelStub };
+});
+
+// 总结入口卡片同样只 mock 公开 barrel 出口：记录页面传入的 refreshToken 与挂载代次
+const cardMountLog: Array<{ refreshToken: number; repairRequestId: number }> = [];
+vi.mock('@/features/maintenance-report', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@/features/maintenance-report')>();
+
+  function CardStub(props: { refreshToken?: number; repairRequestId: number }) {
+    const { refreshToken = 0, repairRequestId } = props;
+
+    useEffect(() => {
+      cardMountLog.push({ refreshToken, repairRequestId });
+    }, [refreshToken, repairRequestId]);
+
+    return null;
+  }
+
+  return { ...actual, WorkOrderSummaryEntryCard: CardStub };
 });
 
 type SessionRole = 'CUSTOMER' | 'ENGINEER' | 'SUPER_ADMIN';
@@ -89,6 +113,7 @@ function setRouteParam(requestId: string | undefined) {
 
 beforeEach(() => {
   panelMountLog.length = 0;
+  cardMountLog.length = 0;
   navigateMock.mockReset();
   useParamsMock.mockReset();
   authSessionViewMock.mockReset();
@@ -198,5 +223,59 @@ describe('页面接线：scopeKey 取账号 + 会话代次', () => {
       { canHandleAsEngineer: true, requestId: 21, scopeKey: '900101:7' },
       { canHandleAsEngineer: true, requestId: 21, scopeKey: '900101:8' },
     ]);
+  });
+});
+
+// U08/D02–D03：结单后总结入口的窄刷新信号与卡片实例隔离
+describe('页面接线：结单回读确认 → 总结入口刷新信号', () => {
+  it('回读确认通知推进 refreshToken，总结入口无需页面刷新即可重查资格', () => {
+    setRole('ENGINEER');
+    setRouteParam('21');
+
+    render(<EngineerRepairRequestDetailPage />);
+
+    expect(cardMountLog).toEqual([{ refreshToken: 0, repairRequestId: 21 }]);
+
+    // 模拟既有链路：结单 mutation 成功 + 详情回读确认成功
+    fireEvent.click(screen.getByRole('button', { name: 'closure-readback-confirmed-trigger' }));
+
+    // 卡片收到推进后的 token：由卡片自身重新查询服务端资格（读请求）
+    expect(cardMountLog).toEqual([
+      { refreshToken: 0, repairRequestId: 21 },
+      { refreshToken: 1, repairRequestId: 21 },
+    ]);
+  });
+
+  it('会话代次变化时总结入口实例重建，旧会话的刷新信号与查询不进入新上下文', () => {
+    setRole('ENGINEER');
+    setRouteParam('21');
+
+    const { rerender } = render(<EngineerRepairRequestDetailPage />);
+
+    fireEvent.click(screen.getByRole('button', { name: 'closure-readback-confirmed-trigger' }));
+    expect(cardMountLog).toEqual([
+      { refreshToken: 0, repairRequestId: 21 },
+      { refreshToken: 1, repairRequestId: 21 },
+    ]);
+
+    // 同账号新会话：卡片 key 含 sessionScopeKey，实例重建并重新查询；
+    // 页面级 token 状态延续但新实例挂载即查询，旧查询随旧实例卸载被取消
+    sessionIdentityMock.mockReturnValue({ accountId: 900101, epoch: 8 });
+    rerender(<EngineerRepairRequestDetailPage />);
+
+    expect(cardMountLog).toEqual([
+      { refreshToken: 0, repairRequestId: 21 },
+      { refreshToken: 1, repairRequestId: 21 },
+      { refreshToken: 1, repairRequestId: 21 },
+    ]);
+  });
+
+  it('非工程师（SUPER_ADMIN/CUSTOMER）不装配总结入口', () => {
+    setRole('SUPER_ADMIN');
+    setRouteParam('21');
+
+    render(<EngineerRepairRequestDetailPage />);
+
+    expect(cardMountLog).toEqual([]);
   });
 });
