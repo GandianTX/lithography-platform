@@ -392,7 +392,8 @@ describe('WorkOrderSummaryReviewPage（只读核对，一次正式提交）', ()
         false,
       );
     });
-    fireEvent.click(screen.getByRole('button', { name: '正式提交' }));
+    // 正式提交需在确认弹窗再点一次（与页面按钮同名）
+    await clickSubmitAndConfirm();
     await waitFor(() => {
       expect(submitReportMock).toHaveBeenCalledTimes(1);
     });
@@ -429,7 +430,7 @@ describe('WorkOrderSummaryReviewPage（只读核对，一次正式提交）', ()
         false,
       );
     });
-    fireEvent.click(screen.getByRole('button', { name: '正式提交' }));
+    await clickSubmitAndConfirm();
     await waitFor(() => {
       expect(submitReportMock).toHaveBeenCalledTimes(1);
     });
@@ -457,7 +458,7 @@ describe('WorkOrderSummaryReviewPage（只读核对，一次正式提交）', ()
         false,
       );
     });
-    fireEvent.click(screen.getByRole('button', { name: '正式提交' }));
+    await clickSubmitAndConfirm();
     await waitFor(() => {
       expect(submitReportMock).toHaveBeenCalledTimes(1);
     });

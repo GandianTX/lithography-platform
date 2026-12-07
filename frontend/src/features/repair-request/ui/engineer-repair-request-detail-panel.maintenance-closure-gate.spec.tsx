@@ -11,11 +11,12 @@
  * - 空白 v0 未修改 → 不拦截，可用版本 0 结单。
  */
 
+import { type ReactElement, useState } from 'react';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { translate } from '@/shared/i18n';
+import { createTranslator, I18nContext, translate } from '@/shared/i18n';
 
 import { resetRepairRequestClosureBarriersForTests } from '../application/repair-request-closure-barrier';
 import type {
@@ -255,12 +256,21 @@ describe('维修记录草稿门禁：编辑已有记录', () => {
   }, 15_000);
 });
 
-describe('结单缺项提示：沿用现有 Alert 显示后端缺项清单', () => {
-  const MISSING_FACTS_MESSAGE =
-    '维修记录缺少必填内容，请补齐并保存后再结单：维修日期、排查步骤（至少一条）';
-  const CLOSE_SUCCESS_TEXT = '工单已结单，过程与回复已转为只读。';
+describe('结单缺项提示：结构化缺项键本地化（中英文逐项可读）', () => {
+  const CLOSE_SUCCESS_TEXT = translate('zh-CN', 'p07.process.closedReadOnly');
+  const ZH_MISSING_TITLE = translate('zh-CN', 'p07.close.missingTitle');
+  const ZH_MISSING_DATE = translate('zh-CN', 'maintenanceReport.field.maintenanceDate');
+  const ZH_MISSING_STEPS = translate('zh-CN', 'p07.close.missingSteps');
 
-  it('同时缺日期和步骤：两项都在现有错误提示里可见，不误报结单成功，可回原编辑器补填后结单', async () => {
+  /** 同时缺日期与步骤的生产形态拒绝（只带白名单缺项键，不带调试字段） */
+  const MISSING_DATE_AND_STEPS: CloseRepairRequestResult = {
+    ok: false,
+    reason: 'invalid-input',
+    message: '维修记录缺少必填内容，请补齐并保存后再结单：维修日期、排查步骤（至少一条）',
+    missingMaintenanceFactKeys: ['maintenanceDate', 'steps'],
+  };
+
+  it('中文：同时缺日期和步骤时两项逐项可见，不误报结单成功，可回原编辑器补填后结单', async () => {
     fetchMock
       .mockResolvedValueOnce(detailOk(EMPTY_DETAIL))
       .mockResolvedValueOnce(detailOk(SAVED_DETAIL))
@@ -272,9 +282,7 @@ describe('结单缺项提示：沿用现有 Alert 显示后端缺项清单', () 
         }),
       );
     saveMaintenanceMock.mockResolvedValue(SAVE_OK);
-    closeMock
-      .mockResolvedValueOnce({ ok: false, reason: 'invalid-input', message: MISSING_FACTS_MESSAGE })
-      .mockResolvedValueOnce(CLOSE_OK);
+    closeMock.mockResolvedValueOnce(MISSING_DATE_AND_STEPS).mockResolvedValueOnce(CLOSE_OK);
 
     renderPanel();
     // v0 空白记录：编辑器直接可用（无需先点编辑）
@@ -288,10 +296,10 @@ describe('结单缺项提示：沿用现有 Alert 显示后端缺项清单', () 
 
     // 结单请求已发出但被服务端拒绝：缺项清单完整显示，未显示成功
     await waitFor(() => expect(closeMock).toHaveBeenCalledTimes(1));
-    expect(await screen.findByText(MISSING_FACTS_MESSAGE)).toBeTruthy();
-    // 两项分别可见（排查步骤一项按后端实际规则描述，不虚指 INITIAL 面板）
-    expect(document.body.textContent).toContain('维修日期');
-    expect(document.body.textContent).toContain('排查步骤（至少一条）');
+    expect(await screen.findByText(ZH_MISSING_TITLE)).toBeTruthy();
+    // 两项分别可见（排查步骤一项按实际规则描述，不虚指 INITIAL 面板）
+    expect(screen.getAllByText(ZH_MISSING_DATE).length).toBeGreaterThan(0);
+    expect(screen.getByText(ZH_MISSING_STEPS)).toBeTruthy();
     expect(screen.queryByText(CLOSE_SUCCESS_TEXT)).toBeNull();
     expect(closeMock).toHaveBeenNthCalledWith(
       1,
@@ -328,6 +336,93 @@ describe('结单缺项提示：沿用现有 Alert 显示后端缺项清单', () 
     // 结单成功后详情回读转为只读：结单分区卸载、状态显示已结单
     await waitFor(() => expect(screen.queryByRole('button', { name: /^结\s*单$/ })).toBeNull());
     expect((await screen.findAllByText('已结单')).length).toBeGreaterThan(0);
+  }, 20_000);
+
+  it('英文：同样的缺项逐项显示英文，不回落中文文案', async () => {
+    fetchMock.mockResolvedValue(detailOk(EMPTY_DETAIL));
+    closeMock.mockResolvedValueOnce(MISSING_DATE_AND_STEPS);
+
+    const t = createTranslator('en');
+    render(
+      <I18nContext.Provider value={{ language: 'en', setLanguage: vi.fn(), t }}>
+        <MemoryRouter>
+          <EngineerRepairRequestDetailPanel canHandleAsEngineer={true} requestId={21} />
+        </MemoryRouter>
+      </I18nContext.Provider>,
+    );
+
+    expect(
+      await screen.findByPlaceholderText(t('maintenance.supplementaryNotePlaceholder')),
+    ).toBeTruthy();
+    // 处理结果下拉（结单区最后一个 combobox）选英文「Fault fixed」
+    const comboboxes = screen.getAllByRole('combobox');
+    fireEvent.mouseDown(comboboxes[comboboxes.length - 1]);
+    fireEvent.click(await screen.findByText(t('status.handlingResult.FIXED')));
+    fireEvent.click(screen.getByRole('button', { name: t('p07.process.closeButton') }));
+    await act(async () => {
+      fireEvent.click(await screen.findByRole('button', { name: t('p07.process.closeAction') }));
+    });
+
+    await waitFor(() => expect(closeMock).toHaveBeenCalledTimes(1));
+    expect(await screen.findByText(t('p07.close.missingTitle'))).toBeTruthy();
+    expect(
+      screen.getAllByText(t('maintenanceReport.field.maintenanceDate')).length,
+    ).toBeGreaterThan(0);
+    expect(screen.getByText(t('p07.close.missingSteps'))).toBeTruthy();
+    // 不残留中文标题/中文缺项
+    expect(screen.queryByText(ZH_MISSING_TITLE)).toBeNull();
+    expect(screen.queryByText(ZH_MISSING_STEPS)).toBeNull();
+  }, 20_000);
+
+  it('提示已显示时切换语言：缺项改按新语言展示，编辑内容不丢', async () => {
+    fetchMock.mockResolvedValue(detailOk(EMPTY_DETAIL));
+    closeMock.mockResolvedValueOnce(MISSING_DATE_AND_STEPS);
+
+    function LanguageSwitchHarness(): ReactElement {
+      const [language, setLanguage] = useState<'zh-CN' | 'en'>('zh-CN');
+      return (
+        <I18nContext.Provider
+          value={{
+            language,
+            setLanguage: (next) => setLanguage(next === 'en' ? 'en' : 'zh-CN'),
+            t: createTranslator(language),
+          }}
+        >
+          <MemoryRouter>
+            <EngineerRepairRequestDetailPanel canHandleAsEngineer={true} requestId={21} />
+          </MemoryRouter>
+          <button onClick={() => setLanguage('en')} type="button">
+            switch-to-en
+          </button>
+        </I18nContext.Provider>
+      );
+    }
+
+    render(<LanguageSwitchHarness />);
+
+    expect(await screen.findByPlaceholderText(NOTE_PLACEHOLDER)).toBeTruthy();
+    await selectHandlingResult();
+    clickCloseButton();
+    await act(async () => {
+      fireEvent.click(await screen.findByRole('button', { name: '确认结单' }));
+    });
+
+    expect(await screen.findByText(ZH_MISSING_TITLE)).toBeTruthy();
+
+    // 补填但不保存：语言切换不得清掉编辑器状态（含未保存输入）
+    const dateInput = document.querySelector('input[type="date"]') as HTMLInputElement | null;
+    expect(dateInput).not.toBeNull();
+    fireEvent.change(dateInput as HTMLInputElement, { target: { value: '2026-11-20' } });
+
+    fireEvent.click(screen.getByRole('button', { name: 'switch-to-en' }));
+
+    // 缺项提示改按英文渲染，中文标题/缺项不残留
+    expect(await screen.findByText(translate('en', 'p07.close.missingTitle'))).toBeTruthy();
+    expect(screen.getByText(translate('en', 'p07.close.missingSteps'))).toBeTruthy();
+    expect(screen.queryByText(ZH_MISSING_TITLE)).toBeNull();
+    // 编辑器未保存的日期保留（页面与编辑状态不因切换语言重挂载）
+    const dateInputAfter = document.querySelector('input[type="date"]') as HTMLInputElement | null;
+    expect(dateInputAfter?.value).toBe('2026-11-20');
   }, 20_000);
 });
 

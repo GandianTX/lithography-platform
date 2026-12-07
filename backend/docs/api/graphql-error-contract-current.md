@@ -38,6 +38,24 @@
 - Do not require frontend to inspect `JWT_TOKEN_INVALID`, `JWT_TOKEN_EXPIRED`, `JWT_AUTHENTICATION_FAILED`, or similar detail codes to decide refresh/logout behavior.
 - Do not document endpoint-specific auth handling that asks frontend to branch on `extensions.errorCode` in production.
 
+## Whitelisted Structured Business Details
+
+- `extensions.details` on a `DomainError` is hidden in production by default.
+- A business error may opt in to a **fixed, key-scoped** production detail when the
+  frontend needs structured data it must localize and free text cannot carry it.
+  This requires an explicit registration in the exception filter allowlist and an
+  entry in the endpoint's `docs/api/*-current.md`.
+- Only the registered keys are projected in production, and only values from that
+  key's fixed set are copied out: unknown values, non-string items and free text are
+  dropped, duplicates are removed with first-occurrence order kept, and keys not in
+  the registration (for example `requestId`) never leave the server.
+- Currently registered: `REPAIR_REQUEST_MAINTENANCE_FACTS_INCOMPLETE` →
+  `details.missingFields` limited to `customerFactoryName`, `maintenanceDate`,
+  `equipmentModel`, `handlingResult`, `steps`, `faults`
+  (see `docs/api/repair-request-current.md`).
+- The detail is optional display data, never a branching signal; frontend must keep
+  working when it is absent (fallback to the business message or a generic prompt).
+
 ## Review Checklist
 
 - Does the changed GraphQL path still expose auth/session failure through `extensions.code === 'UNAUTHENTICATED'`?

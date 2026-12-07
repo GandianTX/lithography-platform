@@ -389,7 +389,7 @@ describe('CloseRepairRequestUsecase 结单前维修事实完整性（与正式�
     const { usecase, repairRequestService } = makeUsecase({ maintenanceQueryService });
 
     await expect(usecase.execute(command())).rejects.toMatchObject({
-      code: REPAIR_REQUEST_ERROR.INVALID_PARAMS,
+      code: REPAIR_REQUEST_ERROR.MAINTENANCE_FACTS_INCOMPLETE,
       message: '维修记录缺少必填内容，请补齐并保存后再结单：维修日期、排查步骤（至少一条）',
       details: { requestId, missingFields: ['maintenanceDate', 'steps'] },
     });
@@ -403,7 +403,7 @@ describe('CloseRepairRequestUsecase 结单前维修事实完整性（与正式�
     const { usecase, repairRequestService } = makeUsecase({ maintenanceQueryService });
 
     await expect(usecase.execute(command())).rejects.toMatchObject({
-      code: REPAIR_REQUEST_ERROR.INVALID_PARAMS,
+      code: REPAIR_REQUEST_ERROR.MAINTENANCE_FACTS_INCOMPLETE,
       message: '维修记录缺少必填内容，请补齐并保存后再结单：故障记录（至少一条）',
       details: { missingFields: ['faults'] },
     });
@@ -444,7 +444,7 @@ describe('CloseRepairRequestUsecase 结单前维修事实完整性（与正式�
     });
 
     await expect(usecase.execute(command())).rejects.toMatchObject({
-      code: REPAIR_REQUEST_ERROR.INVALID_PARAMS,
+      code: REPAIR_REQUEST_ERROR.MAINTENANCE_FACTS_INCOMPLETE,
       message: '维修记录缺少必填内容，请补齐并保存后再结单：客户厂家',
     });
     expect(repairRequestService.closeRequest).not.toHaveBeenCalled();

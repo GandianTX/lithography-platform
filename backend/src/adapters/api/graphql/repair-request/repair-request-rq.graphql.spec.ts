@@ -176,6 +176,8 @@ describe('PR#20 RQ 定向验收：GraphQL Resolver + 真实业务用例（仓储
   const userInfoFindOne = jest.fn();
 
   let inTransaction = false;
+  // 过滤器在 catch 时读取 NODE_ENV：用可变持有者，使同一应用可分别验证非生产与生产口径
+  let filterNodeEnv = 'test';
   let transactionContext: PersistenceTransactionContext;
   let accountQueryService: AccountQueryService;
 
@@ -211,7 +213,9 @@ describe('PR#20 RQ 定向验收：GraphQL Resolver + 真实业务用例（仓储
         {
           provide: GqlAllExceptionsFilter,
           useFactory: () =>
-            new GqlAllExceptionsFilter({ get: () => 'test' } as unknown as ConfigService),
+            new GqlAllExceptionsFilter({
+              get: () => filterNodeEnv,
+            } as unknown as ConfigService),
         },
         { provide: APP_FILTER, useExisting: GqlAllExceptionsFilter },
         { provide: AccountQueryService, useValue: accountQueryService },
@@ -313,6 +317,7 @@ describe('PR#20 RQ 定向验收：GraphQL Resolver + 真实业务用例（仓储
     jest.clearAllMocks();
     savedEngineerNames.length = 0;
     inTransaction = false;
+    filterNodeEnv = 'test';
 
     findProcessWriteTargetForUpdate.mockResolvedValue(writeTarget());
     findSnapshotById.mockResolvedValue({
@@ -435,6 +440,11 @@ describe('PR#20 RQ 定向验收：GraphQL Resolver + 真实业务用例（仓储
       expect(response.body.errors[0].message).toContain('维修日期');
       expect(response.body.errors[0].message).toContain('排查步骤');
       expect(response.body.errors[0].message).toContain('故障记录（至少一条）');
+      // 结单专用结构化缺项：只含固定字段键，前端据此本地化（不解析中文文案）
+      expect(response.body.errors[0].extensions.details).toEqual({
+        requestId: REQUEST_ID,
+        missingFields: ['maintenanceDate', 'steps', 'faults'],
+      });
       expect(closeRequest).not.toHaveBeenCalled();
     });
 
@@ -461,6 +471,67 @@ describe('PR#20 RQ 定向验收：GraphQL Resolver + 真实业务用例（仓储
       expect(message).not.toContain('故障记录');
       // 前端展示取 extensions.errorMessage（生产模式同样保留）
       expect(response.body.errors[0].extensions.errorMessage).toBe(message);
+      // 结构化缺项与文案顺序一致：同次列出两项
+      expect(response.body.errors[0].extensions.details.missingFields).toEqual([
+        'maintenanceDate',
+        'steps',
+      ]);
+      expect(closeRequest).not.toHaveBeenCalled();
+    });
+
+    it('多项同时缺失：缺项键按 core 固定顺序一次返回，只含白名单键', async () => {
+      // 客户公司/机型事实缺失 + 维修日期/步骤/故障面板缺失（处理结果由入参强制提供）
+      findSnapshotById.mockResolvedValue({
+        id: REQUEST_ID,
+        requestNo: 'RR-2026-0001',
+        customerOrganizationId: null,
+        equipmentModelId: null,
+      });
+      findRecord.mockResolvedValue(null);
+      listSteps.mockResolvedValue([]);
+      listFaultPanels.mockResolvedValue([]);
+
+      const response = await post(CLOSE_MUTATION, {
+        input: { requestId: REQUEST_ID, handlingResult: 'FIXED', maintenanceVersionNo: 4 },
+      }).expect(200);
+
+      const details = response.body.errors[0].extensions.details;
+      expect(details.missingFields).toEqual([
+        'customerFactoryName',
+        'maintenanceDate',
+        'equipmentModel',
+        'steps',
+        'faults',
+      ]);
+      // 只含 core 白名单键，不含未知字段或自由文本
+      expect(details.missingFields).not.toContain('handlingResult'); // 入参强制提供
+      expect(closeRequest).not.toHaveBeenCalled();
+    });
+
+    it('生产模式：details 只投影 missingFields，requestId 不外发，业务码与文案保留', async () => {
+      filterNodeEnv = 'production';
+      findRecord.mockResolvedValue({
+        maintenanceDate: null,
+        engineerName: null,
+        resetResult: null,
+        supplementaryNote: null,
+        versionNo: 4,
+        attachment: null,
+      });
+      listSteps.mockResolvedValue([]);
+
+      const response = await post(CLOSE_MUTATION, {
+        input: { requestId: REQUEST_ID, handlingResult: 'FIXED', maintenanceVersionNo: 4 },
+      }).expect(200);
+
+      const extensions = response.body.errors[0].extensions;
+      expect(extensions).toMatchObject({
+        code: 'BAD_USER_INPUT',
+        errorCode: 'REPAIR_REQUEST_MAINTENANCE_FACTS_INCOMPLETE',
+        details: { missingFields: ['maintenanceDate', 'steps'] },
+      });
+      expect(extensions.details).not.toHaveProperty('requestId');
+      expect(extensions.errorMessage).toContain('维修日期');
       expect(closeRequest).not.toHaveBeenCalled();
     });
 

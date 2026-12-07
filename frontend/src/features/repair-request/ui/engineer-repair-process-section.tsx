@@ -33,6 +33,7 @@ import type {
   RepairRequestHandlingResult,
 } from '../infrastructure/engineer-repair-request.types';
 
+import { CLOSE_MISSING_FACT_LABEL_KEY } from './close-missing-fact-labels';
 import { RepairProcessEntryView } from './repair-process-entry-view';
 
 /** 五项处理结果文案与管理员侧共用 shared 真源，避免两套中文全称 */
@@ -202,6 +203,26 @@ function CloseFeedbackAlert({
         showIcon
         title={result.message}
         type="warning"
+      />
+    );
+  }
+  // 结单缺项：按服务端白名单键逐项本地化；渲染期取词条，切换语言不残留旧文案
+  if (result.missingMaintenanceFactKeys && result.missingMaintenanceFactKeys.length > 0) {
+    return (
+      <Alert
+        description={
+          <div>
+            <div>{t('p07.close.missingHint')}</div>
+            <ul className="mt-2 mb-0 list-disc pl-5">
+              {result.missingMaintenanceFactKeys.map((key) => (
+                <li key={key}>{t(CLOSE_MISSING_FACT_LABEL_KEY[key])}</li>
+              ))}
+            </ul>
+          </div>
+        }
+        showIcon
+        title={t('p07.close.missingTitle')}
+        type="error"
       />
     );
   }

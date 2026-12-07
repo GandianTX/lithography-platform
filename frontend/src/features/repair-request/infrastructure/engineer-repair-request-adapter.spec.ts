@@ -17,6 +17,8 @@ import { GraphQLIngressError } from '@/shared/graphql';
 import * as sharedHttp from '@/shared/http';
 import { translate } from '@/shared/i18n';
 
+import { CLOSE_MISSING_FACT_LABEL_KEY } from '../ui/close-missing-fact-labels';
+
 import type {
   EngineerRepairListScope,
   RepairRequestDetailDTO,
@@ -131,6 +133,7 @@ function buildDomainIngressError(options: {
   code: string;
   errorCode?: string;
   errorMessage?: string;
+  details?: Record<string, unknown>;
 }) {
   const extensions: Record<string, unknown> = { code: options.code };
   if (options.errorCode !== undefined) {
@@ -138,6 +141,9 @@ function buildDomainIngressError(options: {
   }
   if (options.errorMessage !== undefined) {
     extensions.errorMessage = options.errorMessage;
+  }
+  if (options.details !== undefined) {
+    extensions.details = options.details;
   }
 
   return new GraphQLIngressError({
@@ -836,6 +842,109 @@ describe('closeRepairRequest', () => {
       ok: false,
       reason: 'invalid-input',
       message: backendMessage,
+    });
+  });
+
+  it('生产形态的缺项拒绝：只凭 code/errorMessage/details.missingFields（无调试字段）即可取出缺项键', async () => {
+    // 生产响应形状：没有 requestId、没有更多 details 键，errorCode 也可能被省略
+    executeGraphQLMock.mockRejectedValue(
+      buildDomainIngressError({
+        code: 'BAD_USER_INPUT',
+        errorMessage: '维修记录缺少必填内容，请补齐并保存后再结单：维修日期、排查步骤（至少一条）',
+        details: { missingFields: ['maintenanceDate', 'steps'] },
+      }),
+    );
+
+    await expect(
+      closeRepairRequest({
+        requestId: 21,
+        handlingResult: 'FIXED',
+        closureReason: null,
+        maintenanceVersionNo: 3,
+      }),
+    ).resolves.toEqual({
+      ok: false,
+      reason: 'invalid-input',
+      message: '维修记录缺少必填内容，请补齐并保存后再结单：维修日期、排查步骤（至少一条）',
+      missingMaintenanceFactKeys: ['maintenanceDate', 'steps'],
+    });
+  });
+
+  it('生产形态缺项键可本地化为中英文（不依赖 errorCode 与调试字段）', async () => {
+    executeGraphQLMock.mockRejectedValue(
+      buildDomainIngressError({
+        code: 'BAD_USER_INPUT',
+        // 生产响应可能省略 errorCode；这里刻意不传
+        errorMessage: '维修记录缺少必填内容，请补齐并保存后再结单：维修日期、排查步骤（至少一条）',
+        details: { missingFields: ['maintenanceDate', 'steps'] },
+      }),
+    );
+
+    const result = await closeRepairRequest({
+      requestId: 21,
+      handlingResult: 'FIXED',
+      closureReason: null,
+      maintenanceVersionNo: 3,
+    });
+
+    expect(result.ok).toBe(false);
+    if (result.ok) {
+      throw new Error('unreachable');
+    }
+    const keys = result.missingMaintenanceFactKeys ?? [];
+    expect(keys).toEqual(['maintenanceDate', 'steps']);
+    expect(keys.map((key) => translate('zh-CN', CLOSE_MISSING_FACT_LABEL_KEY[key]))).toEqual([
+      '维修日期',
+      '排查步骤（至少一条）',
+    ]);
+    expect(keys.map((key) => translate('en', CLOSE_MISSING_FACT_LABEL_KEY[key]))).toEqual([
+      'Maintenance date',
+      'Troubleshooting step (at least one)',
+    ]);
+  });
+
+  it('缺项键去重保序并丢弃未知键；无结构化缺项时不带该字段（退回 message）', async () => {
+    executeGraphQLMock.mockRejectedValueOnce(
+      buildDomainIngressError({
+        code: 'BAD_USER_INPUT',
+        errorMessage: '受控文案',
+        details: { missingFields: ['faults', 'notARealKey', 'faults', 42, 'steps'] },
+      }),
+    );
+
+    await expect(
+      closeRepairRequest({
+        requestId: 21,
+        handlingResult: 'FIXED',
+        closureReason: null,
+        maintenanceVersionNo: 3,
+      }),
+    ).resolves.toEqual({
+      ok: false,
+      reason: 'invalid-input',
+      message: '受控文案',
+      missingMaintenanceFactKeys: ['faults', 'steps'],
+    });
+
+    executeGraphQLMock.mockRejectedValueOnce(
+      buildDomainIngressError({
+        code: 'BAD_USER_INPUT',
+        errorMessage: '受控文案',
+        details: { missingFields: 'not-an-array' },
+      }),
+    );
+
+    await expect(
+      closeRepairRequest({
+        requestId: 21,
+        handlingResult: 'FIXED',
+        closureReason: null,
+        maintenanceVersionNo: 3,
+      }),
+    ).resolves.toEqual({
+      ok: false,
+      reason: 'invalid-input',
+      message: '受控文案',
     });
   });
 });

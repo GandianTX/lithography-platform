@@ -213,8 +213,11 @@ export class CloseRepairRequestUsecase {
   /**
    * 结单前完整性校验：与正式提交工单维修总结共用 core 纯规则。
    *
-   * 存在多个缺项时一次列出全部（而不是逐个报错）；错误码沿用 INVALID_PARAMS，
-   * 经既有 GraphQL 错误链在生产模式同样可见缺项清单。保存维修记录不经过本校验。
+   * 存在多个缺项时一次列出全部（而不是逐个报错）；错误码是结单专用的
+   * `MAINTENANCE_FACTS_INCOMPLETE`（对外大类仍为 BAD_USER_INPUT），
+   * `details.missingFields` 只含 core 固定字段键白名单，生产响应按该白名单
+   * 投影后外发，前端据此本地化逐项展示；中文 message 仅作日志与非 UI 兜底。
+   * 保存维修记录不经过本校验。
    */
   private assertMaintenanceFactsComplete(
     facts: ClosureMaintenanceFacts,
@@ -234,7 +237,7 @@ export class CloseRepairRequestUsecase {
       return;
     }
     throw new DomainError(
-      REPAIR_REQUEST_ERROR.INVALID_PARAMS,
+      REPAIR_REQUEST_ERROR.MAINTENANCE_FACTS_INCOMPLETE,
       `维修记录缺少必填内容，请补齐并保存后再结单：${missing
         .map((field) => MAINTENANCE_FACT_LABEL[field])
         .join('、')}`,

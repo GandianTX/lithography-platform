@@ -2741,6 +2741,11 @@ export const ZH_CN_MESSAGES = {
   'p07.close.insufficientPermission': '当前账号无权结单',
   'p07.close.invalidInput': '结单信息无效，请检查后重试',
   'p07.close.failed': '结单失败，请稍后重试',
+  // 结单缺项：缺项键本地化（键与后端 core 白名单同源，不解析后端中文文案）
+  'p07.close.missingTitle': '结单前请补齐维修记录',
+  'p07.close.missingHint': '以下必填内容尚未保存，请补齐并保存后再结单。',
+  'p07.close.missingSteps': '排查步骤（至少一条）',
+  'p07.close.missingFaults': '故障记录（至少一条）',
   'p07.upload.invalidInput': '上传内容不符合要求，请检查后重试',
   'p07.upload.fileTooLarge': '原件超过大小限制',
   'p07.upload.fileTypeNotAllowed': '不允许上传该类型的原件',

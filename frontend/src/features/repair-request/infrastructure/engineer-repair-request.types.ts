@@ -496,9 +496,30 @@ export type CloseRepairRequestFailureReason =
   | 'invalid-input'
   | 'close-failed';
 
+/**
+ * 结单缺项字段键：与后端 core 的维修事实白名单同源（顺序即后端返回顺序）。
+ * 前端只做「键 → 本地化文案」映射，不解析后端中文文案，也不依赖 errorCode。
+ */
+export type CloseMissingMaintenanceFactKey =
+  | 'customerFactoryName'
+  | 'maintenanceDate'
+  | 'equipmentModel'
+  | 'handlingResult'
+  | 'steps'
+  | 'faults';
+
 export type CloseRepairRequestResult =
   | { ok: true; closure: RepairRequestClosure }
-  | { ok: false; reason: CloseRepairRequestFailureReason; message: string };
+  | {
+      ok: false;
+      reason: CloseRepairRequestFailureReason;
+      message: string;
+      /**
+       * 服务端白名单结构化缺项（生产模式同样外发）。缺省或空数组表示本次拒绝
+       * 没有结构化缺项，调用方退回展示 message。
+       */
+      missingMaintenanceFactKeys?: CloseMissingMaintenanceFactKey[];
+    };
 
 /** 已上传暂存原件（尚未绑定业务） */
 export type StagedRepairProcessFile = {

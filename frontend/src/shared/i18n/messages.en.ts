@@ -2995,6 +2995,12 @@ export const EN_MESSAGES = {
   'p07.close.insufficientPermission': 'This account cannot close the request',
   'p07.close.invalidInput': 'The closure data is invalid. Check and retry.',
   'p07.close.failed': 'Failed to close the request. Please try again later.',
+  // Closure gap items: localized by field key (same whitelist as the backend core policy)
+  'p07.close.missingTitle': 'Complete the maintenance record before closing',
+  'p07.close.missingHint':
+    'The following required items are not saved yet. Complete and save them, then close again.',
+  'p07.close.missingSteps': 'Troubleshooting step (at least one)',
+  'p07.close.missingFaults': 'Fault record (at least one)',
   'p07.upload.invalidInput': 'The uploaded data is invalid. Check and retry.',
   'p07.upload.fileTooLarge': 'The original file exceeds the size limit',
   'p07.upload.fileTypeNotAllowed': 'This original file type is not allowed',
