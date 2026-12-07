@@ -404,10 +404,15 @@ test.describe('AI 诊断工作区（任务05 S3）', () => {
     await page.getByRole('button', { name: '发送问题' }).click();
     await expect(page.getByText('问题已保存，正在生成回复…')).toBeVisible({ timeout: 8000 });
 
-    // 切账号：登出离开工作区
+    // 切账号：登出离开工作区。
+    // U07：侧栏退出改为圆形图标按钮 + 确认弹窗，取消不发请求，确认后才清会话跳登录页。
     await page
       .getByRole('button', { name: /退出登录|Logout/i })
       .first()
+      .click();
+    await page
+      .getByRole('dialog')
+      .getByRole('button', { name: /^退\s*出\s*登\s*录$/ })
       .click();
     await expect(page).toHaveURL(/\/login/, { timeout: 8000 });
 
