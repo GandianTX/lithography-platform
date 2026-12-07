@@ -2073,6 +2073,8 @@ export const EN_MESSAGES = {
   'maintenanceReport.summaryReview.download': 'Download original',
   'maintenanceReport.summaryReview.sourceChanged':
     'The source work order was revised after the draft was saved. Re-verify the content and save the summary again before submitting.',
+  'maintenanceReport.summaryReview.missingInitialFault':
+    'Initial fault information is missing: the initial fault must be entered by the engineer in the work order maintenance record; step or reset new faults cannot replace it. Add and save it before submitting.',
   'maintenanceReport.summaryReview.aiTitle': 'AI troubleshooting assistance evaluation',
   'maintenanceReport.summaryReview.aiLoading':
     'Loading AI troubleshooting sessions for this work order…',
@@ -3000,7 +3002,8 @@ export const EN_MESSAGES = {
   'p07.close.missingHint':
     'The following required items are not saved yet. Complete and save them, then close again.',
   'p07.close.missingSteps': 'Troubleshooting step (at least one)',
-  'p07.close.missingFaults': 'Fault record (at least one)',
+  // 2026-12: closure and work-order summary both require the engineer's INITIAL fault
+  'p07.close.missingFaults': 'Initial fault information',
   'p07.upload.invalidInput': 'The uploaded data is invalid. Check and retry.',
   'p07.upload.fileTooLarge': 'The original file exceeds the size limit',
   'p07.upload.fileTypeNotAllowed': 'This original file type is not allowed',

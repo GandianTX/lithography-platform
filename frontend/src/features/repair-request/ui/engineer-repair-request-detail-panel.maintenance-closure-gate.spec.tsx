@@ -338,6 +338,57 @@ describe('结单缺项提示：结构化缺项键本地化（中英文逐项可�
     expect((await screen.findAllByText('已结单')).length).toBeGreaterThan(0);
   }, 20_000);
 
+  it('缺初始故障：中文显示「初始故障信息」，不显示成「故障记录（至少一条）」；切换英文为 Initial fault information', async () => {
+    const MISSING_FAULTS: CloseRepairRequestResult = {
+      ok: false,
+      reason: 'invalid-input',
+      message: '维修记录缺少必填内容，请补齐并保存后再结单：初始故障信息',
+      missingMaintenanceFactKeys: ['faults'],
+    };
+    fetchMock.mockResolvedValue(detailOk(EMPTY_DETAIL));
+    closeMock.mockResolvedValueOnce(MISSING_FAULTS);
+
+    function FaultsLanguageSwitchHarness(): ReactElement {
+      const [language, setLanguage] = useState<'zh-CN' | 'en'>('zh-CN');
+      return (
+        <I18nContext.Provider
+          value={{
+            language,
+            setLanguage: (next) => setLanguage(next === 'en' ? 'en' : 'zh-CN'),
+            t: createTranslator(language),
+          }}
+        >
+          <MemoryRouter>
+            <EngineerRepairRequestDetailPanel canHandleAsEngineer={true} requestId={21} />
+          </MemoryRouter>
+          <button onClick={() => setLanguage('en')} type="button">
+            switch-to-en
+          </button>
+        </I18nContext.Provider>
+      );
+    }
+
+    render(<FaultsLanguageSwitchHarness />);
+
+    expect(await screen.findByPlaceholderText(NOTE_PLACEHOLDER)).toBeTruthy();
+    await selectHandlingResult();
+    clickCloseButton();
+    await act(async () => {
+      fireEvent.click(await screen.findByRole('button', { name: '确认结单' }));
+    });
+
+    await waitFor(() => expect(closeMock).toHaveBeenCalledTimes(1));
+    expect(await screen.findByText(translate('zh-CN', 'p07.close.missingFaults'))).toBeTruthy();
+    expect(translate('zh-CN', 'p07.close.missingFaults')).toBe('初始故障信息');
+    // 不能把「缺少初始故障」误解成任意故障记录缺失
+    expect(screen.queryByText(/故障记录（至少一条）/)).toBeNull();
+
+    fireEvent.click(screen.getByRole('button', { name: 'switch-to-en' }));
+
+    expect(await screen.findByText('Initial fault information')).toBeTruthy();
+    expect(screen.queryByText(translate('zh-CN', 'p07.close.missingFaults'))).toBeNull();
+  }, 20_000);
+
   it('英文：同样的缺项逐项显示英文，不回落中文文案', async () => {
     fetchMock.mockResolvedValue(detailOk(EMPTY_DETAIL));
     closeMock.mockResolvedValueOnce(MISSING_DATE_AND_STEPS);

@@ -11,6 +11,7 @@ import { isRepairRequestEnded } from '@core/repair-request/policy/repair-process
 import {
   MAINTENANCE_FACT_FIELD,
   collectMissingMaintenanceFacts,
+  resolveMaintenanceFaultBranchKind,
   type MaintenanceFactField,
 } from '@core/repair-request/policy/repair-maintenance-facts-completeness.policy';
 import {
@@ -63,8 +64,8 @@ const MAINTENANCE_FACT_LABEL: Readonly<Record<MaintenanceFactField, string>> = {
   [MAINTENANCE_FACT_FIELD.EQUIPMENT_MODEL]: '设备型号',
   [MAINTENANCE_FACT_FIELD.HANDLING_RESULT]: '维修结果',
   [MAINTENANCE_FACT_FIELD.STEPS]: '排查步骤（至少一条）',
-  // 按实际规则（任一故障分支至少一条）描述，不暗示必须是 INITIAL 面板
-  [MAINTENANCE_FACT_FIELD.FAULTS]: '故障记录（至少一条）',
+  // 2026-12 口径：结单要求工程师填写的 INITIAL 初始故障，步骤/复位新故障不能替代
+  [MAINTENANCE_FACT_FIELD.FAULTS]: '初始故障信息',
 };
 
 /** 结单用到的已保存维修事实（字段口径与工单维修总结同源） */
@@ -217,7 +218,8 @@ export class CloseRepairRequestUsecase {
    * `MAINTENANCE_FACTS_INCOMPLETE`（对外大类仍为 BAD_USER_INPUT），
    * `details.missingFields` 只含 core 固定字段键白名单，生产响应按该白名单
    * 投影后外发，前端据此本地化逐项展示；中文 message 仅作日志与非 UI 兜底。
-   * 保存维修记录不经过本校验。
+   * 故障缺项只认 INITIAL 初始故障：步骤新故障、复位新故障或客户报修原文
+   * 都不能代替工程师填写的初始故障。保存维修记录不经过本校验。
    */
   private assertMaintenanceFactsComplete(
     facts: ClosureMaintenanceFacts,
@@ -231,7 +233,12 @@ export class CloseRepairRequestUsecase {
       equipmentModelText: null,
       handlingResult,
       steps: facts.steps,
-      faults: facts.panels,
+      // 结单侧故障类型来自面板 panelType；这里统一成与工单总结 branchKind
+      // 同一领域事实后再交给共享规则判定 INITIAL
+      faults: facts.panels.map((panel) => ({
+        branchKind: resolveMaintenanceFaultBranchKind(panel.panelType),
+      })),
+      requireInitialFault: true,
     });
     if (missing.length === 0) {
       return;

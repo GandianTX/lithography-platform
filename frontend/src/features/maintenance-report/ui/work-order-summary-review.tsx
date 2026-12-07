@@ -292,6 +292,11 @@ function SummaryReviewBody({
     aiReadiness === 'failed' ||
     (aiReadiness === 'ready' && aiValue === null);
 
+  // 2026-12 口径：正式提交工单维修总结必须含 INITIAL 初始故障——只认预览里的
+  // INITIAL 面板；只有步骤新故障/复位新故障时不得当作「已填初始故障」，
+  // 也不能把这种状态显示成「没有故障记录」。
+  const missingInitialFault = !preview.panels.some((panel) => panel.panelType === 'INITIAL');
+
   // 正式提交：一次提交完成冻结（不预建草稿）；服务端在事务内核验来源与评价；
   // 首提响应丢失后沿用同一提交标识重试，由服务端幂等返回原冻结结果
   const handleFormalSubmit = useCallback(async () => {
@@ -636,6 +641,14 @@ function SummaryReviewBody({
         />
       </Card>
 
+      {canEdit && missingInitialFault ? (
+        <Alert
+          showIcon
+          title={t('maintenanceReport.summaryReview.missingInitialFault')}
+          type="warning"
+        />
+      ) : null}
+
       {canEdit ? (
         <div className="work-order-summary-submit-actions">
           <span className="polish-scope-note maintenance-report-submit-note">
@@ -644,7 +657,7 @@ function SummaryReviewBody({
             </Typography.Text>
           </span>
           <Button
-            disabled={aiSubmitBlocked}
+            disabled={aiSubmitBlocked || missingInitialFault}
             loading={submitting}
             onClick={() => setConfirmingSubmit(true)}
             type="primary"

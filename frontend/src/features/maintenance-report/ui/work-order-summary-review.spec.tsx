@@ -11,6 +11,7 @@
 // - AI 评价：查询进行中/失败/存在适用会话未选择时禁止提交；确认无会话才放行；
 //   不提供「未使用 AI」强制选项。
 
+import { type ReactElement, useState } from 'react';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -63,6 +64,7 @@ vi.mock('../infrastructure/maintenance-report-adapter', async (importOriginal) =
 });
 
 import { GraphQLIngressError } from '@/shared/graphql';
+import { createTranslator, I18nContext, translate } from '@/shared/i18n';
 
 import { WorkOrderSummaryReviewPage } from './work-order-summary-review';
 
@@ -683,5 +685,140 @@ describe('WorkOrderSummaryReviewPage（只读核对，一次正式提交）', ()
         false,
       );
     });
+  });
+});
+
+describe('WorkOrderSummaryReviewPage 初始故障口径（2026-12：必须含 INITIAL）', () => {
+  const MISSING_INITIAL_ZH = translate(
+    'zh-CN',
+    'maintenanceReport.summaryReview.missingInitialFault',
+  );
+  const MISSING_INITIAL_EN = translate('en', 'maintenanceReport.summaryReview.missingInitialFault');
+
+  /** 只有步骤新故障：有故障面板但没有 INITIAL，不得被当成已填初始故障 */
+  const STEP_NEW_FAULT_ONLY_PANEL = {
+    panelType: 'STEP_NEW_FAULT',
+    stepNo: 1,
+    phaseCode: 'PHASE_02',
+    mainError: 'E-01',
+    unitError: null,
+    source: 'ALARM_HISTORY',
+    errorType: null,
+    gpibStatus: null,
+    faultStatus: 'PERSISTENT',
+    description: '步骤中新出现的报警',
+    action: '更换部件',
+  };
+
+  const previewWithStepNewFaultOnly = {
+    ...sourcePreviewFixture,
+    panels: [STEP_NEW_FAULT_ONLY_PANEL],
+  };
+
+  async function waitForSubmitReady(): Promise<HTMLButtonElement> {
+    // AI 候选就绪（确认无会话）后按钮才具备可提交条件；等待空态文案出现
+    await screen.findByText('服务端确认本工单没有可用的 AI 辅助排查会话。');
+    return getPageSubmitButton() as HTMLButtonElement;
+  }
+
+  beforeEach(() => {
+    fetchMyWorkOrderSummaryMock.mockReset();
+    downloadSourceFileMock.mockReset();
+    submitReportMock.mockReset();
+    exportMaintenanceReportMock.mockReset();
+    fetchAiConversationsMock.mockReset();
+    fetchAiConversationsMock.mockResolvedValue([]);
+  });
+
+  afterEach(() => {
+    cleanup();
+  });
+
+  it('无草稿路径：只有步骤新故障时提示初始故障缺失并禁止提交', async () => {
+    renderPage({ sourcePreview: previewWithStepNewFaultOnly });
+
+    expect(await screen.findByText(MISSING_INITIAL_ZH)).toBeTruthy();
+    const submitButton = await waitForSubmitReady();
+    expect(submitButton.disabled).toBe(true);
+    // 有后续故障不能被描述成「没有故障记录」
+    expect(screen.queryByText(/没有故障记录/)).toBeNull();
+    expect(screen.queryByText(/故障记录（至少一条）/)).toBeNull();
+  });
+
+  it('已有草稿路径：同样提示初始故障缺失并禁止提交', async () => {
+    renderPage({
+      report: editableReport(),
+      sourcePreview: previewWithStepNewFaultOnly,
+    });
+
+    expect(await screen.findByText(MISSING_INITIAL_ZH)).toBeTruthy();
+    const submitButton = await waitForSubmitReady();
+    expect(submitButton.disabled).toBe(true);
+    expect(submitReportMock).not.toHaveBeenCalled();
+  });
+
+  it('英文：提示为 Initial fault information，未回落中文文案', async () => {
+    fetchMyWorkOrderSummaryMock.mockResolvedValue({
+      ...entryFixture,
+      sourcePreview: previewWithStepNewFaultOnly,
+    });
+    const t = createTranslator('en');
+    render(
+      <I18nContext.Provider value={{ language: 'en', setLanguage: vi.fn(), t }}>
+        <WorkOrderSummaryReviewPage
+          downloadSourceFile={downloadSourceFileMock}
+          repairRequestId={955001}
+        />
+      </I18nContext.Provider>,
+    );
+
+    expect(await screen.findByText(MISSING_INITIAL_EN)).toBeTruthy();
+    expect(MISSING_INITIAL_EN).toContain('Initial fault information');
+    expect(screen.queryByText(MISSING_INITIAL_ZH)).toBeNull();
+    expect(screen.queryByText(/No fault record/i)).toBeNull();
+  });
+
+  it('语言切换：提示按新语言展示，不误显示成没有故障记录', async () => {
+    function LanguageSwitchHarness(): ReactElement {
+      const [language, setLanguage] = useState<'zh-CN' | 'en'>('zh-CN');
+      return (
+        <I18nContext.Provider
+          value={{
+            language,
+            setLanguage: (next) => setLanguage(next === 'en' ? 'en' : 'zh-CN'),
+            t: createTranslator(language),
+          }}
+        >
+          <WorkOrderSummaryReviewPage
+            downloadSourceFile={downloadSourceFileMock}
+            repairRequestId={955001}
+          />
+          <button onClick={() => setLanguage('en')} type="button">
+            switch-to-en
+          </button>
+        </I18nContext.Provider>
+      );
+    }
+    fetchMyWorkOrderSummaryMock.mockResolvedValue({
+      ...entryFixture,
+      sourcePreview: previewWithStepNewFaultOnly,
+    });
+
+    render(<LanguageSwitchHarness />);
+
+    expect(await screen.findByText(MISSING_INITIAL_ZH)).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'switch-to-en' }));
+
+    expect(await screen.findByText(MISSING_INITIAL_EN)).toBeTruthy();
+    expect(screen.queryByText(MISSING_INITIAL_ZH)).toBeNull();
+  });
+
+  it('有有效 INITIAL 时不显示初始故障缺失提示', async () => {
+    renderPage();
+
+    await waitFor(() => {
+      expect(screen.getAllByText('RR-2026-1001').length).toBeGreaterThan(0);
+    });
+    expect(screen.queryByText(MISSING_INITIAL_ZH)).toBeNull();
   });
 });

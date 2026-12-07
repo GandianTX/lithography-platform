@@ -98,9 +98,26 @@ const FORMAL_SUBMIT_MISSING_FIELD_MESSAGE: Readonly<
  *
  * 必填项与判定收口到 core 纯规则（结单复用同一口径）；正式提交保持既有行为：
  * 命中第一个缺项即按该字段原有文案失败关闭，不改变历史/独立报告提交规则。
+ *
+ * 2026-12 口径：工单维修总结传 `requireInitialFault: true`，故障必须包含一条
+ * INITIAL 初始故障（结单侧同口径）；独立历史维修记录不传该开关，保持原规则
+ * （至少一条故障事实），不因共用 helper 被意外收紧。故障分支的统一映射在
+ * core 规则内部完成，调用方只传各自来源的事实。
  */
-export function assertFormalSubmitCompleteness(draft: MaintenanceReportDraftWriteData): void {
-  const missing = collectMissingMaintenanceFacts(draft);
+export function assertFormalSubmitCompleteness(
+  draft: MaintenanceReportDraftWriteData,
+  options: { readonly requireInitialFault?: boolean } = {},
+): void {
+  const missing = collectMissingMaintenanceFacts({
+    customerFactoryName: draft.customerFactoryName,
+    maintenanceDate: draft.maintenanceDate,
+    equipmentModelId: draft.equipmentModelId,
+    equipmentModelText: draft.equipmentModelText,
+    handlingResult: draft.handlingResult,
+    steps: draft.steps,
+    faults: draft.faults,
+    requireInitialFault: options.requireInitialFault === true,
+  });
   if (missing.length === 0) {
     return;
   }

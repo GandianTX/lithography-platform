@@ -52,7 +52,9 @@
 - Currently registered: `REPAIR_REQUEST_MAINTENANCE_FACTS_INCOMPLETE` →
   `details.missingFields` limited to `customerFactoryName`, `maintenanceDate`,
   `equipmentModel`, `handlingResult`, `steps`, `faults`
-  (see `docs/api/repair-request-current.md`).
+  (see `docs/api/repair-request-current.md`). The `faults` key means the
+  engineer-entered `INITIAL` fault is absent; step/reset new faults do not
+  satisfy it, and the frontend localizes it as `Initial fault information`.
 - The detail is optional display data, never a branching signal; frontend must keep
   working when it is absent (fallback to the business message or a generic prompt).
 

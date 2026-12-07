@@ -404,10 +404,60 @@ describe('CloseRepairRequestUsecase 结单前维修事实完整性（与正式�
 
     await expect(usecase.execute(command())).rejects.toMatchObject({
       code: REPAIR_REQUEST_ERROR.MAINTENANCE_FACTS_INCOMPLETE,
-      message: '维修记录缺少必填内容，请补齐并保存后再结单：故障记录（至少一条）',
+      message: '维修记录缺少必填内容，请补齐并保存后再结单：初始故障信息',
       details: { missingFields: ['faults'] },
     });
     expect(repairRequestService.closeRequest).not.toHaveBeenCalled();
+  });
+
+  it('只有步骤新故障：不能替代 INITIAL 初始故障，结单拒绝且零写入', async () => {
+    const maintenanceQueryService = makeMaintenanceQueryService();
+    maintenanceQueryService.listFaultPanels.mockResolvedValue([
+      { ...savedPanels()[0], id: 'panel-step-new', panelType: 'STEP_NEW_FAULT', stepId: 'step-1' },
+    ]);
+    const { usecase, repairRequestService } = makeUsecase({ maintenanceQueryService });
+
+    await expect(usecase.execute(command())).rejects.toMatchObject({
+      code: REPAIR_REQUEST_ERROR.MAINTENANCE_FACTS_INCOMPLETE,
+      message: '维修记录缺少必填内容，请补齐并保存后再结单：初始故障信息',
+      details: { missingFields: ['faults'] },
+    });
+    // 拒绝发生在写结单事实之前：不写状态、处理结果与时间
+    expect(repairRequestService.closeRequest).not.toHaveBeenCalled();
+  });
+
+  it('只有复位新故障：同样不能替代 INITIAL 初始故障，结单拒绝且零写入', async () => {
+    const maintenanceQueryService = makeMaintenanceQueryService();
+    maintenanceQueryService.listFaultPanels.mockResolvedValue([
+      { ...savedPanels()[0], id: 'panel-reset-new', panelType: 'RESET_NEW_FAULT', stepId: null },
+    ]);
+    const { usecase, repairRequestService } = makeUsecase({ maintenanceQueryService });
+
+    await expect(usecase.execute(command())).rejects.toMatchObject({
+      code: REPAIR_REQUEST_ERROR.MAINTENANCE_FACTS_INCOMPLETE,
+      details: { missingFields: ['faults'] },
+    });
+    expect(repairRequestService.closeRequest).not.toHaveBeenCalled();
+  });
+
+  it('存在有效 INITIAL 且其他必填齐全：即使另有步骤/复位新故障也结单通过', async () => {
+    const maintenanceQueryService = makeMaintenanceQueryService();
+    maintenanceQueryService.listFaultPanels.mockResolvedValue([
+      { ...savedPanels()[0], id: 'panel-initial', panelType: 'INITIAL' },
+      { ...savedPanels()[0], id: 'panel-step-new', panelType: 'STEP_NEW_FAULT', stepId: 'step-1' },
+      {
+        ...savedPanels()[0],
+        id: 'panel-reset-new',
+        panelType: 'RESET_NEW_FAULT',
+        stepId: null,
+      },
+    ]);
+    const { usecase, repairRequestService } = makeUsecase({ maintenanceQueryService });
+
+    const result = await usecase.execute(command());
+
+    expect(result).toMatchObject({ requestId, closureStatus: 'CLOSED' });
+    expect(repairRequestService.closeRequest).toHaveBeenCalledTimes(1);
   });
 
   it('补齐必填项后结单通过；复位结果/补充说明/原件等可选项为空也不拦', async () => {

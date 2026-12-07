@@ -303,7 +303,8 @@ GraphQL schema 由 Nest 自动生成，本文只描述契约，不手改生成�
 - 结单写入 `handling_result`、`handling_status`、`handling_recorded_at/by`、`closure_status='CLOSED'`、`closed_at`、`closure_reason`；`INTERRUPTED` 不写 `handling_ended_at`，结单事实由 `closure_status` / `closed_at` 表达。
 - 结单与回复互相独立：结单不删除、不改写任何回复，也不依赖回复存在；结单后回复、创建过程与编辑过程统一只读。重复结单或状态已变化返回 CLOSED_STATE_CONFLICT。
 - 结单前按与正式提交工单维修总结相同的必填口径（客户厂家、维修日期、设备型号、维修结果、初始故障信息、至少一条排查步骤）校验「已保存且版本一致的维修事实 + 本次处理结果」；缺项一次全部返回，不写 `closure_status`、`closed_at` 与 `handling_*`。保存维修记录不经过该校验，仍可分次保存。
-- 缺项拒绝的错误码是 `REPAIR_REQUEST_MAINTENANCE_FACTS_INCOMPLETE`（GraphQL 大类 `BAD_USER_INPUT`，与既有「输入类」行为兼容）。`extensions.details.missingFields` 只允许 `customerFactoryName`、`maintenanceDate`、`equipmentModel`、`handlingResult`、`steps`、`faults` 六个键（顺序即缺项提示顺序）；生产环境只投影该数组，表外取值（未知字段、自由文本、非字符串）与重复项一律不外发，`requestId` 等其余细节也不外发。前端据此按语言本地化逐项展示，不得解析中文 `message` 或依赖 `extensions.errorCode` 来做该提示。
+- 初始故障口径（2026-12）：结单与正式提交工单维修总结都要求已保存的故障面板中存在 `INITIAL` 初始故障。`STEP_NEW_FAULT`（步骤新故障）、`RESET_NEW_FAULT`（复位新故障）以及客户原始报修文本都不能代替工程师填写的初始故障；只有后续故障时仍按 `faults` 缺项拒绝。
+- 缺项拒绝的错误码是 `REPAIR_REQUEST_MAINTENANCE_FACTS_INCOMPLETE`（GraphQL 大类 `BAD_USER_INPUT`，与既有「输入类」行为兼容）。`extensions.details.missingFields` 只允许 `customerFactoryName`、`maintenanceDate`、`equipmentModel`、`handlingResult`、`steps`、`faults` 六个键（顺序即缺项提示顺序）；生产环境只投影该数组，表外取值（未知字段、自由文本、非字符串）与重复项一律不外发，`requestId` 等其余细节也不外发。前端据此按语言本地化逐项展示，不得解析中文 `message` 或依赖 `extensions.errorCode` 来做该提示；`faults` 键的中文提示为「初始故障信息」，英文为「Initial fault information」。
 
 ## 错误语义
 

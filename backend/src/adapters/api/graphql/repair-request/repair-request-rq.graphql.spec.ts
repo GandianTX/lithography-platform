@@ -439,7 +439,7 @@ describe('PR#20 RQ 定向验收：GraphQL Resolver + 真实业务用例（仓储
       expect(response.body.errors[0].message).toContain('维修记录缺少必填内容');
       expect(response.body.errors[0].message).toContain('维修日期');
       expect(response.body.errors[0].message).toContain('排查步骤');
-      expect(response.body.errors[0].message).toContain('故障记录（至少一条）');
+      expect(response.body.errors[0].message).toContain('初始故障信息');
       // 结单专用结构化缺项：只含固定字段键，前端据此本地化（不解析中文文案）
       expect(response.body.errors[0].extensions.details).toEqual({
         requestId: REQUEST_ID,
