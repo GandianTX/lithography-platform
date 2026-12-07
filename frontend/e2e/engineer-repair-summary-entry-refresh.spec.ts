@@ -264,7 +264,7 @@ test('D05 结单+回读确认后总结入口无需页面刷新即出现', async 
   await page.getByRole('button', { name: '确认结单' }).click();
 
   // 回读确认成功后进入结单只读视图，且入口卡片自动出现
-  await expect(page.getByText('工单已结单，内部维修过程与回复已转为只读。')).toBeVisible();
+  await expect(page.getByText('工单已结单，内部维修过程与回复均为只读。')).toBeVisible();
   const summaryCard = page.locator('.work-order-summary-entry-card');
   await expect(summaryCard).toBeVisible();
   await expect(summaryCard.getByText(`RR20260902000000AC${REQUEST_ID}`)).toBeVisible();
