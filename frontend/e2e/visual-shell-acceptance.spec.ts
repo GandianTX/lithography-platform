@@ -204,13 +204,14 @@ test('M 档在真实 AppLayout 中匹配 gkj 共享视觉数值', async ({ page 
   expect(snapshot.panel.boxShadow).toBe(
     'color(srgb 0.0431373 0.0705882 0.12549 / 0.035) 0px 2px 5px 0px, color(srgb 0.0431373 0.0705882 0.12549 / 0.118) 0px 16px 32px -10px, color(srgb 0.0392157 0.145098 0.25098 / 0.14) 0px 30px 60px -22px',
   );
+  // 次要文字色随 colors.md 对比度决策（#5b6478，5.93:1）覆盖旧 slate-400
   expect(snapshot.stat).toEqual({
-    hint: { color: 'rgb(148, 163, 184)', fontSize: '11px', marginTop: '8px' },
+    hint: { color: 'rgb(91, 100, 120)', fontSize: '11px', marginTop: '8px' },
     label: { color: 'rgb(82, 101, 123)', fontSize: '12px', fontWeight: '400' },
     value: { color: 'rgb(10, 37, 64)', fontSize: '30px', fontWeight: '700', lineHeight: '36px' },
   });
   expect(snapshot.simpleEmpty).toEqual({
-    color: 'rgb(148, 163, 184)',
+    color: 'rgb(91, 100, 120)',
     fontSize: '11px',
     fontWeight: '400',
   });
