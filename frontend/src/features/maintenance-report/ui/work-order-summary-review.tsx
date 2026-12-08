@@ -17,6 +17,7 @@
 // - 打开页面、滚动与查看不创建报告。
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import { DownOutlined } from '@ant-design/icons';
 import { Alert, Button, Card, Dropdown, Modal, Space, Spin, Tag, Tooltip, Typography } from 'antd';
 import { useNavigate } from 'react-router';
 
@@ -491,7 +492,13 @@ function SummaryReviewBody({
                 }}
                 trigger={['click']}
               >
-                <Button disabled={exportDisabled} loading={exportingFormat !== null}>
+                {/* U05/F02：与 F01 统一——导出下拉触发按钮补可见箭头 */}
+                <Button
+                  disabled={exportDisabled}
+                  icon={<DownOutlined />}
+                  iconPosition="end"
+                  loading={exportingFormat !== null}
+                >
                   {t('maintenanceReport.export.label')}
                 </Button>
               </Dropdown>

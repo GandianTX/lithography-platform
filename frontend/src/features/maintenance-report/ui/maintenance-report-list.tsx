@@ -103,7 +103,7 @@ export function MaintenanceReportList() {
       dataIndex: 'maintenanceDate',
       key: 'maintenanceDate',
       render: (value: string | null) => value ?? '—',
-      width: 180,
+      width: 140,
     },
     {
       title: t('maintenanceReport.column.title'),
@@ -114,7 +114,7 @@ export function MaintenanceReportList() {
       ellipsis: true,
       render: (_value: string | null, record) =>
         record.title ?? t('maintenanceReport.source.HISTORICAL_CASE'),
-      width: 420,
+      width: 230,
     },
     {
       title: t('maintenanceReport.column.status'),
@@ -123,7 +123,7 @@ export function MaintenanceReportList() {
       render: (status: MaintenanceReportSummary['status']) => (
         <Tag color={status === 'DRAFT' ? 'gold' : 'blue'}>{t(reportStatusLabelKey(status))}</Tag>
       ),
-      width: 140,
+      width: 100,
     },
     {
       title: t('maintenanceReport.column.updatedAt'),
@@ -135,6 +135,7 @@ export function MaintenanceReportList() {
     {
       title: t('maintenanceReport.column.actions'),
       key: 'actions',
+      width: 400,
       render: (_value, record) => (
         <Space size="small" wrap>
           <Button
@@ -218,6 +219,7 @@ export function MaintenanceReportList() {
           },
         }}
         rowKey="id"
+        scroll={{ x: 1050 }}
       />
     </Space>
   );

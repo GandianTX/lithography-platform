@@ -516,7 +516,10 @@ describe('AppLayout（S3 壳层）', () => {
 
     fireEvent.click(within(groups[0]).getByRole('button', { name: 'English' }));
 
-    expect(screen.getByText('Lithography Service Platform')).toBeInTheDocument();
+    // U06/B01：英文侧栏品牌主标题只显示 Lithography，副行保留 Service Platform；
+    // 完整品牌名（Lithography Service Platform）仅用于登录/注册页，不得回退
+    expect(screen.getByText('Lithography')).toBeInTheDocument();
+    expect(screen.getByText('Service Platform')).toBeInTheDocument();
     const englishUsersLink = screen.getByRole('link', { name: 'User management' });
     expect(englishUsersLink).toHaveAttribute('href', href);
     expect(englishUsersLink).toHaveAttribute('aria-current', 'page');
@@ -540,7 +543,9 @@ describe('AppLayout（S3 壳层）', () => {
     useAuthSessionMock.mockReturnValue(sessionFor('CUSTOMER'));
     renderLayout('/customer');
 
-    expect(screen.getByText('Lithography Service Platform')).toBeInTheDocument();
+    // U06/B01：侧栏英文品牌为「Lithography + Service Platform」两级文字
+    expect(screen.getByText('Lithography')).toBeInTheDocument();
+    expect(screen.getByText('Service Platform')).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Home' })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'New request' })).toBeInTheDocument();
   });

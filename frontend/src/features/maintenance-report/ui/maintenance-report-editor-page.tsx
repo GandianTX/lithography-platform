@@ -9,6 +9,7 @@
 // 未保存离开时提示；切换故障分支前提示并保留原内容供切回。
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { DownOutlined } from '@ant-design/icons';
 import { Alert, Button, Dropdown, Modal, Space, Spin, Tag, Tooltip, Typography } from 'antd';
 import { useBlocker, useNavigate } from 'react-router';
 
@@ -673,7 +674,13 @@ function EditorBody({
                 }}
                 trigger={['click']}
               >
-                <Button disabled={exportDisabled} loading={exportingFormat !== null}>
+                {/* U05/F01：补可见下拉箭头，与 Demo「导出 ▾」一致；加载态由 antd 处理 */}
+                <Button
+                  disabled={exportDisabled}
+                  icon={<DownOutlined />}
+                  iconPosition="end"
+                  loading={exportingFormat !== null}
+                >
                   {t('maintenanceReport.export.label')}
                 </Button>
               </Dropdown>

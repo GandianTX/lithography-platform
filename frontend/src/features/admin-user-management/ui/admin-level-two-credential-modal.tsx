@@ -294,14 +294,19 @@ export function AdminLevelTwoCredentialModal({
                 limit: ADMIN_LEVEL_TWO_REASON_MAX_LENGTH,
               })}
             </span>
-            <Input.TextArea
-              maxLength={ADMIN_LEVEL_TWO_REASON_MAX_LENGTH}
-              placeholder={t('adminUsers.levelTwo.confirm.reasonPlaceholder')}
-              rows={3}
-              showCount
-              value={reason}
-              onChange={(event) => setReason(event.target.value)}
-            />
+            {/* U01/C01：antd v6 的 showCount 计数元素绝对定位悬挂在输入框下方，
+                需要真实布局空间，否则会与 Modal footer 的「确认重置」按钮重叠。
+                预留空间由 .admin-level-two-reason-field 的 scoped CSS 承担。 */}
+            <div className="admin-level-two-reason-field">
+              <Input.TextArea
+                maxLength={ADMIN_LEVEL_TWO_REASON_MAX_LENGTH}
+                placeholder={t('adminUsers.levelTwo.confirm.reasonPlaceholder')}
+                rows={3}
+                showCount
+                value={reason}
+                onChange={(event) => setReason(event.target.value)}
+              />
+            </div>
           </div>
 
           {guard.submitError ? <Alert message={guard.submitError} showIcon type="error" /> : null}

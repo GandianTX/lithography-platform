@@ -393,6 +393,9 @@ body {
   flex-direction: column;
   gap: 4px;
   min-height: 0;
+  /* U06/B02：仅侧栏导航禁止横向滚动（业务表格内的横滚不受影响）；
+     超长文字由 .app-nav-item-label 省略号 + 悬浮/聚焦滚动动画承担 */
+  overflow-x: hidden;
   overflow-y: auto;
   padding: 12px;
 }
@@ -450,6 +453,56 @@ body {
 
 .app-sidebar--collapsed .app-nav-item-label {
   display: none;
+}
+
+/* U06/B02/B03：导航项文字默认省略号，不产生横向滚动；
+   确实溢出的项（JS 测量后标记 data-label-overflow）在悬浮/键盘聚焦时
+   以受控动画向左平移展示完整名称，结束后停在末尾，离开即复位。
+   文字不溢出时不标记，因此短文本不会出现动画。 */
+.app-nav-item-label {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.app-nav-item-label-text {
+  display: inline-block;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  vertical-align: bottom;
+}
+
+.app-nav-item[data-label-overflow='true']:hover .app-nav-item-label,
+.app-nav-item[data-label-overflow='true']:focus-visible .app-nav-item-label {
+  text-overflow: clip;
+}
+
+.app-nav-item[data-label-overflow='true']:hover .app-nav-item-label-text,
+.app-nav-item[data-label-overflow='true']:focus-visible .app-nav-item-label-text {
+  animation: nav-label-reveal 3s var(--kdm-ease, ease) 0.2s forwards;
+  max-width: none;
+  overflow: visible;
+}
+
+@keyframes nav-label-reveal {
+  from {
+    transform: translateX(0);
+  }
+
+  to {
+    transform: translateX(calc(-1 * var(--nav-label-shift, 0px)));
+  }
+}
+
+/* U06/B03：减少动态效果下停止滚动，完整名称仍由 title 与链接文本承担 */
+@media (prefers-reduced-motion: reduce) {
+  .app-nav-item[data-label-overflow='true']:hover .app-nav-item-label-text,
+  .app-nav-item[data-label-overflow='true']:focus-visible .app-nav-item-label-text {
+    animation: none;
+  }
 }
 
 /* Demo「参考 03」实测字号 / 语言控件区：10px 8px 外边距、3px 4px 内边距、
@@ -597,11 +650,15 @@ body {
 }
 
 .app-user-card-info {
-  /* Demo 实测：昵称与角色文字在信息列内居中（角色胶囊宽度随文字收缩）。 */
+  /* Demo 实测：昵称与角色文字在信息列内居中（角色胶囊宽度随文字收缩）。
+     U07/B04：信息列为可收缩列（flex-basis 0），overflow hidden 形成裁切边界，
+     长昵称/长角色不再向外顶开头像与退出按钮。 */
   align-items: center;
   display: flex;
+  flex: 1 1 0;
   flex-direction: column;
   min-width: 0;
+  overflow: hidden;
 }
 
 .app-user-card-name {
@@ -610,6 +667,9 @@ body {
   font-weight: 700;
   /* 原型用户昵称 12px/700/16px（逐条复核报告 3.2 节） */
   line-height: 1.3333;
+  /* U07/B04：列内居中布局下 span 交叉轴尺寸为 fit-content，必须限宽，
+     否则长昵称的 nowrap 文本会把盒子撑到侧栏之外、越过头像与按钮 */
+  max-width: 100%;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -618,7 +678,16 @@ body {
 .app-user-card-role {
   color: var(--text-muted);
   font-size: 0.625rem;
-  margin-top: 2px;
+  /* U07/B04：长角色文案同样受裁切边界约束，不覆盖相邻元素 */
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* U07/B04/B05：退出入口不可收缩，头像列由 .user-avatar 的 flex: 0 0 auto 保证 */
+.app-user-card-actions {
+  flex: 0 0 auto;
 }
 
 .app-user-card-actions .ant-btn {
@@ -921,15 +990,12 @@ body {
   outline-offset: 2px;
 }
 
-/* 右栏按状态文字宽度伸展，窄屏改为上下排列以保留主内容的可读宽度。 */
+/* 状态列统一宽度以对齐不同条目，长状态换行；窄屏改为上下排列。 */
 .customer-workspace-item {
-  --customer-workspace-item-rail-width: 4.5rem;
+  --customer-workspace-item-rail-width: 6.5rem;
   align-items: stretch;
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(
-      var(--customer-workspace-item-rail-width),
-      max-content
-    );
+  grid-template-columns: minmax(0, 1fr) minmax(0, var(--customer-workspace-item-rail-width));
 }
 
 /* rail：桌面与主按钮首行同顶，状态和操作靠右对齐。 */
@@ -1186,15 +1252,10 @@ body {
 
 .page-header--kb .page-title,
 .page-header--reference-library .page-title {
-  font-size: 2.125rem;
+  font-size: calc(clamp(27px, 2vw, 34px) * var(--app-font-scale, 1));
   font-weight: 780;
   letter-spacing: -0.025em;
   line-height: 1.18;
-}
-
-/* 2026-12-01 紫青基准：资料库与知识库页头标题同为 34px。 */
-.page-header--reference-library .page-title {
-  font-size: 2.125rem;
 }
 
 .page-header--kb .page-description,
@@ -2467,6 +2528,8 @@ body {
   font-weight: 700;
   line-height: 1.4;
   margin: 0;
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 .data-card-extra {
@@ -3557,7 +3620,7 @@ body {
 .ai-panel-work-order {
   align-items: baseline;
   display: grid;
-  gap: 4px 8px;
+  gap: 12px 8px;
   grid-template-columns: auto minmax(0, 1fr);
 }
 
@@ -3567,8 +3630,12 @@ body {
 }
 
 .ai-panel-work-order-label {
-  color: var(--polish-text);
+  /* U03/E01：对齐 Demo（16px / 400 / 深墨色）——颜色取 --polish-ink，
+     字重回 400（原 600）；顶部 2px 内的位置差来自排版行高，
+     保持不动以免影响同排元素。 */
+  color: var(--polish-ink);
   font-size: 1rem !important;
+  font-weight: 400;
   grid-column: 1;
   grid-row: 1;
 }
@@ -4308,10 +4375,18 @@ body {
 /* 2026-12-01 Demo 紫青成品页头层级（全局）：任务 09 V44 视觉基线已同步更新。 */
 .page-title {
   color: var(--kdm-ink);
-  font-size: 2.125rem;
+  font-size: calc(clamp(27px, 2vw, 34px) * var(--app-font-scale, 1));
   font-weight: 780;
   letter-spacing: -0.025em;
   line-height: 1.18;
+}
+
+@media (max-width: 760px) {
+  .page-title,
+  .page-header--kb .page-title,
+  .page-header--reference-library .page-title {
+    font-size: 1.5625rem;
+  }
 }
 
 .page-header-extra {
@@ -4415,6 +4490,11 @@ body {
   transform: translateY(-50%);
   /* Demo 实测折叠按钮层级为 2（高于品牌文字，低于高亮层）。 */
   z-index: var(--z-polish-highlight-layer);
+}
+
+.app-sidebar--collapsed .app-sidebar-brand .app-sidebar-collapse-button {
+  position: static;
+  transform: none;
 }
 
 /* 侧栏徽章：Demo 的多边形金属徽章——切角外壳 + 深色内芯 + 底部青色光栅（见 --brand-badge-*）。
@@ -5018,6 +5098,21 @@ body {
 
 /* 2026-12-01 四视口基准：窄屏允许长英文提示与操作按钮断行，表格只在容器内滚动。 */
 @media (max-width: 900px) {
+  .data-card-header {
+    flex-wrap: wrap;
+  }
+
+  .app-main .ant-descriptions-bordered .ant-descriptions-view table {
+    table-layout: fixed;
+    width: 100%;
+  }
+
+  .app-main .ant-descriptions-bordered .ant-descriptions-item-label {
+    min-width: 0;
+    overflow-wrap: anywhere;
+    white-space: normal;
+  }
+
   .app-main .ant-btn:not(.ant-btn-icon-only),
   .ant-alert .ant-btn,
   .data-card-extra .ant-btn {
@@ -5643,10 +5738,16 @@ body {
 
 .login-intro-title {
   color: var(--kdm-ink);
-  font-size: clamp(28px, 2.4vw, 40px);
+  font-size: 40px;
   font-weight: 700;
   letter-spacing: -0.03em;
   line-height: 1.2;
+}
+
+@media (max-width: 760px) {
+  .login-intro-title {
+    font-size: 32px;
+  }
 }
 
 .login-intro-subtitle {
@@ -5917,6 +6018,8 @@ body {
     var(--polish-surface) 75%
   );
   border-bottom: 1px solid var(--polish-ai-line);
+  border-start-end-radius: inherit;
+  border-start-start-radius: inherit;
   padding: 22px 24px;
 }
 
@@ -6402,6 +6505,16 @@ body {
 }
 
 @media (max-width: 760px) {
+  .app-workspace {
+    padding-top: var(--app-workspace-pad-top);
+  }
+
+  .engineer-repair-scope .ant-segmented-group {
+    flex-wrap: wrap;
+  }
+}
+
+@media (max-width: 760px) {
   .app-workspace:not(:has(> .app-main > .ai-shell--workspace))::before {
     height: 45vh;
     opacity: 0.15;
@@ -6416,13 +6529,17 @@ body {
 }
 
 @media (max-width: 640px) {
+  .admin-companies-table-wrap .filter-bar > .toolbar-search {
+    flex-basis: 100%;
+  }
+
   .app-workspace:has(> .app-main > .page-stack--account-settings) {
     padding-inline: 16px;
     padding-top: 30px;
   }
 
   .page-stack--account-settings .page-title {
-    font-size: 25px;
+    font-size: 1.5625rem;
     line-height: 1.18;
   }
 
@@ -6518,5 +6635,40 @@ body {
 
   .ant-btn:not(.ant-btn-icon-only) {
     white-space: normal;
+  }
+}
+
+/* U01/C01：二级管理员凭据重置弹窗的原因 TextArea。
+   antd v6 的 showCount 计数元素（.ant-input-data-count）为 absolute 定位、
+   bottom 取负的「字号 × 行高」，悬挂在输入框下方；不预留真实布局空间时会
+   压到 Modal footer 的「确认重置」按钮（1440×900 与 390×844 均实测重叠）。
+   此处按 wrapper 字号的 em 预留一行行高空间，随字号档位同步缩放；
+   不提高 z-index、不遮挡计数。 */
+.admin-level-two-reason-field .ant-input-textarea-show-count {
+  margin-block-end: 1.6em;
+}
+
+/* U08/D04：工单总结入口卡片在服务端资格确认后自动出现，
+   提供轻量上浮进入效果（仅 opacity/transform，不改布局与字体）；
+   减少动态效果下停止动画，卡片仍以最终态直接出现。 */
+.work-order-summary-entry-card {
+  animation: summary-entry-rise 0.3s var(--kdm-ease, ease);
+}
+
+@keyframes summary-entry-rise {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .work-order-summary-entry-card {
+    animation: none;
   }
 }

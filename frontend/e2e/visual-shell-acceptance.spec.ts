@@ -147,13 +147,15 @@ test('M 档在真实 AppLayout 中匹配 gkj 共享视觉数值', async ({ page 
   });
 
   expect(snapshot.rootFontSize).toBe('16px');
-  // 2026-12-01 紫青成品基准（浏览器计算值）。
+  // 2026-12-01 紫青成品基准（浏览器计算值）；
+  // 字重 500 来自合并基线 b1c497a3（#37 美化提交对齐 12 月 1 日 Demo），覆盖早前 600 基准。
   expect(snapshot.nav).toEqual({
     color: 'rgb(59, 71, 87)',
     fontSize: '14px',
-    fontWeight: '600',
+    fontWeight: '500',
   });
-  expect(snapshot.navContainer).toEqual({ gap: '4px', padding: '12px' });
+  // 侧栏导航区间距随 #37 美化基线更新（gap 5px / padding 16px 12px）
+  expect(snapshot.navContainer).toEqual({ gap: '5px', padding: '16px 12px' });
   expect(snapshot.navIcons.length).toBeGreaterThan(0);
   for (const icon of snapshot.navIcons) {
     expect(icon).toEqual({
@@ -181,8 +183,9 @@ test('M 档在真实 AppLayout 中匹配 gkj 共享视觉数值', async ({ page 
   expect(snapshot.header).toEqual({ gap: '16px' });
   expect(snapshot.headerContent).toEqual({ maxWidth: '820px' });
   expect(snapshot.pill).toEqual({
-    backgroundColor: 'color(srgb 0.926588 0.922823 1)',
-    color: 'color(srgb 0.29051 0.297569 0.790275)',
+    // #37 美化基线：成功语义并入信息蓝（--status-info-bg / --status-info-text）
+    backgroundColor: 'rgb(219, 234, 254)',
+    color: 'rgb(30, 64, 175)',
     fontSize: '14px',
     lineHeight: '21px',
   });
@@ -196,16 +199,19 @@ test('M 档在真实 AppLayout 中匹配 gkj 共享视觉数值', async ({ page 
   expect(snapshot.sidebar.boxShadow).toBe('rgba(15, 23, 42, 0.04) 4px 0px 22px 0px');
   expect(snapshot.panel.backgroundColor).toBe('rgb(255, 255, 255)');
   expect(snapshot.panel.borderRadius).toBe('18px');
+  // 阴影中段 alpha 由浏览器对 color-mix 计算得 0.118（不同 Chromium 版本对 0.12 的
+  // 浮点序列化略有差异），按当前基线浏览器计算值锁定。
   expect(snapshot.panel.boxShadow).toBe(
-    'color(srgb 0.0431373 0.0705882 0.12549 / 0.035) 0px 2px 5px 0px, color(srgb 0.0431373 0.0705882 0.12549 / 0.12) 0px 16px 32px -10px, color(srgb 0.0392157 0.145098 0.25098 / 0.14) 0px 30px 60px -22px',
+    'color(srgb 0.0431373 0.0705882 0.12549 / 0.035) 0px 2px 5px 0px, color(srgb 0.0431373 0.0705882 0.12549 / 0.118) 0px 16px 32px -10px, color(srgb 0.0392157 0.145098 0.25098 / 0.14) 0px 30px 60px -22px',
   );
+  // 次要文字色随 colors.md 对比度决策（#5b6478，5.93:1）覆盖旧 slate-400
   expect(snapshot.stat).toEqual({
-    hint: { color: 'rgb(148, 163, 184)', fontSize: '11px', marginTop: '8px' },
+    hint: { color: 'rgb(91, 100, 120)', fontSize: '11px', marginTop: '8px' },
     label: { color: 'rgb(82, 101, 123)', fontSize: '12px', fontWeight: '400' },
     value: { color: 'rgb(10, 37, 64)', fontSize: '30px', fontWeight: '700', lineHeight: '36px' },
   });
   expect(snapshot.simpleEmpty).toEqual({
-    color: 'rgb(148, 163, 184)',
+    color: 'rgb(91, 100, 120)',
     fontSize: '11px',
     fontWeight: '400',
   });
@@ -267,13 +273,15 @@ test('导航 hover/active、三种状态底色和 S/M/L 往返均在真实浏览
   await page.mouse.move(0, 0);
 
   await page.goto('/dev/shared-ui');
+  // 状态胶囊底色随 #37 美化基线对齐 Tailwind 语义色：ok→信息蓝、warn→琥珀、critical→浅红
+  // （消除绿色状态视觉；旧紫青三色已被基线覆盖）
   await expect(page.locator('.status-pill--ok').first()).toHaveCSS(
     'background-color',
-    'color(srgb 0.926588 0.922823 1)',
+    'rgb(219, 234, 254)',
   );
   await expect(page.locator('.status-pill--warn').first()).toHaveCSS(
     'background-color',
-    'color(srgb 0.982118 0.936 0.882824)',
+    'rgb(254, 243, 199)',
   );
   await expect(page.locator('.status-pill--critical').first()).toHaveCSS(
     'background-color',

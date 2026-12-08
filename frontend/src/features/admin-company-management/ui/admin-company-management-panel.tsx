@@ -614,7 +614,6 @@ export function AdminCompanyManagementPanel({
       width: 170,
     },
     {
-      fixed: 'right',
       render: (_, row) => (
         <Space size={[8, 8]} wrap>
           <Button autoInsertSpace={false} onClick={() => void detail.open(row.organizationId)}>

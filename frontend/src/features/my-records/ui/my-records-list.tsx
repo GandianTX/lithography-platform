@@ -170,7 +170,7 @@ export function MyRecordsList({
     {
       key: 'actions',
       title: t('myRecords.column.actions'),
-      width: 280,
+      width: 170,
       render: (_value, record) => {
         const draftEntry =
           isDraftRecordStatus(record.status) && activeRole === 'ENGINEER'
@@ -191,7 +191,6 @@ export function MyRecordsList({
             className="my-records-row-actions flex flex-wrap gap-2"
             onClick={(event) => event.stopPropagation()}
           >
-            {renderExportAction === undefined ? null : renderExportAction(record)}
             <Button
               onClick={() => void navigate(buildMyRecordDetailPath(record.id))}
               size="small"
@@ -199,6 +198,7 @@ export function MyRecordsList({
             >
               {t('myRecords.action.view')}
             </Button>
+            {renderExportAction === undefined ? null : renderExportAction(record)}
             {draftEntry?.available === true && draftEntry.path !== null ? (
               <Button
                 onClick={() => void navigate(draftEntry.path as string)}

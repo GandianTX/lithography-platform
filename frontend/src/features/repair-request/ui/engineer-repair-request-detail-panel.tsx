@@ -301,10 +301,14 @@ export function EngineerRepairRequestDetailPanel({
   requestId,
   canHandleAsEngineer,
   scopeKey,
+  onClosureReadbackConfirmed,
 }: {
   requestId: number | null;
   canHandleAsEngineer: boolean;
   scopeKey?: string;
+  /** U08/D02：结单 mutation 成功且详情回读确认成功后的页面对外通知。
+   *  仅作为通知回调透传，页面层用它触发总结入口资格重查；面板自身不感知总结卡片。 */
+  onClosureReadbackConfirmed?: () => void;
 }) {
   const navigate = useNavigate();
   const scopeKeyValue = scopeKey ?? 'default';
@@ -325,6 +329,14 @@ export function EngineerRepairRequestDetailPanel({
     markClosureSucceeded,
     markClosureReadbackSucceeded,
   } = useEngineerRepairRequestDetailFlow(requestId, scopeKeyValue);
+
+  // U08/D02：回读确认成功的双通道通知——先走 flow 内部屏障撤销，
+  // 再通知页面装配层（供总结入口卡片重查资格）。
+  // 页面回调只在既有链（结单成功 + 回读被采用且确认已结束；含回读重试成功）内触发。
+  const handleClosureReadbackConfirmed = useCallback(() => {
+    markClosureReadbackSucceeded();
+    onClosureReadbackConfirmed?.();
+  }, [markClosureReadbackSucceeded, onClosureReadbackConfirmed]);
 
   /**
    * 维修记录草稿门禁：维修记录分区上报「未保存变更 / 写入未落定」，
@@ -664,7 +676,7 @@ export function EngineerRepairRequestDetailPanel({
             key={`close:${scopeKeyValue}`}
             maintenanceDraft={maintenanceDraftState}
             maintenanceVersionNo={detail.maintenance?.versionNo ?? null}
-            onCloseReadbackSucceeded={markClosureReadbackSucceeded}
+            onCloseReadbackSucceeded={handleClosureReadbackConfirmed}
             onCloseSucceeded={markClosureSucceeded}
             reload={reload}
             requestId={detail.id}

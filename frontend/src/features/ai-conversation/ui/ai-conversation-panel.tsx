@@ -127,9 +127,8 @@ export function AiConversationPanel(props: AiConversationPanelProps) {
         </div>
 
         <div className="ai-panel-work-order">
-          <Text className="ai-panel-work-order-label" strong>
-            {t('ai.panel.workOrderLabel')}
-          </Text>
+          {/* U03/E01：Demo「关联工单」为 16px/400 深墨色（--polish-ink），不再加粗 */}
+          <Text className="ai-panel-work-order-label">{t('ai.panel.workOrderLabel')}</Text>
           <div className="ai-work-order-select">
             <Select
               allowClear

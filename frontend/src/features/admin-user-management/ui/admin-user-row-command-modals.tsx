@@ -14,7 +14,7 @@
  * `shared/ui/dialog-session/use-stale-submit-guard.ts`。
  */
 
-import { Alert, Form, Modal, Radio } from 'antd';
+import { Alert, Button, Form, Modal, Radio, Space } from 'antd';
 
 import { useI18n } from '@/shared/i18n';
 import { useStaleSubmitGuard } from '@/shared/ui/dialog-session';
@@ -92,20 +92,31 @@ export function AdminUserStatusModal({
     }
   };
 
+  // U02/C03：启停弹窗的视觉与 DOM 顺序改为「确认、取消」。
+  // 保留原语义：确认仍走 form.submit（校验 + handleFinish），提交中 loading，
+  // 取消/右上角关闭都同步推进代次并调用 onCancel；重置密码弹窗不受影响。
+  function handleCancel() {
+    // 同步推进代次：关闭与「立刻重开同一个 accountId」可能落在同一个事件循环窗口内
+    invalidateInFlightSubmit();
+    onCancel();
+  }
+
   return (
     <Modal
-      cancelText={t('common.cancel')}
-      confirmLoading={submitting}
       destroyOnHidden
-      okText={t('adminUsers.statusModal.confirm')}
+      footer={
+        row === null ? null : (
+          <Space>
+            <Button loading={submitting} type="primary" onClick={() => void form.submit()}>
+              {t('adminUsers.statusModal.confirm')}
+            </Button>
+            <Button onClick={handleCancel}>{t('common.cancel')}</Button>
+          </Space>
+        )
+      }
       open={row !== null}
       title={t('adminUsers.statusModal.titleWithName', { name: row?.nickname ?? '' })}
-      onCancel={() => {
-        // 同步推进代次：关闭与「立刻重开同一个 accountId」可能落在同一个事件循环窗口内
-        invalidateInFlightSubmit();
-        onCancel();
-      }}
-      onOk={() => void form.submit()}
+      onCancel={handleCancel}
     >
       {row ? (
         <div className="flex flex-col gap-1">

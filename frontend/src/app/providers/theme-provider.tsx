@@ -36,7 +36,12 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
   );
 
   useEffect(() => {
-    document.documentElement.style.fontSize = FONT_SCALE_CONFIG[fontScale].htmlFontSize;
+    const htmlFontSize = FONT_SCALE_CONFIG[fontScale].htmlFontSize;
+    document.documentElement.style.fontSize = htmlFontSize;
+    document.documentElement.style.setProperty(
+      '--app-font-scale',
+      String(parseFloat(htmlFontSize) / 16),
+    );
 
     try {
       localStorage.setItem('font-scale', fontScale);

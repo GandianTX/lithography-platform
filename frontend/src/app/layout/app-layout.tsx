@@ -152,6 +152,9 @@ export function AppLayout({ children }: AppLayoutProps = {}) {
   const navLeaveTimerRef = useRef<number | null>(null);
   const navDwellTimerRef = useRef<number | null>(null);
   const navEnterTimerRef = useRef<number | null>(null);
+  // U06/B02：导航项标签元素引用，用于测量文字是否真的溢出。
+  // 只有确实溢出的项才标记 data-label-overflow，文字短时不会出现无意义动画。
+  const navLabelElementsRef = useRef(new Map<string, HTMLSpanElement>());
   const navigate = useNavigate();
   const activeRole = session?.role ?? null;
   // 知识库页工作区变体按精确路由开启（PR3 R7），不用前缀匹配避免误伤其他页面
@@ -263,6 +266,49 @@ export function AppLayout({ children }: AppLayoutProps = {}) {
     },
     [],
   );
+
+  // U06/B02/B03：测量每个导航项标签的横向溢出量。
+  // 溢出量写入 --nav-label-shift 供 CSS 滚动动画使用；减少动态效果下不标记，
+  // 完整名称仍由标签 title 与链接文本（可访问名称）承担。
+  // 依赖 navigationItems（语言切换）、fontScale（字号档位）与折叠态，
+  // 切换语言/字号/折叠后重新测量；ResizeObserver 与窗口 resize 覆盖容器宽度变化。
+  useEffect(() => {
+    function measureNavLabelOverflow() {
+      const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+      navLabelElementsRef.current.forEach((element) => {
+        const item = element.closest<HTMLElement>('.app-nav-item');
+
+        if (!item) {
+          return;
+        }
+
+        const text = element.querySelector<HTMLElement>('.app-nav-item-label-text');
+        const overflow = (text?.scrollWidth ?? 0) - element.clientWidth;
+
+        if (overflow > 1 && !reduceMotion) {
+          item.setAttribute('data-label-overflow', 'true');
+          item.style.setProperty('--nav-label-shift', `${overflow}px`);
+        } else {
+          item.removeAttribute('data-label-overflow');
+          item.style.removeProperty('--nav-label-shift');
+        }
+      });
+    }
+
+    measureNavLabelOverflow();
+
+    const observer = new ResizeObserver(measureNavLabelOverflow);
+    navLabelElementsRef.current.forEach((element) => observer.observe(element));
+    window.addEventListener('resize', measureNavLabelOverflow);
+    // 字体晚于首次测量加载完成会改变 scrollWidth，字体就绪后补测一次。
+    void document.fonts?.ready.then(measureNavLabelOverflow).catch(() => {});
+
+    return () => {
+      observer.disconnect();
+      window.removeEventListener('resize', measureNavLabelOverflow);
+    };
+  }, [navigationItems, fontScale, isNavCollapsed]);
 
   // 可操作卡片的指针高光跟随指针位置；伪元素不拦截交互，不克隆输入节点。
   useEffect(() => {
@@ -502,7 +548,10 @@ export function AppLayout({ children }: AppLayoutProps = {}) {
             </span>
             {isNavCollapsed ? null : (
               <span className="app-sidebar-brand-text">
-                <span className="app-sidebar-brand-name">{t('layout.brand')}</span>
+                {/* U06/B01：侧栏品牌用专用键——英文显示 Lithography（副行保留
+                    Service Platform），中文保持原品牌名；登录/注册页仍用完整
+                    layout.brand，不受此处影响 */}
+                <span className="app-sidebar-brand-name">{t('layout.sidebarBrandName')}</span>
                 {/* 品牌辅行：装饰性英文小字，对齐基准品牌区两级文字层级 */}
                 <span className="app-sidebar-brand-subname">Service Platform</span>
               </span>
@@ -533,7 +582,21 @@ export function AppLayout({ children }: AppLayoutProps = {}) {
               to={item.path}
             >
               <span aria-hidden="true">{NAV_ITEM_ICONS[item.id] ?? FALLBACK_NAV_ICON}</span>
-              <span className="app-nav-item-label">{item.label}</span>
+              {/* U06/B02/B03：默认省略号；悬浮/键盘聚焦时以受控动画展示全文。
+                  title 始终是标签全文（不是描述），触屏长按也可查看完整名称。 */}
+              <span
+                className="app-nav-item-label"
+                ref={(element) => {
+                  if (element) {
+                    navLabelElementsRef.current.set(item.id, element);
+                  } else {
+                    navLabelElementsRef.current.delete(item.id);
+                  }
+                }}
+                title={item.label}
+              >
+                <span className="app-nav-item-label-text">{item.label}</span>
+              </span>
             </Link>
           ))}
         </nav>
@@ -584,13 +647,18 @@ export function AppLayout({ children }: AppLayoutProps = {}) {
                 </span>
               ) : null}
               <div className="app-user-card-info">
-                <span className="app-user-card-name">
+                {/* U07/B04：完整昵称保留在 title 中，长昵称被省略号裁切后仍可查看全文 */}
+                <span
+                  className="app-user-card-name"
+                  title={session.userInfo?.nickname ?? t('layout.currentUser')}
+                >
                   {session.userInfo?.nickname ?? t('layout.currentUser')}
                 </span>
                 <span className="app-user-card-role">{t(ROLE_LABEL_KEYS[session.role])}</span>
               </div>
               <div className="app-user-card-actions">
-                <LogoutButton iconOnly={isNavCollapsed} />
+                {/* U07/B05：侧栏展开/折叠均为紧凑圆形图标按钮，点击先出确认弹窗 */}
+                <LogoutButton iconOnly />
               </div>
             </div>
           ) : null}

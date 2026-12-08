@@ -15,6 +15,7 @@
  * - 路由由 app/router 注册并复用 protectedRouteLoader。
  */
 
+import { useCallback, useState } from 'react';
 import { useParams } from 'react-router';
 
 import { sampleCurrentAuthSessionIdentity, useAuthSession } from '@/features/auth-session';
@@ -49,6 +50,17 @@ export function EngineerRepairRequestDetailPage() {
   // canHandleAsEngineer 表达接单与回复共用的精确 ENGINEER 写身份，同时控制两个提交入口。
   const canHandleAsEngineer = status === 'authenticated' && session.role === 'ENGINEER';
 
+  // U08/D02：结单后总结入口的窄刷新信号。
+  // 只有「结单 mutation 成功 + 详情回读确认成功」的既有链路（含回读重试成功）
+  // 才推进 token；卡片依赖 token 重新查询服务端资格，不靠前端猜测。
+  // token 与工单 ID、会话身份（卡片 key 含 sessionScopeKey）共同绑定：
+  // 切换工单/账号/会话时卡片重挂载并重新查询，旧请求随旧实例卸载被取消，
+  // 旧信号与旧资格事实不进入新上下文。
+  const [summaryRefreshToken, setSummaryRefreshToken] = useState(0);
+  const handleClosureReadbackConfirmed = useCallback(() => {
+    setSummaryRefreshToken((previous) => previous + 1);
+  }, []);
+
   return (
     <div className="page-stack">
       <PageHeader
@@ -59,14 +71,17 @@ export function EngineerRepairRequestDetailPage() {
       <EngineerRepairRequestDetailPanel
         canHandleAsEngineer={canHandleAsEngineer}
         key={parsedRequestId === null ? 'invalid' : `${sessionScopeKey}:${parsedRequestId}`}
+        onClosureReadbackConfirmed={handleClosureReadbackConfirmed}
         requestId={parsedRequestId}
         scopeKey={sessionScopeKey}
       />
       {parsedRequestId !== null && canHandleAsEngineer ? (
         // §3.2 入口：结单详情进入同一工单的同一份总结（资格由服务端复核，
-        // 未结单/非本人接单时卡片自我隐藏）。key 隔离路由参数变化。
+        // 未结单/非本人接单时卡片自我隐藏）。key 同时隔离路由参数与会话身份：
+        // 换账号/新会话时重建实例，旧请求与旧资格事实不带入新上下文（U08/D03）。
         <WorkOrderSummaryEntryCard
-          key={`summary:${parsedRequestId}`}
+          key={`summary:${sessionScopeKey}:${parsedRequestId}`}
+          refreshToken={summaryRefreshToken}
           repairRequestId={parsedRequestId}
         />
       ) : null}
