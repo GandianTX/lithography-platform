@@ -1252,7 +1252,7 @@ body {
 
 .page-header--kb .page-title,
 .page-header--reference-library .page-title {
-  font-size: clamp(27px, 2vw, 34px);
+  font-size: calc(clamp(27px, 2vw, 34px) * var(--app-font-scale, 1));
   font-weight: 780;
   letter-spacing: -0.025em;
   line-height: 1.18;
@@ -4375,7 +4375,7 @@ body {
 /* 2026-12-01 Demo 紫青成品页头层级（全局）：任务 09 V44 视觉基线已同步更新。 */
 .page-title {
   color: var(--kdm-ink);
-  font-size: clamp(27px, 2vw, 34px);
+  font-size: calc(clamp(27px, 2vw, 34px) * var(--app-font-scale, 1));
   font-weight: 780;
   letter-spacing: -0.025em;
   line-height: 1.18;
@@ -4385,7 +4385,7 @@ body {
   .page-title,
   .page-header--kb .page-title,
   .page-header--reference-library .page-title {
-    font-size: 25px;
+    font-size: 1.5625rem;
   }
 }
 
@@ -6539,7 +6539,7 @@ body {
   }
 
   .page-stack--account-settings .page-title {
-    font-size: 25px;
+    font-size: 1.5625rem;
     line-height: 1.18;
   }
 
