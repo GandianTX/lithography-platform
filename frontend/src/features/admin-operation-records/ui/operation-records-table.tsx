@@ -33,6 +33,7 @@ const SUMMARY_DASH = '—';
 /** 已知目标类型的展示名；未知类型原样展示标识，不做兜底翻译。 */
 const TARGET_TYPE_LABEL_KEYS: Record<string, MessageKey> = {
   BACKUP_RESTORE_RUN: 'operationRecords.targetType.backupRestoreRun',
+  LOCAL_RESTORE: 'operationRecords.targetType.backupRestoreRun',
   REFERENCE_DOCUMENT: 'operationRecords.targetType.referenceDocument',
 };
 

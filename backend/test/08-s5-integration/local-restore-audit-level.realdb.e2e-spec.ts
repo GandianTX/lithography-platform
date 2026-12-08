@@ -38,7 +38,34 @@
  * 收尾失败注入（仅测试用，不关闭任何守卫；注入后需按真实 ID/根标记精确回收残留）：
  *   TASK09_P2_INJECT_DB_CLEANUP_FAILURE=1   → 传错目标库，白名单在首删前拒绝；文件必须保留
  *   TASK09_P2_INJECT_FILE_CLEANUP_FAILURE=1 → 已登记 packages 内放未登记文件，预检保留字节且 runner 非零
+ *   TASK10_RQ_AUTH_CLOSE_FAILURE=close|body-and-close
+ *     → 真实审计写入后注入关闭报错（可同时注入用例错误）；runner 非零但本轮夹具仍须清理。
  */
+
+import { ConfigService } from '@nestjs/config';
+import { AccountFieldEncryptionRegistrar } from '@src/modules/account/account-field-encryption.registrar';
+import { FieldEncryptionService } from '@src/infrastructure/field-encryption/field-encryption.service';
+import { FieldEncryptionSubscriber } from '@src/infrastructure/field-encryption/field-encryption.subscriber';
+import { AuthResolver } from '@src/adapters/api/graphql/auth/auth.resolver';
+import { LoginWithPasswordUsecase } from '@src/usecases/auth/login-with-password.usecase';
+import { FetchUserInfoUsecase } from '@src/usecases/account/fetch-user-info.usecase';
+import { PassportModule } from '@nestjs/passport';
+import { sign } from 'jsonwebtoken';
+import { JwtStrategy } from '@src/adapters/api/graphql/strategies/jwt.strategy';
+import { EngineerRegistrationQueryService } from '@src/modules/lithography/queries/engineer-registration.query.service';
+import { OrganizationMembershipQueryService } from '@src/modules/lithography/queries/organization-membership.query.service';
+import { ResolveSessionRestrictionUsecase } from '@src/usecases/auth/resolve-session-restriction.usecase';
+import { ValidateAccessTokenSessionUsecase } from '@src/usecases/auth/validate-access-token-session.usecase';
+import { ApolloDriver, type ApolloDriverConfig } from '@nestjs/apollo';
+import { type ExecutionContext, type INestApplication } from '@nestjs/common';
+import { GqlExecutionContext, GraphQLModule } from '@nestjs/graphql';
+import request from 'supertest';
+import { AdminOperationRecordsResolver } from '@src/adapters/api/graphql/admin-operation-records/admin-operation-records.resolver';
+import { JwtAuthGuard } from '@src/adapters/api/graphql/guards/jwt-auth.guard';
+import { registerEnums } from '@src/adapters/api/graphql/schema/enum.registry';
+import { OrganizationEntity } from '@src/modules/lithography/entities/organization.entity';
+import { OrganizationQueryService } from '@src/modules/lithography/queries/organization.query.service';
+import { ListManagementAuditEventsUsecase } from '@src/usecases/management-audit/list-management-audit-events.usecase';
 
 import { createHash, randomUUID } from 'node:crypto';
 import { mkdirSync, writeFileSync } from 'node:fs';
@@ -57,6 +84,8 @@ import {
   type BackupScopeTable,
 } from '@core/local-runtime/policy/protected-backup.policy';
 
+import { LOCAL_RESTORE_AUDIT_STAGES } from '@core/local-runtime/policy/local-restore-audit.policy';
+
 import { AppConfigModule } from '@src/infrastructure/config/config.module';
 import { loadExplicitEnvConfig } from '@src/infrastructure/database/incremental-migration';
 import { TypeOrmTransactionModule } from '@src/infrastructure/database/transaction/typeorm-transaction.module';
@@ -69,6 +98,9 @@ import { BackupAssetEntity } from '@src/modules/lithography/entities/backup-asse
 import { BackupRestoreRunEntity } from '@src/modules/lithography/entities/backup-restore-run.entity';
 import { LocalInstallationEntity } from '@src/modules/lithography/entities/local-installation.entity';
 import { LithographyModule } from '@src/modules/lithography/lithography.module';
+import { BackupRestoreAcceptanceService } from '@src/modules/lithography/backup-restore-acceptance.service';
+import { BackupRestorePrecheckService } from '@src/modules/lithography/backup-restore-precheck.service';
+import { AcceptLocalRestoreUsecase } from '@usecases/local-runtime/accept-local-restore.usecase';
 import { LocalRestoreExecutionService } from '@src/modules/lithography/local-restore-execution.service';
 import { LocalWriteHoldService } from '@src/modules/lithography/local-write-hold.service';
 import { ManagementAuditService } from '@src/modules/lithography/management-audit.service';
@@ -77,7 +109,11 @@ import { TrustedOrganizationContextQueryService } from '@src/modules/lithography
 import { ExecuteLocalRestoreUsecase } from '@usecases/local-runtime/execute-local-restore.usecase';
 import { LocalRuntimeScopeResolver } from '@usecases/local-runtime/local-runtime-scope.resolver';
 
-import { LOCAL_RESTORE_RECORD_TABLES } from '@usecases/common/ports/local-restore-record-writer.contract';
+import {
+  LOCAL_RESTORE_RECORD_TABLES,
+  LOCAL_RESTORE_RECORD_WRITER,
+  type LocalRestoreRecordWriter,
+} from '@usecases/common/ports/local-restore-record-writer.contract';
 
 import { assertDataSourceOnAllowedE2eDatabase } from '../utils/e2e-db-guard';
 import { createOwnedResourceLedger, recordOwnedResource } from '../utils/e2e-scoped-cleanup';
@@ -184,7 +220,10 @@ describeIntegration('恢复审计的操作者等级（实库链路，任务 09 �
   let moduleRef: TestingModule;
   let dataSource: DataSource;
   let usecase: ExecuteLocalRestoreUsecase;
+  let acceptUsecase: AcceptLocalRestoreUsecase;
   let auditQuery: ManagementAuditEventQueryService;
+  let graphqlApp: INestApplication | undefined;
+  let graphqlUser: Record<string, unknown> | null = null;
 
   /** 拥有权台账（真实 ID ＋ 预期事实）：全局清理器按它做预检与精确删除 */
   const owned = createOwnedResourceLedger();
@@ -259,7 +298,44 @@ describeIntegration('恢复审计的操作者等级（实库链路，任务 09 �
       undefined,
     );
     usecase = new ExecuteLocalRestoreUsecase(scopeResolver, restoreExecutionService);
+    acceptUsecase = new AcceptLocalRestoreUsecase(
+      scopeResolver,
+      moduleRef.get(BackupRestoreAcceptanceService),
+    );
     auditQuery = moduleRef.get(ManagementAuditEventQueryService);
+    // 实际 GraphQL resolver、RolesGuard、用例及数据库查询；只替换 JWT 验签与请求期身份解析。
+    registerEnums();
+    const auditUsecase = new ListManagementAuditEventsUsecase(
+      auditQuery,
+      accountQueryService,
+      new OrganizationQueryService(dataSource.getRepository(OrganizationEntity)),
+    );
+    const gqlModule = await Test.createTestingModule({
+      imports: [
+        GraphQLModule.forRoot<ApolloDriverConfig>({
+          driver: ApolloDriver,
+          autoSchemaFile: true,
+          context: ({ req }: { req: unknown }) => ({ req }),
+        }),
+      ],
+      providers: [
+        AdminOperationRecordsResolver,
+        { provide: ListManagementAuditEventsUsecase, useValue: auditUsecase },
+      ],
+    })
+      .overrideGuard(JwtAuthGuard)
+      .useValue({
+        canActivate: (context: ExecutionContext) => {
+          if (graphqlUser === null)
+            return new JwtAuthGuard().handleRequest(null, false, undefined, context);
+          GqlExecutionContext.create(context).getContext<{ req: { user: unknown } }>().req.user =
+            graphqlUser;
+          return true;
+        },
+      })
+      .compile();
+    graphqlApp = gqlModule.createNestApplication();
+    await graphqlApp.init();
 
     const installation = await dataSource
       .getRepository(LocalInstallationEntity)
@@ -343,6 +419,12 @@ describeIntegration('恢复审计的操作者等级（实库链路，任务 09 �
       }
       return typeof error === 'string' ? error : '(非 Error/字符串错误)';
     };
+
+    try {
+      await graphqlApp?.close();
+    } catch (error) {
+      errors.push({ stage: 'GraphQL 服务关闭', error });
+    }
 
     // ① 数据库收尾：预检 ＋ 同事务精确删除（失败即整体回滚，不假报零残留）。
     //    仅**测试失败注入**时故意传入错误库名，用于验证"数据库失败 ⇒ 一个字节都不删"。
@@ -464,17 +546,14 @@ describeIntegration('恢复审计的操作者等级（实库链路，任务 09 �
     return { accountId, loginName };
   }
 
-  /** 造数：一次恢复（两个包资产 ＋ 一个已受理的执行中恢复运行） */
-  async function seedRestore(input: {
+  /** 两份可读、可校验的真实包；包记录和恢复运行分开创建，便于核对预检阶段。 */
+  async function seedRestorePackages(input: {
     tag: string;
-    accountId: number;
-    /** 载荷（默认＝全范围空载荷） */
     payload?: Record<string, unknown[]>;
     scopeRowCounts?: Record<string, number>;
-  }): Promise<string> {
+  }): Promise<{ sourceBackupId: string; protectionBackupId: string; protectionDir: string }> {
     const sourceBackupId = randomUUID();
     const protectionBackupId = randomUUID();
-    const restoreId = randomUUID();
     const sourceDir = buildPackage(fileRoot, createdFilePaths, createdPackageDirectories, {
       dirName: `${input.tag}-source`,
       backupId: sourceBackupId,
@@ -532,6 +611,18 @@ describeIntegration('恢复审计的操作者等级（实库链路，任务 09 �
       });
     }
 
+    return { sourceBackupId, protectionBackupId, protectionDir };
+  }
+
+  /** 造数：为不关心预检的规格创建已受理的恢复运行。 */
+  async function seedRestore(input: {
+    tag: string;
+    accountId: number;
+    payload?: Record<string, unknown[]>;
+    scopeRowCounts?: Record<string, number>;
+  }): Promise<string> {
+    const { sourceBackupId, protectionBackupId } = await seedRestorePackages(input);
+    const restoreId = randomUUID();
     await dataSource.getRepository(BackupRestoreRunEntity).insert({
       restoreId,
       backupId: sourceBackupId,
@@ -717,6 +808,126 @@ describeIntegration('恢复审计的操作者等级（实库链路，任务 09 �
     }
   });
 
+  it('预检和受理均不产生恢复成功审计，执行完毕才可读到成功终态', async () => {
+    const { sourceBackupId, protectionBackupId, protectionDir } = await seedRestorePackages({
+      tag: 'precheck-accept-boundary',
+    });
+    const asset = await dataSource.getRepository(BackupAssetEntity).findOneByOrFail({
+      backupId: sourceBackupId,
+    });
+    const precheck = await moduleRef.get(BackupRestorePrecheckService).execute({
+      asset,
+      currentInstallationId: installationId,
+      allowedOrganizationId: organizationId,
+      startedByAccountId: level2AccountId,
+      // 包与数据库资产是真实夹具；本规格不重复测试保护副本生成用例。
+      createProtectionCopy: () =>
+        Promise.resolve({
+          backupId: protectionBackupId,
+          packagePath: protectionDir,
+        }),
+    });
+    const { restoreId } = precheck;
+    const restoreRuns = dataSource.getRepository(BackupRestoreRunEntity);
+    const command = { restoreId, session: sessionFor(level2AccountId) };
+    try {
+      expect(precheck.outcome).toBe('PASSED');
+      expect(await restoreRuns.findOneByOrFail({ restoreId })).toMatchObject({
+        status: 'PENDING',
+        protectionBackupId: null,
+        confirmation: null,
+      });
+      expect(await usecase.execute(command)).toMatchObject({ status: 'FAILED' });
+      expect(await readRestoreEvents(restoreId, organizationId)).toEqual([]);
+
+      expect(await acceptUsecase.execute(command)).toMatchObject({
+        accepted: true,
+        protectionBackupId,
+      });
+      expect(await restoreRuns.findOneByOrFail({ restoreId })).toMatchObject({
+        status: 'RUNNING',
+      });
+      expect(await readRestoreEvents(restoreId, organizationId)).toEqual([]);
+
+      expect(await usecase.execute(command)).toMatchObject({ status: 'SUCCEEDED' });
+      expect(await readRestoreEvents(restoreId, organizationId)).toEqual([
+        expect.objectContaining({
+          result: 'SUCCEEDED',
+          detail: expect.objectContaining({
+            stage: LOCAL_RESTORE_AUDIT_STAGES.EXECUTION_SUCCEEDED,
+          }),
+        }),
+      ]);
+    } finally {
+      const run = await restoreRuns.findOneByOrFail({ restoreId });
+      recordOwnedResource(owned, 'backupRestoreRun', restoreId, {
+        backupId: sourceBackupId,
+        protectionBackupId: run.protectionBackupId === null ? null : protectionBackupId,
+        organizationId,
+        startedByAccountId: level2AccountId,
+      });
+      await registerRestoreFacts({ restoreId });
+    }
+  });
+
+  it('同一已受理恢复并发执行：第二个请求不写审计，终态成功只记录一次', async () => {
+    const restoreId = await seedRestore({ tag: 'concurrent-execute', accountId: level2AccountId });
+    const writer = moduleRef.get<LocalRestoreRecordWriter>(LOCAL_RESTORE_RECORD_WRITER, {
+      strict: false,
+    });
+    const originalWrite = writer.write.bind(writer);
+    let signalWriter: () => void = () => undefined;
+    let resumeWriter: () => void = () => undefined;
+    const enteredWriter = new Promise<void>((resolve) => {
+      signalWriter = resolve;
+    });
+    const unblockWriter = new Promise<void>((resolve) => {
+      resumeWriter = resolve;
+    });
+    // 只控制两次请求的重叠时序；放行后仍调用真实 writer。
+    const writerSpy = jest.spyOn(writer, 'write').mockImplementationOnce(async (...args) => {
+      signalWriter();
+      await unblockWriter;
+      return await originalWrite(...args);
+    });
+    const input = { session: sessionFor(level2AccountId), restoreId };
+    const first = usecase.execute(input);
+
+    try {
+      const firstEnteredWriter = await Promise.race([
+        enteredWriter.then(() => true),
+        first.then(() => false),
+      ]);
+      expect(firstEnteredWriter).toBe(true);
+      const second = await usecase.execute(input);
+      expect(second).toMatchObject({
+        status: 'FAILED',
+        reasonCode: 'RESTORE_EXECUTION_ALREADY_RUNNING',
+      });
+      expect(await readRestoreEvents(restoreId, organizationId)).toEqual([]);
+
+      resumeWriter();
+      expect(await first).toMatchObject({ status: 'SUCCEEDED' });
+      expect(await readRestoreEvents(restoreId, organizationId)).toEqual([
+        expect.objectContaining({
+          result: 'SUCCEEDED',
+          detail: expect.objectContaining({
+            stage: LOCAL_RESTORE_AUDIT_STAGES.EXECUTION_SUCCEEDED,
+          }),
+        }),
+      ]);
+
+      expect(await usecase.execute(input)).toMatchObject({ status: 'FAILED' });
+      expect(await readRestoreEvents(restoreId, organizationId)).toHaveLength(1);
+      expect(writerSpy).toHaveBeenCalledTimes(1);
+    } finally {
+      resumeWriter();
+      await first.catch(() => undefined);
+      writerSpy.mockRestore();
+      await registerRestoreFacts({ restoreId });
+    }
+  });
+
   it('L3 二级管理员执行失败（受控写入失败）：失败终态审计事件的等级也是 2', async () => {
     // 故障注入：载荷里放一行违反库级 CHECK 的业务行 ⇒ 写回必然失败
     const payload = emptyPayload();
@@ -766,6 +977,573 @@ describeIntegration('恢复审计的操作者等级（实库链路，任务 09 �
       expect(event.actorAccountId).toBe(level2AccountId);
       expect(event.actorAdminLevel).toBe(2);
       expect(event.result).toBe('FAILED');
+    }
+    try {
+      graphqlUser = {
+        sub: level2AccountId,
+        accountId: level2AccountId,
+        username: level2LoginName,
+        accessGroup: [IdentityTypeEnum.SUPER_ADMIN],
+        activeRole: IdentityTypeEnum.SUPER_ADMIN,
+        restriction: 'NONE',
+        adminLevel: 2,
+        adminOrganizationId: organizationId,
+      };
+      const response = await request(graphqlApp!.getHttpServer())
+        .post('/graphql')
+        .send({
+          query: `query($pagination: PaginationArgs!) { managementAuditEvents(pagination: $pagination) {
+          items { targetId result detail { stage reason } } } }`,
+          variables: { pagination: { mode: 'OFFSET', page: 1, pageSize: 100 } },
+        });
+      expect(response.body.errors).toBeUndefined();
+      expect(response.body.data.managementAuditEvents.items).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({
+            targetId: restoreId,
+            result: 'FAILED',
+            detail: expect.objectContaining({ stage: 'RESTORE_ROLLED_BACK' }),
+          }),
+        ]),
+      );
+      const serialized = JSON.stringify(response.body);
+      expect(serialized).not.toContain('chk_local_upload_task_entity_type');
+      expect(serialized).not.toContain(fileRoot.root);
+    } finally {
+      graphqlUser = null;
+    }
+  });
+
+  it('真实恢复事件经 GraphQL 显示并按管理员公司限制（JWT 身份为替身）', async () => {
+    const restoreId = await seedRestore({ tag: 'graphql-success', accountId: level2AccountId });
+    try {
+      // seedRestore 只建立已受理运行，尚未执行，不能提前冒充成功审计。
+      expect(await readRestoreEvents(restoreId, organizationId)).toHaveLength(0);
+      const result = await usecase.execute({ session: sessionFor(level2AccountId), restoreId });
+      expect(result.status).toBe('SUCCEEDED');
+      const beforeRetry = await readRestoreEvents(restoreId, organizationId);
+      const retry = await usecase.execute({ session: sessionFor(level2AccountId), restoreId });
+      expect(retry.status).toBe('FAILED');
+      expect(await readRestoreEvents(restoreId, organizationId)).toEqual(beforeRetry);
+      const query = `query($pagination: PaginationArgs!) {
+        managementAuditEvents(pagination: $pagination) {
+          items { eventId targetId operation result organizationId actorAdminLevel detail { stage reason } }
+          total
+        }
+      }`;
+      const body = { query, variables: { pagination: { mode: 'OFFSET', page: 1, pageSize: 100 } } };
+      const user = {
+        sub: level2AccountId,
+        accountId: level2AccountId,
+        username: level2LoginName,
+        accessGroup: [IdentityTypeEnum.SUPER_ADMIN],
+        activeRole: IdentityTypeEnum.SUPER_ADMIN,
+        restriction: 'NONE',
+        adminLevel: 2,
+        adminOrganizationId: organizationId,
+      };
+      graphqlUser = user;
+      const allowed = await request(graphqlApp!.getHttpServer()).post('/graphql').send(body);
+      expect(allowed.body.errors).toBeUndefined();
+      const records = allowed.body.data.managementAuditEvents.items as Array<
+        Record<string, unknown>
+      >;
+      expect(records).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({
+            targetId: restoreId,
+            operation: 'RESTORE_LOCAL_BUSINESS',
+            result: 'SUCCEEDED',
+            organizationId,
+            actorAdminLevel: 2,
+            detail: expect.objectContaining({ stage: 'RESTORE_SUCCEEDED' }),
+          }),
+        ]),
+      );
+      graphqlUser = { ...user, adminOrganizationId: 999999 };
+      const other = await request(graphqlApp!.getHttpServer()).post('/graphql').send(body);
+      expect(other.body.errors).toBeUndefined();
+      expect(other.body.data.managementAuditEvents.items).not.toEqual(
+        expect.arrayContaining([expect.objectContaining({ targetId: restoreId })]),
+      );
+      graphqlUser = { ...user, adminLevel: 1, adminOrganizationId: null };
+      const global = await request(graphqlApp!.getHttpServer()).post('/graphql').send(body);
+      expect(global.body.errors).toBeUndefined();
+      expect(global.body.data.managementAuditEvents.items).toEqual(
+        expect.arrayContaining([expect.objectContaining({ targetId: restoreId })]),
+      );
+      graphqlUser = {
+        ...user,
+        accessGroup: [IdentityTypeEnum.ENGINEER],
+        activeRole: IdentityTypeEnum.ENGINEER,
+      };
+      const denied = await request(graphqlApp!.getHttpServer()).post('/graphql').send(body);
+      expect(denied.body.errors).toBeDefined();
+      graphqlUser = null;
+      const anonymous = await request(graphqlApp!.getHttpServer()).post('/graphql').send(body);
+      expect(anonymous.body.errors).toBeDefined();
+    } finally {
+      graphqlUser = null;
+      await registerRestoreFacts({ restoreId });
+    }
+  });
+
+  it('真实签名与数据库会话校验后读取真实恢复审计（未经过登录接口）', async () => {
+    const restoreId = await seedRestore({ tag: 'real-jwt', accountId: level2AccountId });
+    const closeFailure = process.env.TASK10_RQ_AUTH_CLOSE_FAILURE;
+    let authApp: INestApplication | undefined;
+    const errors: Array<{ stage: string; error: unknown }> = [];
+    try {
+      const result = await usecase.execute({ session: sessionFor(level2AccountId), restoreId });
+      expect(result.status).toBe('SUCCEEDED');
+      // 该轻量实库容器不含生产数据库模块；显式装配同一个字段加密订阅器。
+      new AccountFieldEncryptionRegistrar().onModuleInit();
+      dataSource.subscribers.push(
+        new FieldEncryptionSubscriber(new FieldEncryptionService(moduleRef.get(ConfigService))),
+      );
+      const userInfoRepository = dataSource.getRepository(UserInfoEntity);
+      const userInfo = await userInfoRepository.findOneByOrFail({ accountId: level2AccountId });
+      userInfo.metaDigest = [IdentityTypeEnum.SUPER_ADMIN];
+      await userInfoRepository.save(userInfo);
+      const level1Info = await userInfoRepository.findOneByOrFail({ accountId: level1AccountId });
+      level1Info.metaDigest = [IdentityTypeEnum.SUPER_ADMIN];
+      await userInfoRepository.save(level1Info);
+      const otherCode = `TASK10-OTHER-${randomUUID().slice(0, 8)}`;
+      const otherIds = await seedTestOrganizations({
+        dataSource,
+        organizations: [{ organizationCode: otherCode, name: '任务10外公司', kind: 'PEER' }],
+        ownership: owned,
+      });
+      const otherAccount = await seedAccount(2);
+      await seedTestMemberships({
+        dataSource,
+        memberships: [
+          {
+            accountLoginName: otherAccount.loginName,
+            organizationCode: otherCode,
+            memberRole: 'SUPER_ADMIN',
+            status: 'ACTIVE',
+          },
+        ],
+        organizationIdsByCode: otherIds,
+        ownership: owned,
+      });
+      const engineerLogin = `task10-eng-${randomUUID().slice(0, 8)}`;
+      const engineer = await createTestAccount(
+        dataSource,
+        null,
+        {
+          loginName: engineerLogin,
+          loginEmail: `${engineerLogin}@test.invalid`,
+          loginPassword: `Test#${randomUUID()}`,
+          status: AccountStatus.ACTIVE,
+          accessGroup: [IdentityTypeEnum.ENGINEER],
+          identityType: IdentityTypeEnum.ENGINEER,
+        },
+        owned,
+      );
+      const customerLogin = `task10-client-${randomUUID().slice(0, 8)}`;
+      const customer = await createTestAccount(
+        dataSource,
+        null,
+        {
+          loginName: customerLogin,
+          loginEmail: `${customerLogin}@test.invalid`,
+          loginPassword: `Test#${randomUUID()}`,
+          status: AccountStatus.ACTIVE,
+          accessGroup: [IdentityTypeEnum.CUSTOMER],
+          identityType: IdentityTypeEnum.CUSTOMER,
+        },
+        owned,
+      );
+      const accountQuery = new AccountQueryService(
+        dataSource.getRepository(AccountEntity),
+        dataSource.getRepository(UserInfoEntity),
+      );
+      const resolution = new ResolveSessionRestrictionUsecase(
+        moduleRef.get(EngineerRegistrationQueryService),
+        moduleRef.get(OrganizationMembershipQueryService),
+      );
+      const validation = new ValidateAccessTokenSessionUsecase(
+        accountQuery,
+        resolution,
+        new PinoLogger({}),
+      );
+      const secret = randomUUID() + randomUUID();
+      const strategy = new JwtStrategy({ secret }, validation, new PinoLogger({}));
+      const listUsecase = new ListManagementAuditEventsUsecase(
+        auditQuery,
+        accountQuery,
+        new OrganizationQueryService(dataSource.getRepository(OrganizationEntity)),
+      );
+      const authModule = await Test.createTestingModule({
+        imports: [
+          PassportModule.register({ defaultStrategy: 'jwt' }),
+          GraphQLModule.forRoot<ApolloDriverConfig>({
+            driver: ApolloDriver,
+            autoSchemaFile: true,
+            context: ({ req }: { req: unknown }) => ({ req }),
+          }),
+        ],
+        providers: [
+          AdminOperationRecordsResolver,
+          AuthResolver,
+          // 本规格不测试登录 mutation；会话读取依旧走真实 resolver 和 JWT 复核。
+          { provide: LoginWithPasswordUsecase, useValue: { execute: jest.fn() } },
+          { provide: FetchUserInfoUsecase, useValue: { executeForLoginFlow: jest.fn() } },
+          { provide: JwtStrategy, useValue: strategy },
+          { provide: ListManagementAuditEventsUsecase, useValue: listUsecase },
+        ],
+      }).compile();
+      authApp = authModule.createNestApplication();
+      await authApp.init();
+      const token = sign(
+        {
+          sub: level2AccountId,
+          username: level2LoginName,
+          email: null,
+          accessGroup: [IdentityTypeEnum.SUPER_ADMIN],
+          activeRole: IdentityTypeEnum.SUPER_ADMIN,
+          type: 'access',
+          credentialVersion: 0,
+        },
+        secret,
+        { expiresIn: '5m' },
+      );
+      const identity = await request(authApp.getHttpServer())
+        .post('/graphql')
+        .set('Authorization', `Bearer ${token}`)
+        .send({
+          query:
+            'query { mySessionIdentity { accountId role adminLevel adminOrganizationId restriction } }',
+        });
+      expect(identity.body.errors).toBeUndefined();
+      expect(identity.body.data.mySessionIdentity).toMatchObject({
+        accountId: level2AccountId,
+        role: 'SUPER_ADMIN',
+        adminLevel: 2,
+        adminOrganizationId: organizationId,
+        restriction: 'NONE',
+      });
+      const body = {
+        query: `query($pagination: PaginationArgs!) {
+        managementAuditEvents(pagination: $pagination) { items { targetId result actorAdminLevel organizationId } }
+      }`,
+        variables: { pagination: { mode: 'OFFSET', page: 1, pageSize: 100 } },
+      };
+      const response = await request(authApp.getHttpServer())
+        .post('/graphql')
+        .set('Authorization', `Bearer ${token}`)
+        .send(body);
+      expect(response.body.errors).toBeUndefined();
+      expect(response.body.data.managementAuditEvents.items).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({
+            targetId: restoreId,
+            result: 'SUCCEEDED',
+            actorAdminLevel: 2,
+            organizationId,
+          }),
+        ]),
+      );
+      const tokenFor = (accountId: number, username: string) =>
+        sign(
+          {
+            sub: accountId,
+            username,
+            email: null,
+            accessGroup: [IdentityTypeEnum.SUPER_ADMIN],
+            activeRole: IdentityTypeEnum.SUPER_ADMIN,
+            type: 'access',
+            credentialVersion: 0,
+          },
+          secret,
+          { expiresIn: '5m' },
+        );
+      const globalResponse = await request(authApp.getHttpServer())
+        .post('/graphql')
+        .set('Authorization', `Bearer ${tokenFor(level1AccountId, 'level-one-test')}`)
+        .send(body);
+      expect(globalResponse.body.errors).toBeUndefined();
+      expect(globalResponse.body.data.managementAuditEvents.items).toEqual(
+        expect.arrayContaining([expect.objectContaining({ targetId: restoreId })]),
+      );
+      const otherResponse = await request(authApp.getHttpServer())
+        .post('/graphql')
+        .set('Authorization', `Bearer ${tokenFor(otherAccount.accountId, otherAccount.loginName)}`)
+        .send(body);
+      expect(otherResponse.body.errors).toBeUndefined();
+      expect(otherResponse.body.data.managementAuditEvents.items).not.toEqual(
+        expect.arrayContaining([expect.objectContaining({ targetId: restoreId })]),
+      );
+      const engineerToken = sign(
+        {
+          sub: engineer.accountId,
+          username: engineerLogin,
+          email: null,
+          accessGroup: [IdentityTypeEnum.ENGINEER],
+          activeRole: IdentityTypeEnum.ENGINEER,
+          type: 'access',
+          credentialVersion: 0,
+        },
+        secret,
+        { expiresIn: '5m' },
+      );
+      const engineerIdentity = await request(authApp.getHttpServer())
+        .post('/graphql')
+        .set('Authorization', `Bearer ${engineerToken}`)
+        .send({ query: 'query { mySessionIdentity { accountId role restriction } }' });
+      expect(engineerIdentity.body.errors).toBeUndefined();
+      expect(engineerIdentity.body.data.mySessionIdentity).toMatchObject({
+        accountId: engineer.accountId,
+        role: 'ENGINEER',
+      });
+      const engineerResponse = await request(authApp.getHttpServer())
+        .post('/graphql')
+        .set('Authorization', `Bearer ${engineerToken}`)
+        .send(body);
+      expect(engineerResponse.body.errors).toBeDefined();
+      expect(engineerResponse.body.data?.managementAuditEvents).toBeUndefined();
+
+      const customerToken = sign(
+        {
+          sub: customer.accountId,
+          username: customerLogin,
+          email: null,
+          accessGroup: [IdentityTypeEnum.CUSTOMER],
+          activeRole: IdentityTypeEnum.CUSTOMER,
+          type: 'access',
+          credentialVersion: 0,
+        },
+        secret,
+        { expiresIn: '5m' },
+      );
+      const customerIdentity = await request(authApp.getHttpServer())
+        .post('/graphql')
+        .set('Authorization', `Bearer ${customerToken}`)
+        .send({ query: 'query { mySessionIdentity { accountId role } }' });
+      expect(customerIdentity.body.errors).toBeUndefined();
+      expect(customerIdentity.body.data.mySessionIdentity).toMatchObject({
+        accountId: customer.accountId,
+        role: 'CUSTOMER',
+      });
+      const customerResponse = await request(authApp.getHttpServer())
+        .post('/graphql')
+        .set('Authorization', `Bearer ${customerToken}`)
+        .send(body);
+      expect(customerResponse.body.errors).toBeDefined();
+      expect(customerResponse.body.data?.managementAuditEvents).toBeUndefined();
+
+      const anonymous = await request(authApp.getHttpServer()).post('/graphql').send(body);
+      expect(anonymous.body.errors).toBeDefined();
+      expect(anonymous.body.data?.managementAuditEvents).toBeUndefined();
+      const denied = await request(authApp.getHttpServer())
+        .post('/graphql')
+        .set('Authorization', 'Bearer invalid')
+        .send(body);
+      expect(denied.body.errors).toBeDefined();
+
+      if (closeFailure === 'close' || closeFailure === 'body-and-close') {
+        expect(await readRestoreEvents(restoreId, organizationId)).toEqual([
+          expect.objectContaining({ result: 'SUCCEEDED' }),
+        ]);
+        const close = authApp.close.bind(authApp);
+        jest.spyOn(authApp, 'close').mockImplementationOnce(async () => {
+          // 先真正释放连接，再模拟关闭报错，避免故障注入自己制造打开的句柄。
+          await close();
+          throw new Error('TASK10_RQ_INJECTED_AUTH_CLOSE_FAILURE');
+        });
+        if (closeFailure === 'body-and-close') {
+          throw new Error('TASK10_RQ_INJECTED_BODY_FAILURE');
+        }
+      }
+    } catch (error) {
+      errors.push({ stage: '用例断言', error });
+    }
+    try {
+      await authApp?.close();
+    } catch (error) {
+      errors.push({ stage: '应用关闭', error });
+    }
+    // 审计及恢复副作用必须登记；afterAll 才能按现有台账精确回收。
+    try {
+      await registerRestoreFacts({ restoreId });
+    } catch (error) {
+      errors.push({ stage: '恢复夹具登记', error });
+    }
+    if (errors.length === 1) {
+      throw errors[0].error;
+    }
+    if (errors.length > 1) {
+      throw new AggregateError(
+        errors.map(({ error }) => error),
+        errors.map(({ stage, error }) => `[${stage}] ${String(error)}`).join(' | '),
+      );
+    }
+  });
+
+  it('实库复核处置事件幂等与提交回执读回', async () => {
+    const restoreId = await seedRestore({ tag: 'incident-dedupe', accountId: level2AccountId });
+    const service = moduleRef.get(ManagementAuditService);
+    const params = {
+      actorAccountId: level2AccountId,
+      actorAdminLevel: 2,
+      organizationId,
+      restoreId,
+      backupId: 'test-only',
+      protectionBackupId: null,
+      result: 'FAILED' as const,
+      stage: LOCAL_RESTORE_AUDIT_STAGES.INCIDENT_RELEASE_RELEASED,
+      operatorReason: '核实后解除冻结',
+    };
+    try {
+      // 历史 TEXT 明细可能不是 JSON；不能阻止当前处置事件写入与查验。
+      await dataSource.query(
+        'INSERT INTO management_audit_event (event_id, actor_account_id, actor_admin_level, organization_id, operation, target_type, target_id, result, detail) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
+        [
+          randomUUID(),
+          level2AccountId,
+          2,
+          organizationId,
+          'RESTORE_LOCAL_BUSINESS',
+          'LOCAL_RESTORE',
+          restoreId,
+          'FAILED',
+          '历史自由文本',
+        ],
+      );
+      const terminal = {
+        actorAccountId: level2AccountId,
+        actorAdminLevel: 2 as const,
+        organizationId,
+        restoreId,
+        backupId: 'test-only',
+        protectionBackupId: null,
+        operation: 'RESTORE_LOCAL_BUSINESS' as const,
+        result: 'FAILED' as const,
+        reasonCode: 'RESTORE_EXECUTION_FAILED',
+      };
+      await service.appendRestoreEvent({
+        ...terminal,
+        stage: LOCAL_RESTORE_AUDIT_STAGES.EXECUTION_ROLLED_BACK,
+      });
+      await service.appendRestoreEvent({
+        ...terminal,
+        stage: LOCAL_RESTORE_AUDIT_STAGES.EXECUTION_ROLLBACK_FAILED,
+      });
+      await service.appendRestoreEvent({
+        ...terminal,
+        stage: LOCAL_RESTORE_AUDIT_STAGES.EXECUTION_ROLLBACK_FAILED,
+      });
+      const terminalEvents = await readRestoreEvents(restoreId, organizationId);
+      expect(
+        terminalEvents.filter(
+          (event) =>
+            typeof event.detail === 'object' &&
+            event.detail !== null &&
+            'stage' in event.detail &&
+            event.detail.stage === LOCAL_RESTORE_AUDIT_STAGES.EXECUTION_ROLLBACK_FAILED,
+        ),
+      ).toHaveLength(1);
+      expect(
+        await service.countRestoreIncidentEventsByStage({ restoreId, stage: params.stage }),
+      ).toBe(0);
+      await service.appendRestoreIncidentEvent(params);
+      expect(
+        await service.countRestoreIncidentEventsByStage({ restoreId, stage: params.stage }),
+      ).toBe(1);
+      await service.appendRestoreIncidentEvent({ ...params, operatorReason: '后续重复请求' });
+      expect(
+        await service.countRestoreIncidentEventsByStage({ restoreId, stage: params.stage }),
+      ).toBe(1);
+      const events = await readRestoreEvents(restoreId, organizationId);
+      const matching = events.filter(
+        (event) =>
+          typeof event.detail === 'object' &&
+          event.detail !== null &&
+          'stage' in event.detail &&
+          event.detail.stage === params.stage,
+      );
+      expect(matching).toHaveLength(1);
+      expect(matching[0].detail).toMatchObject({
+        stage: params.stage,
+        reason: params.operatorReason,
+      });
+    } finally {
+      await registerRestoreFacts({ restoreId });
+    }
+  });
+
+  it.each([
+    { mode: 'rollback-fails', stage: 'RESTORE_ROLLBACK_FAILED' },
+    { mode: 'hold-release-fails', stage: 'RESTORE_HOLD_RETAINED' },
+  ])('受控故障注入 $mode 时真实库保留冻结并记录正确终态', async ({ mode, stage }) => {
+    const restoreId = await seedRestore({ tag: mode, accountId: level2AccountId });
+    const writer = moduleRef.get<LocalRestoreRecordWriter>(LOCAL_RESTORE_RECORD_WRITER, {
+      strict: false,
+    });
+    const writeSpy = jest
+      .spyOn(writer, 'write')
+      .mockRejectedValueOnce(new Error('test restore fault'));
+    const holdService = moduleRef.get(LocalWriteHoldService);
+    const releaseSpy = jest.spyOn(holdService, 'release');
+    if (mode === 'rollback-fails') writeSpy.mockRejectedValueOnce(new Error('test rollback fault'));
+    else releaseSpy.mockRejectedValueOnce(new Error('test release fault'));
+    try {
+      const result = await usecase.execute({ session: sessionFor(level2AccountId), restoreId });
+      expect(result.status).toBe('FAILED');
+      expect(result.holdRetained).toBe(true);
+      const events = await readRestoreEvents(restoreId, organizationId);
+      expect(events).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({
+            result: 'FAILED',
+            detail: expect.objectContaining({ stage }),
+          }),
+        ]),
+      );
+      const holds: Array<{ status: string }> = await dataSource.query(
+        'SELECT status FROM local_write_hold WHERE restore_id = ?',
+        [restoreId],
+      );
+      expect(holds.some((hold) => hold.status === 'ACTIVE')).toBe(true);
+      graphqlUser = {
+        sub: level2AccountId,
+        accountId: level2AccountId,
+        username: level2LoginName,
+        accessGroup: [IdentityTypeEnum.SUPER_ADMIN],
+        activeRole: IdentityTypeEnum.SUPER_ADMIN,
+        restriction: 'NONE',
+        adminLevel: 2,
+        adminOrganizationId: organizationId,
+      };
+      const response = await request(graphqlApp!.getHttpServer())
+        .post('/graphql')
+        .send({
+          query: `query($pagination: PaginationArgs!) { managementAuditEvents(pagination: $pagination) {
+          items { targetId result detail { stage reason } } } }`,
+          variables: { pagination: { mode: 'OFFSET', page: 1, pageSize: 100 } },
+        });
+      expect(response.body.errors).toBeUndefined();
+      expect(response.body.data.managementAuditEvents.items).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({
+            targetId: restoreId,
+            result: 'FAILED',
+            detail: expect.objectContaining({ stage }),
+          }),
+        ]),
+      );
+    } finally {
+      graphqlUser = null;
+      writeSpy.mockRestore();
+      releaseSpy.mockRestore();
+      try {
+        // 断言已证明冻结保留；只解除本次新建恢复的冻结，避免污染后续用例。
+        await holdService.release({ installationId, organizationId, restoreId, now: new Date() });
+      } finally {
+        await registerRestoreFacts({ restoreId });
+      }
     }
   });
 

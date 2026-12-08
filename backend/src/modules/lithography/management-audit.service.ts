@@ -233,7 +233,7 @@ export class ManagementAuditService {
    * - detail 按**任务 10 的白名单契约**写入（`reason` 受控原因码 ＋ `stage` 阶段），
    *   恢复 ID／公司／操作者／结果走事件列，不塞进 detail；
    * - detail 只写脱敏摘要，**不写**包正文、凭据、堆栈、原件内容、文件路径或计数明细；
-   * - **幂等**：同一 (恢复 ID, 终态) 只留一条事件 ⇒ 重试执行不产生重复记录；
+   * - **幂等**：同一 (恢复 ID, 终态结果, 终态阶段) 只留一条事件 ⇒ 重试执行不产生重复记录；
    * - 写入失败**直接抛错**：终态事件写不进去时，恢复结果不得被当作"已完成"。
    */
   async appendRestoreEvent(params: {
@@ -265,20 +265,22 @@ export class ManagementAuditService {
     // ⇒ 但**阶段不同**是**另一个终态事实**（例如重试后从"已回滚"升级为"回滚也失败"，
     //    或从"已回滚"变成"冻结未解除"），必须各自留痕，不能被幂等吞掉。
     const repository = this.getRepository(params.transactionContext);
-    const existing = await repository.findOne({
+    const existing = await repository.find({
       where: {
         operation: params.operation,
         targetType: 'LOCAL_RESTORE',
         targetId: params.restoreId,
         result: params.result,
       },
+      select: { detail: true },
     });
-    if (existing !== null) {
-      // 既有事件的阶段按**读侧同一套投影**取：读不出来的（历史自由文本）视为阶段未知
-      const existingStage = projectManagementAuditDetail(existing.detail ?? null)?.stage;
-      if (existingStage === params.stage) {
-        return;
-      }
+    // 同一结果可能已有多个阶段；只读取一条会漏掉其他阶段的重复事实。
+    if (
+      existing.some(
+        (event) => projectManagementAuditDetail(event.detail ?? null)?.stage === params.stage,
+      )
+    ) {
+      return;
     }
     const detail = serializeLocalRestoreAuditDetail({
       result: params.result,
@@ -341,16 +343,8 @@ export class ManagementAuditService {
     readonly transactionContext?: PersistenceTransactionContext;
   }): Promise<void> {
     const repository = this.getRepository(params.transactionContext);
-    const existing: unknown = await repository
-      .createQueryBuilder('event')
-      .where('event.operation = :operation', { operation: 'RESTORE_LOCAL_BUSINESS' })
-      .andWhere('event.target_type = :targetType', { targetType: 'LOCAL_RESTORE' })
-      .andWhere('event.target_id = :targetId', { targetId: params.restoreId })
-      .andWhere("JSON_UNQUOTE(JSON_EXTRACT(event.detail, '$.stage')) = :stage", {
-        stage: params.stage,
-      })
-      .getRawAndEntities();
-    if (existing !== null && Array.isArray(existing) && existing.length > 0) {
+    const exists = await this.restoreIncidentStageQuery(repository, params).getExists();
+    if (exists) {
       // 幂等：同一 (恢复 ID, 阶段) 只留一条事件（重复处置不重复留痕）
       // ⇒ **首次真实处置人的原因不会被重试覆盖**。
       return;
@@ -397,20 +391,25 @@ export class ManagementAuditService {
     readonly restoreId: string;
     readonly stage: LocalRestoreAuditStage;
   }): Promise<number> {
-    const repository = this.getRepository();
-    const existing: unknown = await repository
+    return this.restoreIncidentStageQuery(this.getRepository(), params).getCount();
+  }
+
+  private restoreIncidentStageQuery(
+    repository: Repository<ManagementAuditEventEntity>,
+    params: { readonly restoreId: string; readonly stage: LocalRestoreAuditStage },
+  ) {
+    // 历史 detail 可为自由文本，不能让它中断处置写入或提交回执判断。
+    return repository
       .createQueryBuilder('event')
       .where('event.operation = :operation', { operation: 'RESTORE_LOCAL_BUSINESS' })
       .andWhere('event.target_type = :targetType', { targetType: 'LOCAL_RESTORE' })
       .andWhere('event.target_id = :targetId', { targetId: params.restoreId })
-      .andWhere("JSON_UNQUOTE(JSON_EXTRACT(event.detail, '$.stage')) = :stage", {
-        stage: params.stage,
-      })
-      .getRawAndEntities();
-    if (!Array.isArray(existing)) {
-      return 0;
-    }
-    return existing.length;
+      .andWhere(
+        "CASE WHEN JSON_VALID(event.detail) THEN JSON_UNQUOTE(JSON_EXTRACT(event.detail, '$.stage')) ELSE NULL END = :stage",
+        {
+          stage: params.stage,
+        },
+      );
   }
 
   private async insertEvent(

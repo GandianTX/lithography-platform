@@ -338,7 +338,7 @@ describe('ManagementAuditService.appendRestoreEvent（任务 09 新计划第 06 
   const createHarness = () => {
     const repository = {
       insert: jest.fn().mockResolvedValue(undefined),
-      findOne: jest.fn().mockResolvedValue(null),
+      find: jest.fn().mockResolvedValue([]),
     };
     const manager = { getRepository: jest.fn(() => repository) };
     const transactionContext = createTypeOrmPersistenceTransactionContext(
@@ -409,10 +409,12 @@ describe('ManagementAuditService.appendRestoreEvent（任务 09 新计划第 06 
   it('幂等：同一 (恢复 ID, 终态**阶段**) 重试执行不再重复写入', async () => {
     const { service, repository, transactionContext } = createHarness();
     // 既有事件按**真实形态**给：detail 里带可读出的阶段（同一次执行的重复）
-    repository.findOne.mockResolvedValueOnce(null).mockResolvedValueOnce({
-      eventId: 'existing',
-      detail: JSON.stringify({ stage: LOCAL_RESTORE_AUDIT_STAGES.EXECUTION_SUCCEEDED }),
-    });
+    repository.find.mockResolvedValueOnce([]).mockResolvedValueOnce([
+      {
+        eventId: 'existing',
+        detail: JSON.stringify({ stage: LOCAL_RESTORE_AUDIT_STAGES.EXECUTION_SUCCEEDED }),
+      },
+    ]);
 
     await service.appendRestoreEvent(baseParams(transactionContext));
     await service.appendRestoreEvent(baseParams(transactionContext));
@@ -423,10 +425,12 @@ describe('ManagementAuditService.appendRestoreEvent（任务 09 新计划第 06 
   it('同一恢复 ID 的失败终态**升级为更严重阶段**时必须留痕（不被幂等吞掉）', async () => {
     const { service, repository, transactionContext } = createHarness();
     // 既有事件：同一恢复 ID、同一失败结果，但阶段是"已回滚"
-    repository.findOne.mockResolvedValue({
-      eventId: 'existing',
-      detail: JSON.stringify({ stage: LOCAL_RESTORE_AUDIT_STAGES.EXECUTION_ROLLED_BACK }),
-    });
+    repository.find.mockResolvedValue([
+      {
+        eventId: 'existing',
+        detail: JSON.stringify({ stage: LOCAL_RESTORE_AUDIT_STAGES.EXECUTION_ROLLED_BACK }),
+      },
+    ]);
 
     await service.appendRestoreEvent(
       baseParams(transactionContext, {
@@ -442,12 +446,31 @@ describe('ManagementAuditService.appendRestoreEvent（任务 09 新计划第 06 
     expect(projectManagementAuditDetail(row.detail)?.stage).toBe('RESTORE_ROLLBACK_FAILED');
   });
 
+  it('同结果已有多个阶段时，重试已有阶段不得重复写入', async () => {
+    const { service, repository, transactionContext } = createHarness();
+    const events = [
+      { detail: JSON.stringify({ stage: LOCAL_RESTORE_AUDIT_STAGES.EXECUTION_ROLLED_BACK }) },
+      { detail: JSON.stringify({ stage: LOCAL_RESTORE_AUDIT_STAGES.EXECUTION_ROLLBACK_FAILED }) },
+    ];
+    repository.find.mockResolvedValue(events);
+    await service.appendRestoreEvent(
+      baseParams(transactionContext, {
+        result: 'FAILED',
+        stage: LOCAL_RESTORE_AUDIT_STAGES.EXECUTION_ROLLBACK_FAILED,
+        reasonCode: 'RESTORE_EXECUTION_FAILED',
+      }),
+    );
+    expect(repository.insert).not.toHaveBeenCalled();
+  });
+
   it('既有事件的阶段读不出来（历史自由文本）⇒ 不吞掉新事件', async () => {
     const { service, repository, transactionContext } = createHarness();
-    repository.findOne.mockResolvedValue({
-      eventId: 'legacy',
-      detail: JSON.stringify({ restore_id: 'restore-uuid-1', counts: { records: 3 } }),
-    });
+    repository.find.mockResolvedValue([
+      {
+        eventId: 'legacy',
+        detail: JSON.stringify({ restore_id: 'restore-uuid-1', counts: { records: 3 } }),
+      },
+    ]);
 
     await service.appendRestoreEvent(baseParams(transactionContext));
 
@@ -457,7 +480,7 @@ describe('ManagementAuditService.appendRestoreEvent（任务 09 新计划第 06 
 
   it('同一恢复 ID 的不同终态各留一条（成功与失败是不同事实）', async () => {
     const { service, repository, transactionContext } = createHarness();
-    repository.findOne.mockResolvedValue(null);
+    repository.find.mockResolvedValue([]);
 
     await service.appendRestoreEvent(baseParams(transactionContext));
     await service.appendRestoreEvent(
@@ -465,5 +488,46 @@ describe('ManagementAuditService.appendRestoreEvent（任务 09 新计划第 06 
     );
 
     expect(repository.insert).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe('恢复处置审计的阶段读回', () => {
+  const setup = () => {
+    const query = {
+      where: jest.fn().mockReturnThis(),
+      andWhere: jest.fn().mockReturnThis(),
+      getExists: jest.fn().mockResolvedValue(true),
+      getCount: jest.fn().mockResolvedValue(1),
+    };
+    const repository = { createQueryBuilder: jest.fn(() => query), insert: jest.fn() };
+    const logger = { setContext: jest.fn(), info: jest.fn() };
+    const service = new ManagementAuditService(
+      logger as unknown as PinoLogger,
+      repository as never,
+    );
+    return { service, repository };
+  };
+  it('同阶段已存在时不重复写入', async () => {
+    const { service, repository } = setup();
+    await service.appendRestoreIncidentEvent({
+      actorAccountId: 7,
+      actorAdminLevel: 1,
+      organizationId: 4,
+      restoreId: 'restore-1',
+      backupId: 'backup-1',
+      protectionBackupId: null,
+      result: 'FAILED',
+      stage: LOCAL_RESTORE_AUDIT_STAGES.INCIDENT_RELEASE_RELEASED,
+    });
+    expect(repository.insert).not.toHaveBeenCalled();
+  });
+  it('回执丢失核验能读到既有处置事件', async () => {
+    const { service } = setup();
+    await expect(
+      service.countRestoreIncidentEventsByStage({
+        restoreId: 'restore-1',
+        stage: LOCAL_RESTORE_AUDIT_STAGES.INCIDENT_RELEASE_RELEASED,
+      }),
+    ).resolves.toBe(1);
   });
 });

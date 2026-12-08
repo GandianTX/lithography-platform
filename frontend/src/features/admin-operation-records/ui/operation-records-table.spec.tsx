@@ -157,6 +157,24 @@ describe('OperationRecordsTable', () => {
     expect(dashCells.length).toBeGreaterThanOrEqual(2);
   });
 
+  it('真实恢复事件的 LOCAL_RESTORE 目标显示为恢复运行', () => {
+    renderTable([renderItem({ operation: 'RESTORE_LOCAL_BUSINESS', targetType: 'LOCAL_RESTORE' })]);
+    expect(screen.getByText('恢复运行')).toBeInTheDocument();
+    expect(screen.queryByText('LOCAL_RESTORE')).not.toBeInTheDocument();
+  });
+
+  it('英文界面将真实恢复事件目标显示为 Restore run', () => {
+    const value = { language: 'en' as const, setLanguage: () => {}, t: createTranslator('en') };
+    render(
+      <I18nContext.Provider value={value}>
+        <OperationRecordsTable
+          items={[renderItem({ operation: 'RESTORE_LOCAL_BUSINESS', targetType: 'LOCAL_RESTORE' })]}
+        />
+      </I18nContext.Provider>,
+    );
+    expect(screen.getByText('Restore run')).toBeInTheDocument();
+  });
+
   it('未知目标类型原样显示标识，不做兜底翻译', () => {
     renderTable([renderItem({ targetType: 'SOME_NEW_TYPE' })]);
 
