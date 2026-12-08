@@ -38,6 +38,8 @@
  * 收尾失败注入（仅测试用，不关闭任何守卫；注入后需按真实 ID/根标记精确回收残留）：
  *   TASK09_P2_INJECT_DB_CLEANUP_FAILURE=1   → 传错目标库，白名单在首删前拒绝；文件必须保留
  *   TASK09_P2_INJECT_FILE_CLEANUP_FAILURE=1 → 已登记 packages 内放未登记文件，预检保留字节且 runner 非零
+ *   TASK10_RQ_AUTH_CLOSE_FAILURE=close|body-and-close
+ *     → 真实审计写入后注入关闭报错（可同时注入用例错误）；runner 非零但本轮夹具仍须清理。
  */
 
 import { ConfigService } from '@nestjs/config';
@@ -1088,7 +1090,9 @@ describeIntegration('恢复审计的操作者等级（实库链路，任务 09 �
 
   it('真实签名与数据库会话校验后读取真实恢复审计（未经过登录接口）', async () => {
     const restoreId = await seedRestore({ tag: 'real-jwt', accountId: level2AccountId });
+    const closeFailure = process.env.TASK10_RQ_AUTH_CLOSE_FAILURE;
     let authApp: INestApplication | undefined;
+    const errors: Array<{ stage: string; error: unknown }> = [];
     try {
       const result = await usecase.execute({ session: sessionFor(level2AccountId), restoreId });
       expect(result.status).toBe('SUCCEEDED');
@@ -1338,9 +1342,43 @@ describeIntegration('恢复审计的操作者等级（实库链路，任务 09 �
         .set('Authorization', 'Bearer invalid')
         .send(body);
       expect(denied.body.errors).toBeDefined();
-    } finally {
+
+      if (closeFailure === 'close' || closeFailure === 'body-and-close') {
+        expect(await readRestoreEvents(restoreId, organizationId)).toEqual([
+          expect.objectContaining({ result: 'SUCCEEDED' }),
+        ]);
+        const close = authApp.close.bind(authApp);
+        jest.spyOn(authApp, 'close').mockImplementationOnce(async () => {
+          // 先真正释放连接，再模拟关闭报错，避免故障注入自己制造打开的句柄。
+          await close();
+          throw new Error('TASK10_RQ_INJECTED_AUTH_CLOSE_FAILURE');
+        });
+        if (closeFailure === 'body-and-close') {
+          throw new Error('TASK10_RQ_INJECTED_BODY_FAILURE');
+        }
+      }
+    } catch (error) {
+      errors.push({ stage: '用例断言', error });
+    }
+    try {
       await authApp?.close();
+    } catch (error) {
+      errors.push({ stage: '应用关闭', error });
+    }
+    // 审计及恢复副作用必须登记；afterAll 才能按现有台账精确回收。
+    try {
       await registerRestoreFacts({ restoreId });
+    } catch (error) {
+      errors.push({ stage: '恢复夹具登记', error });
+    }
+    if (errors.length === 1) {
+      throw errors[0].error;
+    }
+    if (errors.length > 1) {
+      throw new AggregateError(
+        errors.map(({ error }) => error),
+        errors.map(({ stage, error }) => `[${stage}] ${String(error)}`).join(' | '),
+      );
     }
   });
 
