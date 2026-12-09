@@ -28,8 +28,6 @@ import {
   resolveRealBackendPrerequisite,
 } from './helpers/real-backend';
 import {
-  buildRegistrationAttemptProbeSql,
-  describeCaptureDiagnosis,
   type RegistrationCapture,
   startRegistrationCapture,
 } from './helpers/registration-response-capture';
@@ -37,9 +35,16 @@ import {
   cleanupRegistrationRound,
   createRegistrationRoundLedger,
   insertRegistrationRoundOrganization,
+  isRegistrationRoundLedgerEmpty,
   readRegistrationRoundOrganization,
   type RegistrationRoundOrganizationFacts,
 } from './helpers/registration-round-cleanup';
+import {
+  createRegistrationAttemptProbe,
+  resolveRegistrationProbeQuery,
+  runRegistrationTeardown,
+  shouldProbeRegistrationAttempt,
+} from './helpers/registration-teardown';
 
 const RUN_TAG = `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
 const CODE_PREFIX = `E2E_NM_${RUN_TAG}_`;
@@ -258,57 +263,53 @@ test.describe('客户注册手填公司名同名提示（真实链路）', () =>
     //    settled 永不 reject，失败结论通过 outcome / error 显式带入报告。
     await registrationCapture?.settled;
 
-    const diagnostics: string[] = [];
-    if (uiFailure !== null) {
-      diagnostics.push(`原 UI 断言失败：${describeError(uiFailure)}`);
-    }
+    // 1. 待确认提交的只读核查：独立步骤，失败只记「未完成」，不阻断后面的清理。
+    //    S4 可用 E2E_REG_NM_PROBE_FAULT=1 单独让核查抛错（清理依赖保持真实）。
+    const probe = createRegistrationAttemptProbe({
+      enabled: shouldProbeRegistrationAttempt(registrationCapture?.outcome ?? null),
+      loginEmail: LOGIN_EMAIL,
+      runQuery: resolveRegistrationProbeQuery(),
+    });
 
-    const diagnosis = describeCaptureDiagnosis(registrationCapture, { loginEmail: LOGIN_EMAIL });
-    if (diagnosis !== null) {
-      diagnostics.push(diagnosis);
-      const outcome = registrationCapture?.outcome ?? null;
-      if (outcome !== null && (outcome.kind === 'unknown' || outcome.kind === 'unverified')) {
-        // 未知资源只做只读核查：按本轮合成登录邮箱这一可追溯事实查实际 ID，
-        // 不删除、不重试，也不把「没有台账」当成「零残留」。
-        const probe = mysqlQuery(buildRegistrationAttemptProbeSql(LOGIN_EMAIL)).trim();
-        diagnostics.push(
-          `待确认提交只读核查（不含删除）：${probe.length === 0 ? '该登录邮箱未查到账号行' : probe.replace(/\n/g, ' | ')}`,
-        );
-      }
-    }
-
-    const failures: unknown[] = [];
-    const steps: Array<() => void | Promise<void>> = [
-      // 1. 只按本轮真实 ID 台账清理
-      () => cleanupRegistrationRound(roundLedger),
-      // 2. 外部哨兵必须逐字段保持不变（未被按名称/前缀误删或改动）
-      () => {
-        for (const { facts, id } of sentinelFacts) {
-          expect(readRegistrationRoundOrganization(id)).toEqual(facts);
-        }
-      },
-      // 3. 哨兵自身按独立台账精确回收
-      () => cleanupRegistrationRound(sentinelLedger),
-    ];
-    for (const step of steps) {
-      try {
-        await step();
-      } catch (error) {
-        failures.push(error);
-      }
-    }
-
-    if (diagnostics.length === 0 && failures.length === 0) {
-      return;
-    }
-
-    const parts = [
-      ...diagnostics,
-      ...(failures.length > 0
-        ? [`清理或哨兵核验失败：${failures.map(describeError).join('；')}`]
-        : []),
-    ];
-    throw new Error(`注册用例收尾发现 ${parts.length} 项问题：${parts.join('；')}`);
+    // 2-5. 台账清理 → 哨兵核验 → 哨兵回收 → 残留核对：各自独立捕获异常，
+    //      任一步失败都不会短路后续步骤，也不会覆盖第 1 步与原 UI 失败的诊断。
+    await runRegistrationTeardown({
+      capture: registrationCapture,
+      loginEmail: LOGIN_EMAIL,
+      probe,
+      steps: [
+        {
+          label: '按台账清理本轮登记数据（真实 ID）',
+          run: () => cleanupRegistrationRound(roundLedger),
+        },
+        {
+          label: '核验外部哨兵未被改动',
+          run: () => {
+            for (const { facts, id } of sentinelFacts) {
+              expect(readRegistrationRoundOrganization(id)).toEqual(facts);
+            }
+          },
+        },
+        {
+          label: '按独立台账回收本轮哨兵',
+          run: () => cleanupRegistrationRound(sentinelLedger),
+        },
+        {
+          // 清理脚本在事务内已断言残留为 0；这里再独立核对台账是否真的释放，
+          // 避免「清理没跑完」被读成已完成。
+          label: '残留核对（两份台账均已释放）',
+          run: () => {
+            if (!isRegistrationRoundLedgerEmpty(roundLedger)) {
+              throw new Error('本轮台账未释放：可能仍有未完成的清理');
+            }
+            if (!isRegistrationRoundLedgerEmpty(sentinelLedger)) {
+              throw new Error('哨兵台账未释放：可能仍有未完成的回收');
+            }
+          },
+        },
+      ],
+      uiFailure,
+    });
   });
 
   test('手填候选第 2 页同名公司：出现提示、允许提交并创建独立未受管公司', async ({ page }) => {

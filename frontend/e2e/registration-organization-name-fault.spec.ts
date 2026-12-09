@@ -12,6 +12,12 @@
 // - C：账外 base_user_info 指向本轮公司——必须在首删前被 guard 拒绝，实际 DELETE 为 0。
 // - D：账外 organization_membership 指向本轮账号——同样首删前拒绝，DELETE 为 0。
 // - E：合法完整台账 + 后序删除失败——事务内探针证明前序 DELETE 已执行，且整批回滚。
+// - F：成功响应在客户端边界丢失——UI 先失败，提交结论仍是「待确认」。
+// - G：重复账号——只认业务细码，结论为「明确拒绝」，本轮零新增。
+// - H（S4-A）：待确认只读核查被注入故障——已登记夹具仍按真实 ID 回收，独立台账哨兵
+//   不被误动；报告同时保留原注入失败与「核查未完成」。
+// - I（S4-B）：注册已提交、浏览器只收到普通 GraphQL 执行错误——结论「待确认」，
+//   账号与关联数据不自动入账、不被删除（收尾后按真实 ID 读回）。
 
 import { expect, test } from '@playwright/test';
 
@@ -22,7 +28,6 @@ import {
   runGuardedFixtureWrite,
 } from './helpers/real-backend';
 import {
-  buildRegistrationAttemptProbeSql,
   describeCaptureDiagnosis,
   type RegistrationCapture,
   startRegistrationCapture,
@@ -39,6 +44,13 @@ import {
   registerRegistrationRoundUserInfo,
   type RegistrationRoundOrganizationFacts,
 } from './helpers/registration-round-cleanup';
+import {
+  createRegistrationAttemptProbe,
+  REGISTRATION_PROBE_FAULT_ENV,
+  resolvePendingAccountCount,
+  resolveRegistrationProbeQuery,
+  runRegistrationTeardown,
+} from './helpers/registration-teardown';
 
 const FAULT_ENABLED = process.env.E2E_REG_NM_FAULT === '1';
 const RUN_TAG = `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
@@ -164,8 +176,33 @@ let uiFailure: unknown = null;
 /** F：成功响应在客户端边界丢失时，代理侧看到的真实账号 ID 与合成邮箱 */
 let lostAttempt: { readonly loginEmail: string; readonly accountId: number } | null = null;
 
-const describeError = (error: unknown): string =>
-  error instanceof Error ? error.message : String(error);
+/** I（S4-B）：注册已提交但浏览器只收到执行错误时，按真实 ID 记录的账号图谱 */
+interface RegistrationAccountGraph {
+  readonly accountId: number;
+  readonly membershipId: number;
+  readonly organizationId: number;
+  readonly userInfoId: number;
+}
+
+let pendingOutsideAccount: RegistrationAccountGraph | null = null;
+
+/** 只读：按账号 ID 取本轮真实关联行（用于「收尾后未被删除」的按 ID 读回） */
+const readAccountGraph = (accountId: number): RegistrationAccountGraph => ({
+  accountId,
+  membershipId: Number(
+    mysqlQuery(
+      `SELECT COALESCE(MAX(id), 0) FROM organization_membership WHERE account_id = ${accountId}`,
+    ),
+  ),
+  organizationId: Number(
+    mysqlQuery(
+      `SELECT COALESCE(MAX(organization_id), 0) FROM organization_membership WHERE account_id = ${accountId}`,
+    ),
+  ),
+  userInfoId: Number(
+    mysqlQuery(`SELECT COALESCE(MAX(id), 0) FROM base_user_info WHERE account_id = ${accountId}`),
+  ),
+});
 
 test.describe('注册清理故障反例（真实库，故意失败）', () => {
   // 故意不加 serial：A 必然失败（注入异常），但 B–E 仍必须执行并给出独立证据
@@ -180,91 +217,152 @@ test.describe('注册清理故障反例（真实库，故意失败）', () => {
     if (registrationCapture) {
       await registrationCapture.settled;
     }
+
+    // 残留核对需要清理前的台账快照（按真实 ID 逐条回查）
     const organizationIds = roundLedger.organizations.map((item) => item.id);
     const accountIds = roundLedger.accounts.map((item) => item.id);
 
-    const diagnostics: string[] = [];
-    if (uiFailure !== null) {
-      diagnostics.push(`原 UI 断言失败：${describeError(uiFailure)}`);
-    }
-
-    const diagnosis = describeCaptureDiagnosis(registrationCapture, {
+    // F：响应丢失时只做只读核查，用代理侧看到的账号 ID 与库内实际行互相印证。
+    //    S4 可用 E2E_REG_NM_PROBE_FAULT=1 单独让核查抛错（清理依赖保持真实）。
+    const probe = createRegistrationAttemptProbe({
+      enabled: lostAttempt !== null,
       loginEmail: lostAttempt?.loginEmail ?? LOGIN_EMAIL,
+      runQuery: resolveRegistrationProbeQuery(),
     });
-    if (diagnosis !== null) {
-      diagnostics.push(diagnosis);
-    }
 
-    // F：响应丢失时只做只读核查，用代理侧看到的账号 ID 与库内实际行互相印证
-    let pendingAccountFound = 0;
-    if (lostAttempt !== null) {
-      const probe = mysqlQuery(buildRegistrationAttemptProbeSql(lostAttempt.loginEmail)).trim();
-      console.log(`FAULT_F_PENDING_PROBE=${probe.replace(/\n/g, ' | ') || '(none)'}`);
-      if (probe.length > 0) {
-        const [table, id] = probe.split('\n')[0].split('\t');
-        expect(table).toBe('account');
-        expect(Number(id)).toBe(lostAttempt.accountId);
-        pendingAccountFound = 1;
-      }
-    }
+    await runRegistrationTeardown({
+      capture: registrationCapture,
+      loginEmail: lostAttempt?.loginEmail ?? LOGIN_EMAIL,
+      probe,
+      steps: [
+        {
+          label: '按台账清理本轮登记数据（真实 ID）',
+          run: () => cleanupRegistrationRound(roundLedger),
+        },
+        {
+          label: '核验外部哨兵未被改动',
+          run: () => {
+            for (const { facts, id } of sentinelFacts) {
+              expect(readRegistrationRoundOrganization(id)).toEqual(facts);
+            }
+          },
+        },
+        {
+          label: '按独立台账回收本轮哨兵',
+          run: () => cleanupRegistrationRound(sentinelLedger),
+        },
+        {
+          // I（S4-B）：待确认账号必须活过整个收尾——这是「未自动入账、未被删除」的
+          // 收尾后按 ID 证据；没有待确认账号时为空操作。
+          label: '待确认账号收尾后按真实 ID 读回（不得被删除）',
+          run: () => {
+            if (pendingOutsideAccount === null) {
+              return;
+            }
 
-    const failures: unknown[] = [];
-    const steps: Array<() => void | Promise<void>> = [
-      () => cleanupRegistrationRound(roundLedger),
-      () => {
-        for (const { facts, id } of sentinelFacts) {
-          expect(readRegistrationRoundOrganization(id)).toEqual(facts);
-        }
-      },
-      () => cleanupRegistrationRound(sentinelLedger),
-    ];
-    for (const step of steps) {
-      try {
-        await step();
-      } catch (error) {
-        failures.push(error);
-      }
-    }
+            const readback = {
+              account: countById('base_user_account', pendingOutsideAccount.accountId),
+              membership: countById('organization_membership', pendingOutsideAccount.membershipId),
+              organization: countById('organization', pendingOutsideAccount.organizationId),
+              userInfo: countById('base_user_info', pendingOutsideAccount.userInfoId),
+            };
+            console.log(
+              `S4B_READBACK_AFTER_TEARDOWN=${JSON.stringify({
+                ids: pendingOutsideAccount,
+                readback,
+              })}`,
+            );
 
-    // 台账内资源必须零残留（按实际 ID 与唯一名称前缀双向核对）
-    const residue = {
-      accountIds: accountIds.filter((id) => countById('base_user_account', id) !== 0).length,
-      organizationIds: organizationIds.filter((id) => countById('organization', id) !== 0).length,
-      organizations: Number(
-        mysqlQuery(`SELECT COUNT(*) FROM organization WHERE name LIKE '${NAME_PREFIX}%'`),
-      ),
-    };
-    console.log(`FAULT_KNOWN_RESIDUE=${JSON.stringify(residue)}`);
+            if (
+              readback.account !== 1 ||
+              readback.userInfo !== 1 ||
+              readback.membership !== 1 ||
+              readback.organization !== 1
+            ) {
+              throw new Error(
+                `待确认账号在收尾后被删除或改动（应保留）：${JSON.stringify({ ids: pendingOutsideAccount, readback })}`,
+              );
+            }
+          },
+        },
+        {
+          // 台账内资源必须零残留（按实际 ID 与唯一名称前缀双向核对）；
+          // 台账外账号必须与待确认核查对账——核查未完成时不给任何数值。
+          label: '残留核对（台账清零 + 台账外待确认对账）',
+          run: () => {
+            const probeState = probe.state();
+            console.log(
+              `FAULT_F_PENDING_PROBE=${
+                probeState.status === 'completed' ? probeState.detail : probeState.status
+              }`,
+            );
 
-    // 台账外账号单独登记：未知提交结果不得并入「零残留」
-    const outsideLedger = Number(
-      mysqlQuery(
-        `SELECT COUNT(*) FROM base_user_account WHERE login_email LIKE 'e2e.fault.${RUN_TAG}%'`,
-      ),
-    );
-    console.log(
-      `FAULT_OUTSIDE_LEDGER_ACCOUNTS=${outsideLedger} PENDING_F_ACCOUNTS=${pendingAccountFound}`,
-    );
+            const residue = {
+              accountIds: accountIds.filter((id) => countById('base_user_account', id) !== 0)
+                .length,
+              organizationIds: organizationIds.filter((id) => countById('organization', id) !== 0)
+                .length,
+              organizations: Number(
+                mysqlQuery(`SELECT COUNT(*) FROM organization WHERE name LIKE '${NAME_PREFIX}%'`),
+              ),
+            };
+            console.log(`FAULT_KNOWN_RESIDUE=${JSON.stringify(residue)}`);
 
-    if (residue.accountIds !== 0 || residue.organizationIds !== 0 || residue.organizations !== 0) {
-      failures.push(new Error(`台账内仍有残留：${JSON.stringify(residue)}`));
-    }
-    if (outsideLedger !== pendingAccountFound) {
-      failures.push(
-        new Error(
-          `台账外账号数 ${outsideLedger} 与待确认核查 ${pendingAccountFound} 不一致（无台账不得计为零残留）`,
-        ),
-      );
-    }
+            // 台账外账号单独登记：未知提交结果不得并入「零残留」
+            const outsideLedger = Number(
+              mysqlQuery(
+                `SELECT COUNT(*) FROM base_user_account WHERE login_email LIKE 'e2e.fault.${RUN_TAG}%'`,
+              ),
+            );
+            const pending = resolvePendingAccountCount(probeState);
+            console.log(
+              `FAULT_OUTSIDE_LEDGER_ACCOUNTS=${outsideLedger} PENDING_F_ACCOUNTS=${
+                pending.status === 'resolved' ? pending.count : 'unknown'
+              }`,
+            );
 
-    if (diagnostics.length > 0 || failures.length > 0) {
-      throw new Error(
-        `故障反例收尾发现 ${diagnostics.length + failures.length} 项问题：${[
-          ...diagnostics,
-          ...failures.map(describeError),
-        ].join('；')}`,
-      );
-    }
+            // 同一段内的多个问题一起报，后面的核对不得覆盖前面的结论。
+            const problems: string[] = [];
+
+            if (
+              residue.accountIds !== 0 ||
+              residue.organizationIds !== 0 ||
+              residue.organizations !== 0
+            ) {
+              problems.push(`台账内仍有残留：${JSON.stringify(residue)}`);
+            }
+
+            // 核查未完成：既不报零残留，也不拿默认 0 去对账，只如实记「未完成」。
+            if (pending.status === 'incomplete') {
+              problems.push(
+                `待确认只读核查未完成，台账外账号 ${outsideLedger} 无法对账（不得计为零残留）：${pending.detail}`,
+              );
+            } else {
+              // 只读核查命中的 ID 必须与代理侧观测一致，否则不得认定「已找到同一账号」。
+              if (lostAttempt !== null && !probeState.accountIds.includes(lostAttempt.accountId)) {
+                problems.push(
+                  `待确认账号与代理侧观测不一致：代理 ${lostAttempt.accountId}，核查 ${JSON.stringify(probeState.accountIds)}`,
+                );
+              }
+
+              // 台账外账号 = 只读核查确认的待确认账号（F）+ 已提交但浏览器只收到
+              // 执行错误的账号（I，按真实 ID 确认存在且未被删除）。
+              const expectedOutside = pending.count + (pendingOutsideAccount === null ? 0 : 1);
+              if (outsideLedger !== expectedOutside) {
+                problems.push(
+                  `台账外账号数 ${outsideLedger} 与待确认核查 ${pending.count} + 已确认待确认账号 ${pendingOutsideAccount === null ? 0 : 1} 不一致（无台账不得计为零残留）`,
+                );
+              }
+            }
+
+            if (problems.length > 0) {
+              throw new Error(problems.join('；'));
+            }
+          },
+        },
+      ],
+      uiFailure,
+    });
   });
 
   test('A. 注册成功后、UI 确认前中断：响应先入账，收尾后零残留', async ({ page }) => {
@@ -635,5 +733,247 @@ test.describe('注册清理故障反例（真实库，故意失败）', () => {
     } finally {
       deleteAccountFixture(existing);
     }
+  });
+
+  test('H. S4-A 待确认只读核查故障：已登记夹具仍回收，独立哨兵不被误动', async () => {
+    test.setTimeout(90_000);
+
+    // 本轮自建夹具（不依赖其他用例留下的数据），全部登记在可删除台账
+    const ledger = createRegistrationRoundLedger();
+    const sentinelSession = createRegistrationRoundLedger();
+    const loginEmail = faultEmail('h');
+    const selfFilledName = `E2E-FAULTH-${RUN_TAG}-TARGET`;
+    const organizationId = insertRegistrationRoundOrganization(ledger, {
+      isManagedCompany: false,
+      kind: 'CLIENT',
+      name: selfFilledName,
+      organizationCode: `${CODE_PREFIX}H`,
+    });
+    const account = insertAccountFixture({
+      customerOrganizationId: organizationId,
+      loginEmail,
+      nickname: 'E2E 查询故障夹具',
+      withUserInfo: true,
+    });
+    const userInfoId = account.userInfoId ?? 0;
+    const membershipId = insertMembershipRow(account.accountId, organizationId);
+    registerRegistrationRoundAccount(ledger, {
+      id: account.accountId,
+      loginEmail,
+      loginName: null,
+    });
+    registerRegistrationRoundUserInfo(ledger, {
+      accountId: account.accountId,
+      customerOrganizationId: organizationId,
+      email: loginEmail,
+      id: userInfoId,
+    });
+    registerRegistrationRoundMembership(ledger, {
+      accountId: account.accountId,
+      id: membershipId,
+      organizationId,
+    });
+
+    // 独立台账里的外部哨兵：清理本轮夹具时不得被误动，必须由自己的台账回收
+    const sentinelId = insertRegistrationRoundOrganization(sentinelSession, {
+      isManagedCompany: false,
+      kind: 'CLIENT',
+      name: `${NAME_PREFIX}S4A-SENTINEL`,
+      organizationCode: `${CODE_PREFIX}S4A_SENTINEL`,
+    });
+    const sentinelFactsBefore = readRegistrationRoundOrganization(sentinelId);
+
+    // 清理前：按真实 ID 确认数据确实存在
+    expect(countById('organization', organizationId)).toBe(1);
+    expect(countById('base_user_account', account.accountId)).toBe(1);
+    expect(countById('base_user_info', userInfoId)).toBe(1);
+    expect(countById('organization_membership', membershipId)).toBe(1);
+    expect(countById('organization', sentinelId)).toBe(1);
+    console.log(
+      `S4A_FIXTURE_IDS=${JSON.stringify({
+        account: account.accountId,
+        membership: membershipId,
+        organization: organizationId,
+        sentinel: sentinelId,
+        userInfo: userInfoId,
+      })}`,
+    );
+
+    // 只让「待确认只读核查」抛错：清理 / 哨兵核验 / 独立回收仍是真实依赖
+    const previousProbeFault = process.env[REGISTRATION_PROBE_FAULT_ENV];
+    process.env[REGISTRATION_PROBE_FAULT_ENV] = '1';
+
+    const teardownError = await (async () => {
+      const probe = createRegistrationAttemptProbe({
+        enabled: true,
+        loginEmail,
+        runQuery: resolveRegistrationProbeQuery(),
+      });
+
+      return runRegistrationTeardown({
+        capture: { outcome: { detail: 'S4-A：只读核查被注入故障', kind: 'unknown' } },
+        loginEmail,
+        probe,
+        steps: [
+          {
+            label: '按台账清理本轮登记夹具（真实 ID）',
+            run: () => cleanupRegistrationRound(ledger),
+          },
+          {
+            label: '核验外部哨兵未被改动',
+            run: () => {
+              expect(readRegistrationRoundOrganization(sentinelId)).toEqual(sentinelFactsBefore);
+            },
+          },
+          {
+            // 回收前的独立快照：证明哨兵只被自己的台账回收，没有被本轮清理波及
+            label: '哨兵独立回收前快照',
+            run: () => {
+              const intact =
+                JSON.stringify(readRegistrationRoundOrganization(sentinelId)) ===
+                JSON.stringify(sentinelFactsBefore);
+              console.log(`S4A_SENTINEL_INTACT_BEFORE_RECYCLE=${intact ? 1 : 0}`);
+              if (!intact) {
+                throw new Error('哨兵在独立回收前已被本轮清理改动');
+              }
+            },
+          },
+          {
+            label: '按独立台账回收本轮哨兵',
+            run: () => cleanupRegistrationRound(sentinelSession),
+          },
+          {
+            label: '残留核对（按真实 ID 读回）',
+            run: () => {
+              const residue = {
+                account: countById('base_user_account', account.accountId),
+                membership: countById('organization_membership', membershipId),
+                organization: countById('organization', organizationId),
+                sentinel: countById('organization', sentinelId),
+                userInfo: countById('base_user_info', userInfoId),
+              };
+              console.log(`S4A_AFTER_CLEANUP=${JSON.stringify(residue)}`);
+
+              if (Object.values(residue).some((count) => count !== 0)) {
+                throw new Error(`收尾后仍有残留：${JSON.stringify(residue)}`);
+              }
+            },
+          },
+        ],
+        // 原错误必须与「核查未完成」同时出现在报告里
+        uiFailure: new Error('S4-A 原注入失败（必须在报告中保留）'),
+      });
+    })()
+      .then(
+        () => null,
+        (caught: unknown) => (caught instanceof Error ? caught : new Error(String(caught))),
+      )
+      .finally(() => {
+        if (previousProbeFault === undefined) {
+          delete process.env[REGISTRATION_PROBE_FAULT_ENV];
+        } else {
+          process.env[REGISTRATION_PROBE_FAULT_ENV] = previousProbeFault;
+        }
+      });
+
+    // 按 ID 证明夹具被回收（不是靠「清理函数被调用」或空台账推断）
+    expect(countById('organization', organizationId)).toBe(0);
+    expect(countById('base_user_account', account.accountId)).toBe(0);
+    expect(countById('base_user_info', userInfoId)).toBe(0);
+    expect(countById('organization_membership', membershipId)).toBe(0);
+    expect(countById('organization', sentinelId)).toBe(0);
+    expect(isRegistrationRoundLedgerEmpty(ledger)).toBe(true);
+    expect(isRegistrationRoundLedgerEmpty(sentinelSession)).toBe(true);
+
+    // 证据：原注入失败 + 查询未完成，两条都在
+    expect(teardownError).not.toBeNull();
+    expect(teardownError?.message).toContain('S4-A 原注入失败');
+    expect(teardownError?.message).toContain('注入：待确认只读核查失败');
+    expect(teardownError?.message).toContain('未完成（不得计为零残留）');
+  });
+
+  test('I. S4-B 注册已提交但浏览器只收到执行错误：结论待确认且账号不被删除', async ({ page }) => {
+    test.setTimeout(150_000);
+
+    const loginEmail = faultEmail('i');
+    const selfFilledName = `E2E-FAULTI-${RUN_TAG}-TARGET`;
+    const captureLedger = createRegistrationRoundLedger();
+    let registerPosts = 0;
+    // 赋值发生在路由闭包里：用对象持有，避免 let 收窄被判定为始终 null
+    const dbConfirmedRef: { value: RegistrationAccountGraph | null } = { value: null };
+
+    // 真实注册只发一次：拿到服务端成功响应后，先只读确认已落库，再在浏览器
+    // 响应边界回一条普通执行错误（无业务细码，不重发注册）。
+    await page.route('**/graphql', async (route) => {
+      if (!(route.request().postData() ?? '').includes('RegisterCustomer')) {
+        await route.continue();
+        return;
+      }
+
+      registerPosts += 1;
+      const response = await route.fetch();
+      const body = (await response.json()) as {
+        data?: { registerWeb?: { accountId?: number | null } | null };
+      };
+      const accountId = body.data?.registerWeb?.accountId ?? 0;
+      if (typeof accountId !== 'number' || accountId <= 0) {
+        throw new Error(`代理未取到服务端成功响应与账号 ID：${JSON.stringify(body)}`);
+      }
+
+      // 1) 落库证据：只读按真实 ID 回查，未确认前不得伪造错误响应
+      if (countById('base_user_account', accountId) !== 1) {
+        throw new Error(`注册响应返回账号 ${accountId}，但只读查询未查到该行`);
+      }
+      const graph = readAccountGraph(accountId);
+      dbConfirmedRef.value = graph;
+      pendingOutsideAccount = graph;
+      console.log(`S4B_DB_CONFIRMED=${JSON.stringify(graph)}`);
+
+      // 2) 浏览器边界：普通 GraphQL 执行错误，不携带 errorCode
+      await route.fulfill({
+        body: JSON.stringify({
+          data: null,
+          errors: [
+            { extensions: { code: 'INTERNAL_SERVER_ERROR' }, message: 'Internal server error' },
+          ],
+        }),
+        contentType: 'application/json',
+        status: 200,
+      });
+    });
+
+    const capture = startRegistrationCapture(page, captureLedger, {
+      expectedSelfFilledName: selfFilledName,
+      loginEmail,
+      timeoutMs: 20_000,
+    });
+
+    await page.goto('/register/customer');
+    await page.getByLabel('登录邮箱').fill(loginEmail);
+    await page.getByLabel('密码').fill(LOGIN_PASSWORD);
+    await page.getByLabel('自家公司名称').fill(selfFilledName);
+    await page.getByRole('button', { name: '注册并开通' }).click();
+
+    await capture.settled;
+
+    // 只发一次：不得因错误响应而自动重发注册
+    expect(registerPosts).toBe(1);
+    expect(dbConfirmedRef.value).not.toBeNull();
+    const confirmed = dbConfirmedRef.value;
+    if (confirmed === null) {
+      throw new Error('未取到入库确认结果');
+    }
+
+    // 结论：提交结果待确认（不是明确拒绝），且没有把账号登记为可删除资源
+    expect(capture.outcome?.kind).toBe('unknown');
+    expect(capture.located).toBeNull();
+    expect(isRegistrationRoundLedgerEmpty(captureLedger)).toBe(true);
+    console.log(`S4B_DIAGNOSIS=${describeCaptureDiagnosis(capture, { loginEmail }) ?? '(none)'}`);
+
+    // 收尾前的即时读回（收尾后的读回由 afterAll 的「按真实 ID 读回」步骤给出）
+    expect(countById('base_user_account', confirmed.accountId)).toBe(1);
+    expect(countById('base_user_info', confirmed.userInfoId)).toBe(1);
+    expect(countById('organization_membership', confirmed.membershipId)).toBe(1);
+    expect(countById('organization', confirmed.organizationId)).toBe(1);
   });
 });

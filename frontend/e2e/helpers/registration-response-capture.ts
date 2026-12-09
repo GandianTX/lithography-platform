@@ -14,7 +14,9 @@
 // - `outcome` 把结果分成 captured / rejected / unverified / unknown（分类与诊断
 //   见 registration-capture-diagnosis.ts），afterAll 必须把它连同「原 UI 失败」
 //   一起写进收尾报告，否则 UI 先失败会吞掉「提交结果待确认」的诊断；
-// - 提交结果未知（超时、响应体不可读、页面关闭）时保留诊断、只读核查、不猜测删除。
+// - Issue #10 S1：只有「重复账号业务细码」这一已证实本次未写入的拒绝才判 rejected；
+//   普通执行错误、错误与账号 ID 并存、缺业务细码、超时、响应体不可读、页面关闭一律
+//   按待确认处理 —— 保留诊断、只读核查、不把账号登记为可删除资源、不重发注册请求。
 
 import type { Page } from '@playwright/test';
 
@@ -31,6 +33,7 @@ export {
   buildRegistrationAttemptProbeSql,
   describeCaptureDiagnosis,
   readRegistrationAccountFromResponse,
+  REGISTRATION_DUPLICATE_ACCOUNT_ERROR_CODE,
   type RegistrationCaptureOutcome,
   type RegistrationResponseReading,
 } from './registration-capture-diagnosis';
@@ -49,6 +52,11 @@ export interface RegistrationCaptureInput {
   readonly loginEmail: string;
   /** GraphQL operation 名（默认 RegisterCustomer） */
   readonly operation?: string;
+  /**
+   * 关联核验实现：默认按真实台账（mysql 只读核验）定位。
+   * 仅单测注入替身，用于确定性覆盖「已取得账号 ID 但关联核验失败」分支。
+   */
+  readonly locateAccount?: typeof locateRegistrationRoundAccount;
   /** 等待响应的时间上限（默认 30s；响应丢失反例需更短以便尽快给出诊断） */
   readonly timeoutMs?: number;
 }
@@ -94,18 +102,20 @@ export function startRegistrationCapture(
 
       if (reading.kind === 'rejected') {
         capture.outcome = { detail: reading.detail, kind: 'rejected' };
-        throw new Error(`注册提交被明确拒绝（未创建账号）：${reading.detail}`);
+        throw new Error(`注册提交被明确拒绝（本次未新增账号）：${reading.detail}`);
       }
 
       if (reading.kind === 'unknown') {
+        // 待确认：不登记任何可删除资源，只保留原错误与可核验线索。
         capture.outcome = { detail: reading.detail, kind: 'unknown' };
         throw new Error(`注册响应无法核验，提交结果待确认：${reading.detail}`);
       }
 
       // 账号 / 资料 / 成员 / 手填公司仍由真实关联定位并核验，
       // 不按名称或邮箱前缀授权删除。
+      const locateAccount = input.locateAccount ?? locateRegistrationRoundAccount;
       try {
-        capture.located = locateRegistrationRoundAccount(ledger, {
+        capture.located = locateAccount(ledger, {
           accountId: reading.accountId,
           expectedSelfFilledName: input.expectedSelfFilledName,
           loginEmail: input.loginEmail,
