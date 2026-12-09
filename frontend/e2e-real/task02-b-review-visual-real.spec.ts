@@ -76,17 +76,16 @@ const ADMIN_COPY = {
 /** 改密三态（成功 / 当前密码错误 / 新密码被策略拒绝）在中英文下的本地化反馈 */
 const PASSWORD_COPY = {
   'zh-CN': {
-    cardTitle: '修改密码',
+    dialogTitle: '修改密码',
     confirmLabel: '确认新密码',
     currentLabel: '当前密码',
     newLabel: '新密码',
     rejectedMessage: '密码未更新，请核对当前密码及新密码要求后重试。',
     submitName: /修\s*改\s*密\s*码/,
     successMessage: '密码已更新，请使用新密码重新登录。',
-    tabName: '修改密码',
   },
   en: {
-    cardTitle: 'Change password',
+    dialogTitle: 'Change password',
     confirmLabel: 'Confirm new password',
     currentLabel: 'Current password',
     newLabel: 'New password',
@@ -94,7 +93,6 @@ const PASSWORD_COPY = {
       'Password not updated. Check your current password and the new password requirements, then try again.',
     submitName: /Change password/,
     successMessage: 'Password updated. Sign in again with your new password.',
-    tabName: 'Change password',
   },
 } as const;
 
@@ -190,14 +188,12 @@ async function loginViaUi(
   await expect(page).toHaveURL(new RegExp(`${homePath}$`));
 }
 
-function cardByTitle(page: Page, title: string) {
-  return page.locator('section.data-card', {
-    has: page.locator('h3.data-card-title', { hasText: title }),
-  });
+function passwordDialog(page: Page, title: string) {
+  return page.getByRole('dialog', { name: title, exact: true });
 }
 
 async function submitPasswordChange(
-  card: ReturnType<typeof cardByTitle>,
+  card: ReturnType<typeof passwordDialog>,
   copy: (typeof PASSWORD_COPY)[UiLanguage],
   currentPassword: string,
   newPassword: string,
@@ -482,8 +478,8 @@ test.describe('任务 02 B 审查 R2 视觉补证', () => {
 
           const copy = PASSWORD_COPY[language];
 
-          await page.getByRole('tab', { name: copy.tabName }).click();
-          await expect(cardByTitle(page, copy.cardTitle)).toBeVisible();
+          await page.getByRole('button', { name: copy.dialogTitle, exact: true }).click();
+          await expect(passwordDialog(page, copy.dialogTitle)).toBeVisible();
 
           return copy;
         };
@@ -492,7 +488,7 @@ test.describe('任务 02 B 审查 R2 视觉补证', () => {
         await loginViaUi(page, dedicatedLoginName, INITIAL_PASSWORD, '/engineer');
 
         let copy = await openSettings('zh-CN');
-        let card = cardByTitle(page, copy.cardTitle);
+        let card = passwordDialog(page, copy.dialogTitle);
 
         await submitPasswordChange(card, copy, WRONG_PASSWORD, FIRST_PASSWORD);
         await expect(page.getByText(copy.rejectedMessage)).toBeVisible();
@@ -533,7 +529,7 @@ test.describe('任务 02 B 审查 R2 视觉补证', () => {
         await switchLanguage(page, 'en');
 
         copy = await openSettings('en');
-        card = cardByTitle(page, copy.cardTitle);
+        card = passwordDialog(page, copy.dialogTitle);
 
         await submitPasswordChange(card, copy, WRONG_PASSWORD, SECOND_PASSWORD);
         await expect(page.getByText(copy.rejectedMessage)).toBeVisible();
