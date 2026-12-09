@@ -33,6 +33,8 @@ import {
 } from '../domain/litho-geometry';
 import type { AiPartDisplay } from '../infrastructure/ai-conversation.types';
 
+import { connectFaultCard, type FaultCardConnection, placeFaultCard } from './fault-card-layout';
+
 /** 动效节奏（毫秒）：扫描线 → 聚焦 → 脉冲 → 锁定 */
 const SCAN_END_MS = 1580;
 const FOCUS_START_MS = 1250;
@@ -56,6 +58,7 @@ const MIN_ZOOM = 0.55;
 const MAX_ZOOM = 2.6;
 const KEYBOARD_ROTATE_STEP = 0.18;
 const KEYBOARD_ZOOM_FACTOR = 1.15;
+const LOCKED_RING_RADIUS = 18;
 
 export type LithoWorkflowCanvasProps = {
   /** 部件展示态（未列出的部件按 NORMAL 处理） */
@@ -327,12 +330,39 @@ export function LithoWorkflowCanvas({
         ghostOthers,
         isLocked,
       });
-      drawSurfaces(context, buildAiSceneSurfaces(sceneBoxes, options), colors, hoveredPartId);
+      const surfaces = buildAiSceneSurfaces(sceneBoxes, options);
+      drawSurfaces(context, surfaces, colors, hoveredPartId);
 
       if (focusPartId !== null && focusGeometry !== null) {
-        const anchor = resolveFaultAnchor(context, focusGeometry, options);
+        const anchor = resolveFaultAnchor(focusGeometry, options);
         const card = cardRef.current;
-        const cardAnchor = card === null ? null : resolveFaultCardAnchor(card, anchor);
+        let cardAnchor: FaultCardConnection | null = null;
+        if (isLocked && card !== null) {
+          const size = card.getBoundingClientRect();
+          // DOM 的定位基准不含 translate，不会把上一帧的避让再累加一次。
+          const preferred = {
+            x: card.offsetLeft,
+            y: card.offsetTop,
+            width: size.width,
+            height: size.height,
+          };
+          const outline = surfaces
+            .filter(({ partId }) => partId === focusPartId)
+            .flatMap(({ polygon }) => polygon);
+          const position = placeFaultCard(
+            preferred,
+            options,
+            { ...anchor, radius: LOCKED_RING_RADIUS + 1 }, // 含画笔边缘
+            outline,
+          );
+          const dx = position.x - preferred.x;
+          const dy = position.y - preferred.y;
+          const translate = dx === 0 && dy === 0 ? '' : `${dx}px ${dy}px`;
+          if (card.style.translate !== translate) card.style.translate = translate;
+          cardAnchor = connectFaultCard(position, anchor);
+        } else if (card !== null) {
+          card.style.removeProperty('translate');
+        }
         // 可观测连线终点（画布坐标）：回归直接断言「连线确实从故障短卡发出」。
         canvas.dataset.faultAnchorY = cardAnchor === null ? '' : String(cardAnchor.y);
         drawFaultOverlay(context, anchor, cardAnchor, colors, elapsed, reduced, height);
@@ -386,7 +416,7 @@ export function LithoWorkflowCanvas({
     };
   }, [draw]);
 
-  /** 画布尺寸变化后重绘 */
+  /** 画布或短卡尺寸变化（例如长回答、翻译或字体载入）后重绘 */
   useEffect(() => {
     const canvas = canvasRef.current;
     if (canvas === null || typeof ResizeObserver === 'undefined') {
@@ -397,6 +427,7 @@ export function LithoWorkflowCanvas({
       scheduleDraw();
     });
     observer.observe(canvas);
+    if (cardRef.current !== null) observer.observe(cardRef.current, { box: 'border-box' });
     return () => observer.disconnect();
   }, [draw, scheduleDraw]);
 
@@ -710,32 +741,14 @@ function lerpNumber(from: number, to: number, ratio: number): number {
 
 /** 故障部件的定位锚点：底面以上 72% 高度处（原型 `project(px, py + h*.72, pz)`） */
 function resolveFaultAnchor(
-  context: CanvasRenderingContext2D,
   part: AiPartGeometry,
   options: { width: number; height: number; angle: number; zoom: number },
 ): { x: number; y: number } {
-  void context;
   const projected = projectAiVertex(
     { x: part.x, y: part.y + part.height * 0.72, z: part.z },
     options,
   );
   return { x: projected.x, y: projected.y };
-}
-
-/**
- * 故障连线终点：取故障短卡**朝向故障部件**那条边上的点。
- *
- * 短卡停靠场景右上时从卡片左下出线（与 V44 原型 `.ai39-card` 一致），
- * 停靠场景下部时从卡片左上出线；终点始终落在卡片矩形内，
- * 避免引线从场景空白处凭空连出。
- */
-function resolveFaultCardAnchor(
-  card: HTMLElement,
-  anchor: { x: number; y: number },
-): { x: number; y: number } {
-  const minY = card.offsetTop + 12;
-  const maxY = card.offsetTop + Math.max(12, card.offsetHeight - 12);
-  return { x: card.offsetLeft, y: Math.min(Math.max(anchor.y, minY), maxY) };
 }
 
 /**
@@ -748,7 +761,7 @@ function resolveFaultCardAnchor(
 function drawFaultOverlay(
   context: CanvasRenderingContext2D,
   anchor: { x: number; y: number },
-  cardAnchor: { x: number; y: number } | null,
+  cardAnchor: FaultCardConnection | null,
   colors: ResolvedColors,
   elapsed: number,
   reduced: boolean,
@@ -784,7 +797,7 @@ function drawFaultOverlay(
   context.lineWidth = 1.5;
   context.globalAlpha = 0.75;
   context.beginPath();
-  context.arc(anchor.x, anchor.y, locked ? 18 : 22 - wave * 5, 0, Math.PI * 2);
+  context.arc(anchor.x, anchor.y, locked ? LOCKED_RING_RADIUS : 22 - wave * 5, 0, Math.PI * 2);
   context.stroke();
   if (!locked && elapsed < ANIMATION_DURATION_MS) {
     context.globalAlpha = 0.6 * (1 - sweep);
@@ -802,15 +815,35 @@ function drawFaultOverlay(
     context.lineWidth = 1.6;
     context.strokeStyle = colors.outline.FAULT;
     context.beginPath();
-    context.moveTo(anchor.x, anchor.y - 17);
-    context.bezierCurveTo(
-      anchor.x,
-      anchor.y - 83,
-      cardAnchor.x - 47,
-      cardAnchor.y,
-      cardAnchor.x,
-      cardAnchor.y,
-    );
+    if (cardAnchor.side === 'left' && cardAnchor.y <= anchor.y) {
+      // 保留 V44 常见的右上构图引线路径。
+      context.moveTo(anchor.x, anchor.y - 17);
+      context.bezierCurveTo(
+        anchor.x,
+        anchor.y - 83,
+        cardAnchor.x - 47,
+        cardAnchor.y,
+        cardAnchor.x,
+        cardAnchor.y,
+      );
+    } else {
+      const dx = cardAnchor.x - anchor.x;
+      const dy = cardAnchor.y - anchor.y;
+      const length = Math.hypot(dx, dy);
+      const start = Math.min(LOCKED_RING_RADIUS, length) / Math.max(1, length);
+      const bend = Math.min(47, length / 2);
+      const edgeX = cardAnchor.side === 'left' ? -1 : cardAnchor.side === 'right' ? 1 : 0;
+      const edgeY = cardAnchor.side === 'top' ? -1 : cardAnchor.side === 'bottom' ? 1 : 0;
+      context.moveTo(anchor.x + dx * start, anchor.y + dy * start);
+      context.bezierCurveTo(
+        anchor.x + dx * 0.5,
+        anchor.y + dy * 0.5,
+        cardAnchor.x + edgeX * bend,
+        cardAnchor.y + edgeY * bend,
+        cardAnchor.x,
+        cardAnchor.y,
+      );
+    }
     context.stroke();
     context.setLineDash([]);
   }

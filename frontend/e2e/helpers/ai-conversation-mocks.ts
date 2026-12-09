@@ -74,6 +74,7 @@ export type MockState = {
     sticky?: boolean;
     status: string;
     visualization: unknown;
+    answerText?: string;
     failureReason?: string | null;
   }>;
 };
@@ -405,6 +406,7 @@ export async function installGraphQLMock(
               sticky?: boolean;
               status: string;
               visualization: unknown;
+              answerText?: string;
               failureReason?: string | null;
             })
           : null;
@@ -422,6 +424,7 @@ export async function installGraphQLMock(
                 parts: buildParts('NORMAL'),
               },
             };
+      const answerText = next.answerText ?? '建议先检查取板台真空吸附与激光定位组件。';
       if (turn !== undefined && next.status !== 'PENDING' && next.status !== 'RUNNING') {
         turn.analysisStatus = next.status;
         turn.failureReason = next.failureReason ?? null;
@@ -429,7 +432,7 @@ export async function installGraphQLMock(
         if (next.status === 'SUCCEEDED') {
           turn.answer = {
             id: turn.turnNo * 10 + 1,
-            text: '建议先检查取板台真空吸附与激光定位组件。',
+            text: answerText,
             role: 'ASSISTANT',
             contentVersion: turn.analysisContentVersion ?? turn.turnNo,
           };
@@ -450,7 +453,7 @@ export async function installGraphQLMock(
                 next.status === 'SUCCEEDED'
                   ? {
                       id: (turn?.turnNo ?? 1) * 10 + 1,
-                      text: '建议先检查取板台真空吸附与激光定位组件。',
+                      text: answerText,
                       role: 'ASSISTANT',
                       contentVersion: turn?.analysisContentVersion ?? 1,
                     }
