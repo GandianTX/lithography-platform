@@ -15,13 +15,20 @@ import {
   assertPhysicalCleanupConsent,
 } from '../../../test/utils/e2e-db-guard';
 import {
+  assertFixtureIdsAvailable,
   assertRegisteredRowsAbsent,
   finalizeFixtureTeardown,
   OwnedFixtureLedger,
-  prepareFixtureSetup,
   runGuardedQueryRunnerTransaction,
   runOwnedFixtureCleanup,
 } from '../../../test/utils/e2e-owned-fixture';
+import {
+  resolveFixtureEnvFile,
+  runEntryFixtureTargetGate,
+  type EntryFixtureGateConnection,
+  type EntryFixtureGatePorts,
+  type EntryFixtureGateResult,
+} from '../../../test/utils/e2e-fixture-target';
 import {
   matchesOriginalInstallation,
   planInstallationRestore,
@@ -40,7 +47,14 @@ import { UpdateLocalRuntimeSettingsUsecase } from './update-local-runtime-settin
  *
  * 默认跳过；启用时必须显式声明隔离库与清理许可：
  *   LOCAL_RUNTIME_CONCURRENCY_INTEGRATION=1 E2E_ALLOW_PHYSICAL_CLEANUP=1 \
+ *     E2E_FIXTURE_ENV_FILE=<独立实例配置> \
  *     npx jest src/usecases/local-runtime/local-runtime.concurrency.integration.spec.ts --runInBand
+ *
+ * 环境文件默认仍为 env/.env.e2e；显式设置 E2E_FIXTURE_ENV_FILE 时改读该文件。
+ * 实例绑定：环境文件必须声明 E2E_FIXTURE_EXPECTED_SERVER_UUID；业务连接（本入口的
+ * 锁观察复用同一连接，无独立观察连接）在任何夹具写入或设置修改之前核验实际
+ * DATABASE() 与 @@server_uuid，任一不符即失败关闭（PR #45 Request changes；
+ * 离线回归见 test/utils/e2e-entry-fixture-target.spec.ts）。
  *
  * 竞争同步点来自真实锁等待（performance_schema.data_lock_waits），
  * 不使用固定 sleep 猜测执行顺序。
@@ -51,8 +65,49 @@ import { UpdateLocalRuntimeSettingsUsecase } from './update-local-runtime-settin
 const ENABLED = process.env.LOCAL_RUNTIME_CONCURRENCY_INTEGRATION === '1';
 const describeIntegration = ENABLED ? describe : describe.skip;
 
-const ENV_FILE = 'env/.env.e2e';
 const ROUND_TAG = 'LOCAL-RUNTIME-CONC';
+
+// 模块级状态：入口门禁包装函数（导出给离线回归共用）需要在门禁全部通过时置位
+let setupAllowed = false;
+
+/**
+ * 本地运行时并发入口的启动门禁序列：beforeAll 与离线回归
+ * （test/utils/e2e-entry-fixture-target.spec.ts）共用同一段代码。本入口无独立
+ * 观察连接，锁观察能力门禁与实例核验作用于同一条业务连接。
+ */
+export interface LocalRuntimeConcurrencyGatePorts extends Pick<
+  EntryFixtureGatePorts,
+  'prepareConnections' | 'initializeFixtures'
+> {
+  readonly env: NodeJS.ProcessEnv;
+  readonly assertObservationCapability?: EntryFixtureGatePorts['assertObservationCapability'];
+  readonly onGatePassed?: () => void;
+}
+
+export const runLocalRuntimeConcurrencyEntryGate = async (
+  ports: LocalRuntimeConcurrencyGatePorts,
+): Promise<EntryFixtureGateResult> =>
+  runEntryFixtureTargetGate(
+    {
+      roundTag: ROUND_TAG,
+      declaredDatabase: ports.env.LOCAL_RUNTIME_INTEGRATION_DATABASE ?? 'lithography_e2e',
+      resolveEnvFile: () => resolveFixtureEnvFile(ports.env),
+      loadConfig: (envFile, declaredDatabase) => loadExplicitEnvConfig(envFile, declaredDatabase),
+    },
+    {
+      env: ports.env,
+      prepareConnections: ports.prepareConnections,
+      assertObservationCapability:
+        ports.assertObservationCapability ??
+        ((businessSource) => assertLockObservationCapability((sql) => businessSource.query(sql))),
+      onGatePassed:
+        ports.onGatePassed ??
+        (() => {
+          setupAllowed = true;
+        }),
+      initializeFixtures: ports.initializeFixtures,
+    },
+  );
 const FIXTURE_KEYS = [
   'CONC-S5C-SAME-KEY',
   'CONC-S5C-TARGET-A',
@@ -85,7 +140,6 @@ describeIntegration('本地运行数据真实并发验收', () => {
   let installationId = '';
   let originalInstallation: InstallationOrigin | null = null;
   let settingsInterval: number | null = null;
-  let setupAllowed = false;
   let expectedDatabase = '';
   const ledger = new OwnedFixtureLedger(ROUND_TAG);
 
@@ -290,53 +344,77 @@ describeIntegration('本地运行数据真实并发验收', () => {
   };
 
   beforeAll(async () => {
-    const declared = process.env.LOCAL_RUNTIME_INTEGRATION_DATABASE ?? 'lithography_e2e';
-    const config = loadExplicitEnvConfig(ENV_FILE, declared);
+    // 启动门禁（显式配置、预期实例 UUID、业务连接的 DATABASE()/@@server_uuid 核验、
+    // 既有清理许可与库名白名单、锁观察能力）全部通过后才进入夹具初始化；
+    // 校验失败时 setupAllowed 保持 false，afterAll 清理步骤按既有门禁跳过
+    const gateResult = await runLocalRuntimeConcurrencyEntryGate({
+      env: process.env,
+      prepareConnections: async (config) => {
+        moduleRef = await Test.createTestingModule({
+          imports: [
+            ConfigModule.forRoot({ isGlobal: true, ignoreEnvFile: true }),
+            LoggerModule,
+            TypeOrmModule.forRoot({
+              type: 'mysql',
+              host: config.host,
+              port: config.port,
+              username: config.username,
+              password: config.password,
+              database: config.database,
+              timezone: config.timezone,
+              charset: config.charset,
+              synchronize: false,
+              logging: false,
+              entities: [join(__dirname, '../../modules/**/*.entity.ts')],
+            }),
+            TypeOrmTransactionModule,
+            LithographyModule,
+            LocalRuntimeUsecasesModule,
+          ],
+        }).compile();
 
-    moduleRef = await Test.createTestingModule({
-      imports: [
-        ConfigModule.forRoot({ isGlobal: true, ignoreEnvFile: true }),
-        LoggerModule,
-        TypeOrmModule.forRoot({
-          type: 'mysql',
-          host: config.host,
-          port: config.port,
-          username: config.username,
-          password: config.password,
-          database: config.database,
-          timezone: config.timezone,
-          charset: config.charset,
-          synchronize: false,
-          logging: false,
-          entities: [join(__dirname, '../../modules/**/*.entity.ts')],
-        }),
-        TypeOrmTransactionModule,
-        LithographyModule,
-        LocalRuntimeUsecasesModule,
-      ],
-    }).compile();
-
-    dataSource = moduleRef.get(DataSource);
-    // 环境门禁全部通过后才允许读取/写入夹具
-    const gate = await prepareFixtureSetup(dataSource, ROUND_TAG, config.database);
-    expectedDatabase = gate.database;
-    // 观测能力不足时必须在任何夹具写入之前失败关闭（零造数）
-    await assertLockObservationCapability(query);
-    setupAllowed = true;
-    // 先登记原始设置，后续任何写入成功后断言失败都按原值条件恢复
-    originalInstallation = await readOriginInstallation();
-    const originalInterval = Number(originalInstallation.backup_interval_days);
-    settingsInterval = originalInterval >= 365 ? originalInterval - 1 : originalInterval + 1;
-    const installationRows = await query<{ installation_id: string }>(
-      'SELECT installation_id FROM local_installation WHERE id = 1',
-    );
-    installationId = installationRows[0]?.installation_id ?? '';
-    if (!installationId) {
-      throw new Error('隔离库缺少本地安装身份标识，拒绝继续。');
-    }
-    await assertFixtureKeysAvailable();
-    localRuntimeService = moduleRef.get(LocalRuntimeService);
-    updateSettingsUsecase = moduleRef.get(UpdateLocalRuntimeSettingsUsecase);
+        dataSource = moduleRef.get(DataSource);
+        return [
+          { label: '业务连接（含锁观察）', source: dataSource },
+        ] satisfies EntryFixtureGateConnection[];
+      },
+      initializeFixtures: async () => {
+        // 设置用例的 SUPER_ADMIN 会话需要可复核的账号行（admin_level=1 一级，全局范围）：
+        // 本轮以固定 ID 显式创建并登记，不再依赖环境遗留数据（此前从未实库运行过本 spec，
+        // 旧实例中的同名账号属于更早夹具轮次，不属于本 spec 的事实来源）
+        await assertFixtureIdsAvailable(
+          dataSource,
+          'base_user_account',
+          [SETTINGS_SESSION.accountId],
+          ROUND_TAG,
+        );
+        await query(
+          `INSERT INTO base_user_account (id, login_name, login_password, status, admin_level)
+           VALUES (?, 's5c_runtime_admin_9904601', 's5c-local-runtime-fixture', 'ACTIVE', 1)`,
+          [SETTINGS_SESSION.accountId],
+        );
+        ledger.registerCreated('base_user_account', SETTINGS_SESSION.accountId, {
+          login_name: 's5c_runtime_admin_9904601',
+          status: 'ACTIVE',
+          admin_level: 1,
+        });
+        // 先登记原始设置，后续任何写入成功后断言失败都按原值条件恢复
+        originalInstallation = await readOriginInstallation();
+        const originalInterval = Number(originalInstallation.backup_interval_days);
+        settingsInterval = originalInterval >= 365 ? originalInterval - 1 : originalInterval + 1;
+        const installationRows = await query<{ installation_id: string }>(
+          'SELECT installation_id FROM local_installation WHERE id = 1',
+        );
+        installationId = installationRows[0]?.installation_id ?? '';
+        if (!installationId) {
+          throw new Error('隔离库缺少本地安装身份标识，拒绝继续。');
+        }
+        await assertFixtureKeysAvailable();
+        localRuntimeService = moduleRef.get(LocalRuntimeService);
+        updateSettingsUsecase = moduleRef.get(UpdateLocalRuntimeSettingsUsecase);
+      },
+    });
+    expectedDatabase = gateResult.database;
   });
 
   afterAll(async () => {

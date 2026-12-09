@@ -16,10 +16,23 @@ import {
   assertRegisteredRowsAbsent,
   finalizeFixtureTeardown,
   OwnedFixtureLedger,
-  prepareFixtureSetup,
   type ReferenceGuard,
   runOwnedFixtureCleanup,
 } from '../../../test/utils/e2e-owned-fixture';
+import {
+  resolveFixtureEnvFile,
+  runEntryFixtureTargetGate,
+  type EntryFixtureGateConnection,
+  type EntryFixtureGatePorts,
+  type EntryFixtureGateResult,
+} from '../../../test/utils/e2e-fixture-target';
+import {
+  assertScopeLockAbsent,
+  type ScopeLockCreationFact,
+  type ScopeLockScope,
+  readScopeLockInstallationId,
+  recordScopeLockCreationFact,
+} from '../../../test/utils/e2e-scope-lock-ownership';
 import { assertLockObservationCapability } from '../../../test/utils/upload-race-runner';
 import { ANALYSIS_OUTPUT_READER } from './ports/analysis-output-reader.contract';
 import { AddMaintenanceReportAttachmentUsecase } from './add-maintenance-report-attachment.usecase';
@@ -34,7 +47,13 @@ import { UpdateMaintenanceReportDraftUsecase } from './update-maintenance-report
  *
  * 默认跳过；启用时必须显式声明隔离库与清理许可：
  *   MAINTENANCE_REPORT_CONCURRENCY_INTEGRATION=1 E2E_ALLOW_PHYSICAL_CLEANUP=1 \
+ *     E2E_FIXTURE_ENV_FILE=<独立实例配置> \
  *     npx jest src/usecases/maintenance-report/maintenance-report.concurrency.integration.spec.ts --runInBand
+ *
+ * 环境文件默认仍为 env/.env.e2e；显式设置 E2E_FIXTURE_ENV_FILE 时改读该文件。
+ * 实例绑定：环境文件必须声明 E2E_FIXTURE_EXPECTED_SERVER_UUID；业务连接与独立
+ * 锁观察连接在任何夹具写入之前分别核验实际 DATABASE() 与 @@server_uuid，任一不符
+ * 即失败关闭（PR #45 Request changes；离线回归见 test/utils/e2e-entry-fixture-target.spec.ts）。
  *
  * 竞争同步点全部来自数据库真实锁状态（performance_schema.data_lock_waits），
  * 不使用固定 sleep 或 Mock 调用顺序推断并发结果。
@@ -42,8 +61,51 @@ import { UpdateMaintenanceReportDraftUsecase } from './update-maintenance-report
 const ENABLED = process.env.MAINTENANCE_REPORT_CONCURRENCY_INTEGRATION === '1';
 const describeIntegration = ENABLED ? describe : describe.skip;
 
-const ENV_FILE = 'env/.env.e2e';
 const ROUND_TAG = 'MAINTENANCE-REPORT-CONC';
+
+// 模块级状态：入口门禁包装函数（导出给离线回归共用）需要在门禁全部通过时置位
+let setupAllowed = false;
+
+/**
+ * 维修报告并发入口的启动门禁序列：beforeAll 与离线回归
+ * （test/utils/e2e-entry-fixture-target.spec.ts）共用同一段代码，离线替身验证的
+ * 就是本入口真实的门禁调用顺序。端口默认值即本入口的既有接线：
+ * - 锁观察能力门禁作用于业务连接（prepareConnections 返回的第一条连接）；
+ * - 门禁全部通过后置 setupAllowed=true，此后夹具初始化成为唯一写入阶段。
+ */
+export interface MaintenanceReportConcurrencyGatePorts extends Pick<
+  EntryFixtureGatePorts,
+  'prepareConnections' | 'initializeFixtures'
+> {
+  readonly env: NodeJS.ProcessEnv;
+  readonly assertObservationCapability?: EntryFixtureGatePorts['assertObservationCapability'];
+  readonly onGatePassed?: () => void;
+}
+
+export const runMaintenanceReportConcurrencyEntryGate = async (
+  ports: MaintenanceReportConcurrencyGatePorts,
+): Promise<EntryFixtureGateResult> =>
+  runEntryFixtureTargetGate(
+    {
+      roundTag: ROUND_TAG,
+      declaredDatabase: ports.env.MAINTENANCE_REPORT_INTEGRATION_DATABASE ?? 'lithography_e2e',
+      resolveEnvFile: () => resolveFixtureEnvFile(ports.env),
+      loadConfig: (envFile, declaredDatabase) => loadExplicitEnvConfig(envFile, declaredDatabase),
+    },
+    {
+      env: ports.env,
+      prepareConnections: ports.prepareConnections,
+      assertObservationCapability:
+        ports.assertObservationCapability ??
+        ((businessSource) => assertLockObservationCapability((sql) => businessSource.query(sql))),
+      onGatePassed:
+        ports.onGatePassed ??
+        (() => {
+          setupAllowed = true;
+        }),
+      initializeFixtures: ports.initializeFixtures,
+    },
+  );
 
 const FIXTURE = {
   orgA: { id: 9904501, code: 'S5C_ORG_A' },
@@ -54,11 +116,9 @@ const FIXTURE = {
   adminB: 9904506,
   customerA: 9904507,
   model: { id: 9904508, code: 'S5C-MODEL' },
+  // 工单总结来源工单（已结单）；闭包场景与可编辑草稿场景不再绑定工单
   workOrderCreateRace: 9904510,
-  workOrderEditRace: 9904511,
-  workOrderAttachmentRace: 9904512,
   workOrderCrossOrg: 9904513,
-  workOrderClosure: 9904515,
   reportEditRace: 9904520,
   reportAttachmentRace: 9904521,
   attachment: 9904530,
@@ -69,13 +129,7 @@ const FIXTURE = {
   externalReview: 9904542,
 } as const;
 
-const WORK_ORDER_IDS = [
-  FIXTURE.workOrderCreateRace,
-  FIXTURE.workOrderEditRace,
-  FIXTURE.workOrderAttachmentRace,
-  FIXTURE.workOrderCrossOrg,
-  FIXTURE.workOrderClosure,
-];
+const WORK_ORDER_IDS = [FIXTURE.workOrderCreateRace, FIXTURE.workOrderCrossOrg];
 
 const engineerASession: UsecaseSession = {
   accountId: FIXTURE.engineerA,
@@ -135,7 +189,6 @@ describeIntegration('维修报告真实并发与跨组织拒绝验收', () => {
   let returnUsecase: ReturnMaintenanceReportUsecase;
   const analysisReader = { read: jest.fn() };
   let actualDatabase = '';
-  let setupAllowed = false;
   const ledger = new OwnedFixtureLedger(ROUND_TAG);
 
   const query = async <T = Record<string, unknown>>(
@@ -204,19 +257,19 @@ describeIntegration('维修报告真实并发与跨组织拒绝验收', () => {
   };
 
   /**
-   * 建稿成功后按创建结果与命令输入同步登记根记录，不做成功后的 SELECT。
-   * 负责人姓名快照来自账号资料；夹具账号没有资料行时业务按固定回落“工程师”。
+   * 可编辑草稿报告（HISTORICAL_CASE）建稿成功后按创建结果与命令输入同步登记根记录，
+   * 不做成功后的 SELECT。负责人姓名快照来自账号资料；夹具账号没有资料行时业务按
+   * 固定回落“工程师”。
    */
   const registerCreatedDraftReport = (
     created: { reportId: number; status: string; currentVersionNo: number },
-    repairRequestId: number,
     draft: ReturnType<typeof DRAFT>,
     target: OwnedFixtureLedger = ledger,
   ): void => {
     target.registerCreated('maintenance_report', created.reportId, {
       owner_organization_id: FIXTURE.orgA.id,
-      source_type: 'WORK_ORDER_SUMMARY',
-      repair_request_id: repairRequestId,
+      source_type: 'HISTORICAL_CASE',
+      repair_request_id: null,
       title: draft.title,
       customer_factory_name: 'S5C 并发厂家',
       equipment_model_id: FIXTURE.model.id,
@@ -226,6 +279,31 @@ describeIntegration('维修报告真实并发与跨组织拒绝验收', () => {
       status: created.status,
       current_version_no: created.currentVersionNo,
       ai_usage: 'NOT_USED',
+      created_by_account_id: FIXTURE.engineerA,
+      updated_by_account_id: FIXTURE.engineerA,
+      last_submitted_at: null,
+      last_reviewed_at: null,
+    });
+  };
+
+  /**
+   * 工单总结（WORK_ORDER_SUMMARY）建稿成功后只登记归属事实：内容字段由服务端在
+   * 事务内按核验后的工单事实派生（2026-11-20 只读核对口径），客户端不携带也不可预知，
+   * 不用回读值倒填账本；状态与版本号来自用例返回的创建事实。
+   */
+  const registerCreatedWorkOrderSummaryReport = (
+    created: { reportId: number; status: string; currentVersionNo: number },
+    repairRequestId: number,
+    target: OwnedFixtureLedger = ledger,
+  ): void => {
+    target.registerCreated('maintenance_report', created.reportId, {
+      owner_organization_id: FIXTURE.orgA.id,
+      source_type: 'WORK_ORDER_SUMMARY',
+      repair_request_id: repairRequestId,
+      maintenance_engineer_account_id: FIXTURE.engineerA,
+      ai_usage: 'NOT_USED',
+      status: created.status,
+      current_version_no: created.currentVersionNo,
       created_by_account_id: FIXTURE.engineerA,
       updated_by_account_id: FIXTURE.engineerA,
       last_submitted_at: null,
@@ -493,7 +571,73 @@ describeIntegration('维修报告真实并发与跨组织拒绝验收', () => {
     return referenceGuards;
   };
 
+  /**
+   * 本轮明确创建的范围锁行收尾参数；null 表示没有本机安装身份或未成功插入，
+   * 收尾不会申请删除任何范围锁行（既有 fail-closed 行为保持不变）。
+   * 业务写入全部发生在 orgA 数据区（engineerA 会话），范围行只覆盖 orgA。
+   */
+  let scopeLockCleanup: {
+    readonly scope: ScopeLockScope;
+    readonly creation: ScopeLockCreationFact;
+  } | null = null;
+
+  /**
+   * 生产写入路径会为「本机安装标识 × 公司数据区」建立 `local_write_scope_lock` 行，
+   * 该行以 `ON DELETE RESTRICT` 指向公司。若造数前该范围行已经存在，它就不是本轮
+   * 产生的事实，收尾不能删除（共享清理器只会报告入向引用）⇒ 必须在任何夹具写入前
+   * 拒绝，避免先写出整批数据、再在 afterAll 留下无法回收的现场。本检查只读。
+   */
+  const assertScopeLockAbsentBeforeFixtures = async (): Promise<void> => {
+    const installations = await query<{ installation_id: string }>(
+      'SELECT installation_id FROM local_installation WHERE id = 1',
+    );
+    if (installations.length === 0) {
+      // 没有本机安装身份时业务写入侧不建立范围行（写入守卫直接放行），无需预检
+      return;
+    }
+    const installationId = installations[0].installation_id;
+    const existing = await query<{ id: number | string }>(
+      `SELECT id FROM local_write_scope_lock
+        WHERE installation_id = ? AND organization_id = ?`,
+      [installationId, FIXTURE.orgA.id],
+    );
+    if (existing.length > 0) {
+      throw new Error(
+        `范围锁行先于本轮存在：local_write_scope_lock(id=${existing
+          .map((row) => String(row.id))
+          .join(', ')})，installation_id=${installationId}，` +
+          `organization_id=${FIXTURE.orgA.id}。该行不属于本轮夹具，清理不得删除` +
+          '（外键 ON DELETE RESTRICT 会阻止删除公司）。请改用全新的一次性测试库，' +
+          '或另行授权范围锁行的受控收尾。',
+      );
+    }
+  };
+
+  /**
+   * 公司行建立后以**普通 INSERT** 建立 `local_write_scope_lock` 范围行。
+   *
+   * - 插入前再次确认该唯一键上无行：外部写入者恰好先行建立时，本轮 INSERT 会因
+   *   重复键直接失败，绝不认领既有的行；
+   * - 创建事实只来自本次 INSERT 的驱动结果（affectedRows=1 + insertId），
+   *   造数前"不存在"与收尾回读都不作为归属证据；
+   * - 没有本机安装身份（`local_installation` 无行）时生产写入侧不建立范围行，
+   *   本轮跳过，收尾参数保持 null。
+   */
+  const insertOwnedScopeLockRow = async (): Promise<void> => {
+    const installationId = await readScopeLockInstallationId(query);
+    if (installationId === null) return;
+    const scope: ScopeLockScope = { installationId, organizationId: FIXTURE.orgA.id };
+    await assertScopeLockAbsent(query, scope);
+    const result = (await query(
+      'INSERT INTO local_write_scope_lock (installation_id, organization_id) VALUES (?, ?)',
+      [installationId, FIXTURE.orgA.id],
+    )) as unknown as { affectedRows?: number; insertId?: number | string };
+    scopeLockCleanup = { scope, creation: recordScopeLockCreationFact(result) };
+  };
+
   const insertFixtures = async (): Promise<void> => {
+    // 生产写入副作用的既有行先于任何夹具写入拒绝：否则整批数据会因公司无法回收而残留
+    await assertScopeLockAbsentBeforeFixtures();
     // 固定 ID 创建前先确认不存在：碰撞立即失败并保留原数据
     await assertFixtureIdsAvailable(
       dataSource,
@@ -558,6 +702,10 @@ describeIntegration('维修报告真实并发与跨组织拒绝验收', () => {
       status: 'ACTIVE',
     });
 
+    // 生产写入副作用的范围锁行由本轮以普通 INSERT 显式建立（公司行存在之后）：
+    // 创建事实是收尾阶段唯一可接受的归属证据，保留原失败现场中的锁行不认领
+    await insertOwnedScopeLockRow();
+
     await query(
       `INSERT INTO base_user_account (id, login_name, login_password, status)
        VALUES (${FIXTURE.engineerA}, 's5c_engineer_a_9904503', 's5c-integration-fixture', 'ACTIVE'),
@@ -610,6 +758,8 @@ describeIntegration('维修报告真实并发与跨组织拒绝验收', () => {
       enabled: 1,
     });
 
+    // 工单总结前置事实要求“已接单且已结单”（assertWorkOrderSummaryPreconditions）：
+    // 目标工单按真实结单口径写 closure_status='CLOSED' 与 closed_at（CHECK 约束要求成对）
     for (const request of [
       {
         id: FIXTURE.workOrderCreateRace,
@@ -619,40 +769,19 @@ describeIntegration('维修报告真实并发与跨组织拒绝验收', () => {
         content: '# S5C 建稿竞争',
       },
       {
-        id: FIXTURE.workOrderEditRace,
-        no: 'S5C_EDIT_RACE',
-        errorCode: 'E-S5C2',
-        description: 'S5C 提交与编辑竞争',
-        content: '# S5C 提交与编辑竞争',
-      },
-      {
-        id: FIXTURE.workOrderAttachmentRace,
-        no: 'S5C_ATTACH_RACE',
-        errorCode: 'E-S5C3',
-        description: 'S5C 提交与附件竞争',
-        content: '# S5C 提交与附件竞争',
-      },
-      {
         id: FIXTURE.workOrderCrossOrg,
         no: 'S5C_CROSS_ORG',
         errorCode: 'E-S5C4',
         description: 'S5C 跨组织拒绝',
         content: '# S5C 跨组织拒绝',
       },
-      {
-        id: FIXTURE.workOrderClosure,
-        no: 'S5C_CLOSURE',
-        errorCode: 'E-S5C5',
-        description: 'S5C 引用闭包',
-        content: '# S5C 引用闭包',
-      },
     ]) {
       await query(
         `INSERT INTO repair_request
            (id, request_no, customer_account_id, equipment_model_id, error_code,
             fault_description, content_md, owner_organization_id, is_accepted,
-            accepted_by_engineer_account_id, accepted_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, TRUE, ?, NOW(3))`,
+            accepted_by_engineer_account_id, accepted_at, closure_status, closed_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, TRUE, ?, NOW(3), 'CLOSED', NOW(3))`,
         [
           request.id,
           request.no,
@@ -676,19 +805,21 @@ describeIntegration('维修报告真实并发与跨组织拒绝验收', () => {
         intake_id: null,
         is_accepted: 1,
         accepted_by_engineer_account_id: FIXTURE.engineerA,
+        closure_status: 'CLOSED',
       });
     }
 
+    // 提交/编辑/附件竞争的可编辑草稿场景使用 HISTORICAL_CASE：2026-11-20 口径下
+    // 工单总结为只读核对（编辑走服务端重新派生、不登记报告原件），
+    // 编辑与附件修改的业务规则只适用于历史案例等可编辑草稿报告类型
     for (const report of [
       {
         id: FIXTURE.reportEditRace,
-        repairRequest: FIXTURE.workOrderEditRace,
         step: FIXTURE.stepEditRace,
         title: 'S5C 提交编辑竞争报告',
       },
       {
         id: FIXTURE.reportAttachmentRace,
-        repairRequest: FIXTURE.workOrderAttachmentRace,
         step: FIXTURE.stepAttachmentRace,
         title: 'S5C 提交附件竞争报告',
       },
@@ -700,12 +831,11 @@ describeIntegration('维修报告真实并发与跨组织拒绝验收', () => {
             maintenance_engineer_account_id, maintenance_engineer_name_snapshot,
             phase_flow_version, status, current_version_no, ai_usage,
             created_by_account_id, updated_by_account_id, last_submitted_at, last_reviewed_at)
-         VALUES (?, ?, 'WORK_ORDER_SUMMARY', ?, ?, ?, ?, '2026-10-02', ?, ?, 1, 'DRAFT', 0,
+         VALUES (?, ?, 'HISTORICAL_CASE', NULL, ?, ?, ?, '2026-10-02', ?, ?, 1, 'DRAFT', 0,
                  'NOT_USED', ?, ?, NULL, NULL)`,
         [
           report.id,
           FIXTURE.orgA.id,
-          report.repairRequest,
           report.title,
           'S5C 并发厂家',
           FIXTURE.model.id,
@@ -717,8 +847,8 @@ describeIntegration('维修报告真实并发与跨组织拒绝验收', () => {
       );
       ledger.registerCreated('maintenance_report', report.id, {
         owner_organization_id: FIXTURE.orgA.id,
-        source_type: 'WORK_ORDER_SUMMARY',
-        repair_request_id: report.repairRequest,
+        source_type: 'HISTORICAL_CASE',
+        repair_request_id: null,
         title: report.title,
         customer_factory_name: 'S5C 并发厂家',
         equipment_model_id: FIXTURE.model.id,
@@ -792,23 +922,49 @@ describeIntegration('维修报告真实并发与跨组织拒绝验收', () => {
   };
 
   beforeAll(async () => {
-    const declared = process.env.MAINTENANCE_REPORT_INTEGRATION_DATABASE ?? 'lithography_e2e';
-    const config = loadExplicitEnvConfig(ENV_FILE, declared);
-
-    moduleRef = await Test.createTestingModule({
-      imports: [
-        ConfigModule.forRoot({
-          isGlobal: true,
-          ignoreEnvFile: true,
-          load: [
-            () => ({
-              FIELD_ENCRYPTION_KEY: 's5c-fixture-key-16',
-              FIELD_ENCRYPTION_IV: 's5c-fixture-iv-16x',
+    // 启动门禁（显式配置、预期实例 UUID、每条连接的 DATABASE()/@@server_uuid 核验、
+    // 既有清理许可与库名白名单、锁观察能力）全部通过后才进入夹具初始化；
+    // 校验失败时 setupAllowed 保持 false，afterAll 清理步骤按既有门禁跳过
+    const gateResult = await runMaintenanceReportConcurrencyEntryGate({
+      env: process.env,
+      prepareConnections: async (config) => {
+        moduleRef = await Test.createTestingModule({
+          imports: [
+            ConfigModule.forRoot({
+              isGlobal: true,
+              ignoreEnvFile: true,
+              load: [
+                () => ({
+                  FIELD_ENCRYPTION_KEY: 's5c-fixture-key-16',
+                  FIELD_ENCRYPTION_IV: 's5c-fixture-iv-16x',
+                }),
+              ],
             }),
+            LoggerModule,
+            TypeOrmModule.forRoot({
+              type: 'mysql',
+              host: config.host,
+              port: config.port,
+              username: config.username,
+              password: config.password,
+              database: config.database,
+              timezone: config.timezone,
+              charset: config.charset,
+              synchronize: false,
+              logging: false,
+              entities: [join(__dirname, '../../modules/**/*.entity.ts')],
+            }),
+            TypeOrmTransactionModule,
+            LithographyModule,
+            MaintenanceReportUsecasesModule,
           ],
-        }),
-        LoggerModule,
-        TypeOrmModule.forRoot({
+        })
+          .overrideProvider(ANALYSIS_OUTPUT_READER)
+          .useValue(analysisReader)
+          .compile();
+
+        dataSource = moduleRef.get(DataSource);
+        observerSource = new DataSource({
           type: 'mysql',
           host: config.host,
           port: config.port,
@@ -819,46 +975,26 @@ describeIntegration('维修报告真实并发与跨组织拒绝验收', () => {
           charset: config.charset,
           synchronize: false,
           logging: false,
-          entities: [join(__dirname, '../../modules/**/*.entity.ts')],
-        }),
-        TypeOrmTransactionModule,
-        LithographyModule,
-        MaintenanceReportUsecasesModule,
-      ],
-    })
-      .overrideProvider(ANALYSIS_OUTPUT_READER)
-      .useValue(analysisReader)
-      .compile();
+          entities: [],
+        });
+        await observerSource.initialize();
+        return [
+          { label: '业务连接（测试模块）', source: dataSource },
+          { label: '锁观察连接', source: observerSource },
+        ] satisfies EntryFixtureGateConnection[];
+      },
+      initializeFixtures: async () => {
+        // 固定 ID 夹具不做启动前清除：发现碰撞立即失败并保留原数据
+        await insertFixtures();
 
-    dataSource = moduleRef.get(DataSource);
-    observerSource = new DataSource({
-      type: 'mysql',
-      host: config.host,
-      port: config.port,
-      username: config.username,
-      password: config.password,
-      database: config.database,
-      timezone: config.timezone,
-      charset: config.charset,
-      synchronize: false,
-      logging: false,
-      entities: [],
+        createUsecase = moduleRef.get(CreateMaintenanceReportDraftUsecase);
+        submitUsecase = moduleRef.get(SubmitMaintenanceReportUsecase);
+        updateUsecase = moduleRef.get(UpdateMaintenanceReportDraftUsecase);
+        addAttachmentUsecase = moduleRef.get(AddMaintenanceReportAttachmentUsecase);
+        returnUsecase = moduleRef.get(ReturnMaintenanceReportUsecase);
+      },
     });
-    await observerSource.initialize();
-    // 环境门禁全部通过后才允许创建夹具；未通过则不登记任何资源
-    const gate = await prepareFixtureSetup(dataSource, ROUND_TAG, config.database);
-    actualDatabase = gate.database;
-    // 观测能力不足时必须在任何夹具写入之前失败关闭（零造数）
-    await assertLockObservationCapability(query);
-    setupAllowed = true;
-    // 固定 ID 夹具不做启动前清除：发现碰撞立即失败并保留原数据
-    await insertFixtures();
-
-    createUsecase = moduleRef.get(CreateMaintenanceReportDraftUsecase);
-    submitUsecase = moduleRef.get(SubmitMaintenanceReportUsecase);
-    updateUsecase = moduleRef.get(UpdateMaintenanceReportDraftUsecase);
-    addAttachmentUsecase = moduleRef.get(AddMaintenanceReportAttachmentUsecase);
-    returnUsecase = moduleRef.get(ReturnMaintenanceReportUsecase);
+    actualDatabase = gateResult.database;
   });
 
   afterAll(async () => {
@@ -873,6 +1009,8 @@ describeIntegration('维修报告真实并发与跨组织拒绝验收', () => {
               expectedDatabase: actualDatabase,
               rows: ledger.list(),
               referenceGuards: buildReferenceGuards(),
+              // 仅当本轮以普通 INSERT 建立了范围锁行时才提供；否则入口行为与既有完全一致
+              scopeLock: scopeLockCleanup ?? undefined,
             });
           },
         },
@@ -887,6 +1025,23 @@ describeIntegration('维修报告真实并发与跨组织拒绝验收', () => {
             );
             if (residue.length > 0) {
               throw new Error(`本轮登记资源仍存在：${residue.join('；')}`);
+            }
+          },
+        },
+        {
+          label: '核对范围锁行残留',
+          run: async () => {
+            if (!setupAllowed || !scopeLockCleanup || !dataSource) return;
+            const remaining = await query<{ id: number | string }>(
+              'SELECT id FROM local_write_scope_lock WHERE installation_id = ? AND organization_id = ?',
+              [scopeLockCleanup.scope.installationId, scopeLockCleanup.scope.organizationId],
+            );
+            if (remaining.length > 0) {
+              throw new Error(
+                `本轮创建的范围锁行仍存在：${remaining
+                  .map((row) => `id=${String(row.id)}`)
+                  .join(', ')}`,
+              );
             }
           },
         },
@@ -911,32 +1066,27 @@ describeIntegration('维修报告真实并发与跨组织拒绝验收', () => {
   });
 
   it('同一工单并发建稿：仅一份总结，败方得到明确业务冲突，无部分写入', async () => {
+    // 2026-11-20 只读核对口径：工单总结建稿不携带任何内容字段（含标题），
+    // 服务端在工单行锁之后按核验事实派生内容；并发竞争点即工单行锁
     const command = {
       session: engineerASession,
       sourceType: 'WORK_ORDER_SUMMARY',
       repairRequestId: FIXTURE.workOrderCreateRace,
-      draft: DRAFT('S5C 建稿竞争'),
+      draft: {},
     };
 
     const outcome = await runWithBarrier(
       `SELECT id FROM repair_request WHERE id = ${FIXTURE.workOrderCreateRace} FOR UPDATE`,
       2,
       async (release) => {
-        // 任一分支确认创建成功后立即登记根记录与输入声明的子树，再返回结果
-        const registerCreated = async (created: {
-          reportId: number;
-          status: string;
-          currentVersionNo: number;
-        }): Promise<void> => {
-          registerCreatedDraftReport(created, FIXTURE.workOrderCreateRace, command.draft);
-          await registerCreatedReportContent(created.reportId, command.draft);
-        };
-        const first = createUsecase.execute(command).then(async (created) => {
-          await registerCreated(created);
+        // 任一分支确认创建成功后立即按创建结果登记归属事实，再返回结果；
+        // 派生内容（本工单无维修过程记录/诊断步骤/故障面板）不进账本
+        const first = createUsecase.execute(command).then((created) => {
+          registerCreatedWorkOrderSummaryReport(created, FIXTURE.workOrderCreateRace);
           return created;
         });
-        const second = createUsecase.execute(command).then(async (created) => {
-          await registerCreated(created);
+        const second = createUsecase.execute(command).then((created) => {
+          registerCreatedWorkOrderSummaryReport(created, FIXTURE.workOrderCreateRace);
           return created;
         });
         await waitForLockWaiters(2);
@@ -970,8 +1120,10 @@ describeIntegration('维修报告真实并发与跨组织拒绝验收', () => {
       `SELECT (SELECT COUNT(*) FROM maintenance_report_alarm WHERE report_id = ${reportId}) AS alarms,
               (SELECT COUNT(*) FROM maintenance_report_step WHERE report_id = ${reportId}) AS steps`,
     );
-    expect(Number(children[0]?.alarms ?? 0)).toBe(1);
-    expect(Number(children[0]?.steps ?? 0)).toBe(1);
+    // 派生内容与本工单事实一致：夹具工单没有维修过程记录/诊断步骤/故障面板，
+    // 派生草稿为空表头与空内容；败方不得写入任何部分行
+    expect(Number(children[0]?.alarms ?? 0)).toBe(0);
+    expect(Number(children[0]?.steps ?? 0)).toBe(0);
   });
 
   it('提交与编辑竞争：编辑先持锁时提交冻结最新内容，冻结后编辑被拒绝', async () => {
@@ -1044,8 +1196,8 @@ describeIntegration('维修报告真实并发与跨组织拒绝验收', () => {
 
   it('提交与附件修改竞争：提交快照完整，冻结后附件新增被拒绝且无部分写入', async () => {
     // 竞争前先按任务 11 暂存语义落 stored_file 行（VALID+TEMPORARY、报告归属公司）。
-    // stored_file 主键为字符串 UUID，不在数值型账本受控表内：测试末尾显式清理；
-    // 失败路径由 global-setup 的白名单全库清理兜底
+    // stored_file 已纳入受控账本（字符串主键）：创建后立即登记，afterAll 主账本
+    // 收尾在附件行之后按外键顺序精确回收，失败路径不再依赖全库清理兜底
     const raceStagedFileId = randomUUID();
     const raceStagedUploadContextId = randomUUID();
     await query(
@@ -1056,6 +1208,16 @@ describeIntegration('维修报告真实并发与跨组织拒绝验收', () => {
        VALUES (?, ?, ?, 's5c/late.txt', 's5c-late.txt', 'text/plain', 8,
                REPEAT('b', 64), 'VALID', 'MAINTENANCE_REPORT', NULL, ?, 'TEMPORARY', NOW(3))`,
       [raceStagedFileId, FIXTURE.engineerA, FIXTURE.orgA.id, raceStagedUploadContextId],
+    );
+    // 先登记本轮创建事实：即使后续竞争断言失败，afterAll 仍能按外键顺序精确收尾
+    ledger.registerCreated(
+      'stored_file',
+      { file_id: raceStagedFileId },
+      {
+        uploaded_by_account_id: FIXTURE.engineerA,
+        owner_organization_id: FIXTURE.orgA.id,
+        storage_reference: 's5c/late.txt',
+      },
     );
     const outcome = await runWithBarrier(
       `SELECT id FROM maintenance_report WHERE id = ${FIXTURE.reportAttachmentRace} FOR UPDATE`,
@@ -1119,17 +1281,18 @@ describeIntegration('维修报告真实并发与跨组织拒绝验收', () => {
       attachment_id: FIXTURE.attachment,
       publish_flag: 0,
     });
-    // 竞争用例的暂存原件保持 TEMPORARY（事务回滚未占用）：测试末尾显式清理
-    await query('DELETE FROM stored_file WHERE file_id = ?', [raceStagedFileId]);
+    // 竞争用例的暂存原件保持 TEMPORARY（事务回滚未占用）：已登记进主账本，
+    // 由 afterAll 共享清理按外键顺序精确回收，这里不再直接删除
   });
 
   it('跨组织写入口拒绝：建稿、编辑、提交、附件与审核均不产生部分写入', async () => {
+    // 工单总结建稿不携带内容字段：非本人接单工单在工单前置校验即被拒
     await expect(
       createUsecase.execute({
         session: engineerBSession,
         sourceType: 'WORK_ORDER_SUMMARY',
         repairRequestId: FIXTURE.workOrderCrossOrg,
-        draft: DRAFT('S5C 跨组织建稿'),
+        draft: {},
       }),
     ).rejects.toMatchObject({ code: MAINTENANCE_REPORT_ERROR.WORK_ORDER_OWNER_MISMATCH });
 
@@ -1138,15 +1301,18 @@ describeIntegration('维修报告真实并发与跨组织拒绝验收', () => {
     );
     expect(Number(afterRejectedCreate[0]?.total ?? 0)).toBe(0);
 
+    // 送审完整性（assertMaintenanceReportSubmittable）要求标题/厂家/日期/步骤，
+    // 工单总结派生标题恒为空 ⇒ 送审业务只适用可编辑草稿类型：
+    // 成功路径用 HISTORICAL_CASE 建稿并送审，工单总结跨组织拒绝保持 WOS 入口
     const created = await createUsecase.execute({
       session: engineerASession,
-      sourceType: 'WORK_ORDER_SUMMARY',
-      repairRequestId: FIXTURE.workOrderCrossOrg,
+      sourceType: 'HISTORICAL_CASE',
+      repairRequestId: null,
       draft: DRAFT('S5C 跨组织报告'),
     });
     const reportId = created.reportId;
-    // 跨组织用例内部创建的报告按创建结果与命令输入登记根记录，再按输入声明的自然键登记子树
-    registerCreatedDraftReport(created, FIXTURE.workOrderCrossOrg, DRAFT('S5C 跨组织报告'));
+    // 可编辑草稿按创建结果与命令输入登记根记录与输入声明的子树
+    registerCreatedDraftReport(created, DRAFT('S5C 跨组织报告'));
     await registerCreatedReportContent(reportId, DRAFT('S5C 跨组织报告'));
     const submitted = await submitUsecase.execute({ session: engineerASession, reportId });
     // 提交创建的版本行按返回值登记，再记录本操作的显式预期变更
@@ -1190,10 +1356,13 @@ describeIntegration('维修报告真实并发与跨组织拒绝验收', () => {
       }),
     ).rejects.toMatchObject({ code: MAINTENANCE_REPORT_ERROR.NOT_FOUND });
 
-    const reportRows = await query<{ title: string; status: string; current_version_no: number }>(
-      `SELECT title, status, current_version_no FROM maintenance_report WHERE id = ${reportId}`,
-    );
+    const reportRows = await query<{
+      title: string | null;
+      status: string;
+      current_version_no: number;
+    }>(`SELECT title, status, current_version_no FROM maintenance_report WHERE id = ${reportId}`);
     expect(reportRows[0]).toMatchObject({
+      // 可编辑草稿保留客户端命名；工单总结的派生标题在并发建稿用例单独断言为 null
       title: 'S5C 跨组织报告',
       status: 'PENDING_REVIEW',
       current_version_no: 1,
@@ -1215,23 +1384,26 @@ describeIntegration('维修报告真实并发与跨组织拒绝验收', () => {
   it('引用闭包：账本外附件/版本/审核/版本附件不被认领，清理零删除且外部记录保留', async () => {
     const closureLedger = new OwnedFixtureLedger(`${ROUND_TAG}-CLOSURE`);
     const externalLedger = new OwnedFixtureLedger(`${ROUND_TAG}-EXTERNAL`);
+    // 报告附件/版本/审核的业务规则只适用于可编辑草稿类型（工单总结不登记报告原件），
+    // 闭包场景用 HISTORICAL_CASE 建稿，内容随命令输入登记
     const closureDraft = DRAFT('S5C 引用闭包报告');
     let completed = false;
-    // 任务 11 暂存语义：stored_file 主键为字符串 UUID，不在数值型账本受控表内，
-    // 测试末尾按已知标识显式清理；失败路径由 finally 与全库清理兜底
+    // 任务 11 暂存语义：stored_file 已纳入受控账本（字符串主键），创建后立即登记进
+    // closureLedger，由其收尾在附件行之后按外键顺序精确删除；失败路径由 finally 中的
+    // 独立账本清理兜底，不再使用用例内显式 DELETE
     const closureStagedFileId = randomUUID();
     const closureStagedUploadContextId = randomUUID();
     const created = await createUsecase.execute({
       session: engineerASession,
-      sourceType: 'WORK_ORDER_SUMMARY',
-      repairRequestId: FIXTURE.workOrderClosure,
+      sourceType: 'HISTORICAL_CASE',
+      repairRequestId: null,
       draft: closureDraft,
     });
     const reportId = created.reportId;
 
     try {
       // 建稿成功后立即按创建结果登记，后续回读只用于比对
-      registerCreatedDraftReport(created, FIXTURE.workOrderClosure, closureDraft, closureLedger);
+      registerCreatedDraftReport(created, closureDraft, closureLedger);
       await registerCreatedReportContent(reportId, closureDraft, closureLedger);
 
       // 暂存原件落库（VALID+TEMPORARY、MAINTENANCE_REPORT 用途、报告归属公司）后挂接绑定
@@ -1243,6 +1415,17 @@ describeIntegration('维修报告真实并发与跨组织拒绝验收', () => {
          VALUES (?, ?, ?, 's5c/closure-own.txt', 's5c-closure-own.txt', 'text/plain', 7,
                  REPEAT('c', 64), 'VALID', 'MAINTENANCE_REPORT', NULL, ?, 'TEMPORARY', NOW(3))`,
         [closureStagedFileId, FIXTURE.engineerA, FIXTURE.orgA.id, closureStagedUploadContextId],
+      );
+      // 先登记本轮创建事实：即使后续绑定或断言失败，closureLedger 收尾仍能
+      // 在附件行删除后按外键顺序精确回收该行
+      closureLedger.registerCreated(
+        'stored_file',
+        { file_id: closureStagedFileId },
+        {
+          uploaded_by_account_id: FIXTURE.engineerA,
+          owner_organization_id: FIXTURE.orgA.id,
+          storage_reference: 's5c/closure-own.txt',
+        },
       );
       // 本轮上传结果：按返回的新附件 ID 登记，并核对上传人、存储引用与本轮标识
       const uploaded = await addAttachmentUsecase.execute({
@@ -1460,12 +1643,11 @@ describeIntegration('维修报告真实并发与跨组织拒绝验收', () => {
       expect(closureCleanup.deletedRows).toBeGreaterThan(0);
       expect(await assertRegisteredRowsAbsent(dataSource, closureLedger.list())).toHaveLength(0);
       expect(await assertRegisteredRowsAbsent(dataSource, externalLedger.list())).toHaveLength(0);
-      // 账本外的暂存原件行（字符串主键）由本测试显式清理
-      await query('DELETE FROM stored_file WHERE file_id = ?', [closureStagedFileId]);
+      // 暂存原件已登记进 closureLedger：由 closureCleanup 在附件行之后按外键顺序删除
       completed = true;
     } finally {
       if (!completed) {
-        // 失败时按精确登记分步尽力清尾，原始失败不被覆盖
+        // 失败时按精确登记分步尽力清尾（含已登记的暂存原件），原始失败不被覆盖
         await runOwnedFixtureCleanup({
           dataSource,
           expectedDatabase: actualDatabase,
@@ -1476,9 +1658,6 @@ describeIntegration('维修报告真实并发与跨组织拒绝验收', () => {
           expectedDatabase: actualDatabase,
           rows: closureLedger.list(),
         }).catch(() => undefined);
-        await query('DELETE FROM stored_file WHERE file_id = ?', [closureStagedFileId]).catch(
-          () => undefined,
-        );
       }
     }
   });

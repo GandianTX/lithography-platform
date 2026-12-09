@@ -23,6 +23,7 @@
     "lint": "npm run capability:docs:check && npm run lint:usecase-normalize-guard && npm run lint:architecture-fixtures && eslint \"{src,apps,libs,test,scripts}/**/*.ts\" --cache --cache-location .eslintcache --fix",
     "typecheck": "tsc -p tsconfig.build.json --noEmit && tsc -p tsconfig.tools.json --noEmit",
     "test:unit": "cross-env TZ=Asia/Shanghai jest",
+    "test:offline": "cross-env TZ=Asia/Shanghai jest --config test/jest-test-utils-offline.config.js --runInBand",
     "test:watch": "cross-env TZ=Asia/Shanghai jest --watch",
     "test:cov": "cross-env TZ=Asia/Shanghai jest --coverage",
     "test:debug": "cross-env TZ=Asia/Shanghai node --inspect-brk -r tsconfig-paths/register -r ts-node/register node_modules/.bin/jest --runInBand",
