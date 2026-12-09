@@ -70,4 +70,37 @@ describe('规格本地实体集合元数据装配（离线，不连接数据库�
     expect(referencedTableNamesOf(dataSource, 'repair_request')).toContain('repair_request_intake');
     expect(referencedTableNamesOf(dataSource, 'repair_request_intake')).toContain('stored_file');
   });
+
+  it('维修申请组织范围规格集合必须覆盖 findDetail 首析尝试仓库依赖', async () => {
+    const dataSource = await buildOfflineDataSource(REPAIR_REQUEST_ORG_READ_FIXTURE_ENTITIES);
+
+    // RepairRequestQueryService 构造注入 IntakeAnalysisAttemptEntity；集合缺登记时，
+    // 实库 findDetail 的客户上下文装配在读取该仓库处抛 EntityMetadataNotFoundError
+    // （2026-12-09 S8 实库证据；离线替身不暴露）。此处钉住该实体必须同组登记。
+    expect(dataSource.entityMetadatas.map((item) => item.tableName)).toContain(
+      'intake_analysis_attempt',
+    );
+    // IntakeAnalysisAttemptEntity 的两条字符串外键目标都必须同组登记：
+    // ai_provider_call_record 仅作元数据闭包所需（该实体自身无外键），业务查询不读取它。
+    expect(referencedTableNamesOf(dataSource, 'intake_analysis_attempt')).toEqual(
+      expect.arrayContaining(['repair_request_intake', 'ai_provider_call_record']),
+    );
+    // 既有清单成员不得静默丢失（11 项 + 新增 2 项的完整闭包）。
+    expect(dataSource.entityMetadatas.map((item) => item.tableName)).toEqual(
+      expect.arrayContaining([
+        'repair_request',
+        'engineer_response',
+        'equipment_model',
+        'organization',
+        'base_user_account',
+        'base_user_info',
+        'repair_request_intake',
+        'repair_request_diagnostic_step',
+        'repair_request_fault_panel',
+        'repair_process_entry',
+        'stored_file',
+      ]),
+    );
+    expectAllForeignKeysResolvable(dataSource);
+  });
 });
