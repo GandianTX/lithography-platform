@@ -1,8 +1,10 @@
 // test/utils/local-entity-sets.ts
 import { AccountEntity } from '@src/modules/account/base/entities/account.entity';
 import { UserInfoEntity } from '@src/modules/account/base/entities/user-info.entity';
+import { AiProviderCallRecordEntity } from '@src/modules/ai-provider-call-record/ai-provider-call-record.entity';
 import { EngineerResponseEntity } from '@src/modules/lithography/entities/engineer-response.entity';
 import { EquipmentModelEntity } from '@src/modules/lithography/entities/equipment-model.entity';
+import { IntakeAnalysisAttemptEntity } from '@src/modules/lithography/entities/intake-analysis-attempt.entity';
 import { OrganizationEntity } from '@src/modules/lithography/entities/organization.entity';
 import { RepairProcessEntryEntity } from '@src/modules/lithography/entities/repair-process-entry.entity';
 import { RepairRequestDiagnosticStepEntity } from '@src/modules/lithography/entities/repair-request-diagnostic-step.entity';
@@ -31,6 +33,10 @@ export const ACCOUNT_QUERY_FIXTURE_ENTITIES = [
  *
  * `RepairRequestEntity` 经 V13 新增外键引用 `RepairRequestIntakeEntity`，
  * 后者又引用 `StoredFileEntity`；三者必须同组登记，否则初始化构建元数据即失败。
+ * `IntakeAnalysisAttemptEntity` 是 `RepairRequestQueryService` 构造注入的仓库依赖
+ * （findDetail 客户上下文装配读取），缺登记时实库详情查询抛 EntityMetadataNotFoundError；
+ * 其字符串外键另引用 `AiProviderCallRecordEntity`（该实体自身无外键），仅为元数据闭包
+ * 登记，业务查询不读取。
  */
 export const REPAIR_REQUEST_ORG_READ_FIXTURE_ENTITIES = [
   RepairRequestEntity,
@@ -40,6 +46,8 @@ export const REPAIR_REQUEST_ORG_READ_FIXTURE_ENTITIES = [
   AccountEntity,
   UserInfoEntity,
   RepairRequestIntakeEntity,
+  IntakeAnalysisAttemptEntity,
+  AiProviderCallRecordEntity,
   RepairRequestDiagnosticStepEntity,
   RepairRequestFaultPanelEntity,
   RepairProcessEntryEntity,

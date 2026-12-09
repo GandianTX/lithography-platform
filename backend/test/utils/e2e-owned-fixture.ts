@@ -46,6 +46,7 @@ export const FIXTURE_TABLE_PRIMARY_KEYS = {
   equipment_model: ['id'],
   organization_membership: ['id'],
   repair_request: ['id'],
+  repair_request_intake: ['id'],
   maintenance_report: ['id'],
   maintenance_report_alarm: ['id'],
   maintenance_report_step: ['id'],
@@ -65,6 +66,10 @@ export type ControlledFixtureTable = keyof typeof FIXTURE_TABLE_PRIMARY_KEYS;
  * 只包含允许登记为夹具的受控表；引用来源表不在其中。
  * `stored_file`（任务 11 暂存原件，字符串主键）位于附件行之后、公司行之前：
  * 附件行以 RESTRICT 外键引用它，它又以 RESTRICT 外键指向公司行。
+ * `repair_request_intake` 位于 `repair_request` 之后：intake 以 RESTRICT 外键
+ * 指向工单（`converted_request_id`），工单也以 RESTRICT 外键指向 intake
+ * （`intake_id`）形成双向引用环；受控解环（见 `RING_UNBIND_COLUMNS`）把
+ * `converted_request_id` 置 NULL 后，剩余引用方向要求工单先于 intake 删除。
  */
 export const FIXTURE_TABLE_DELETE_ORDER = [
   'maintenance_report_version_attachment',
@@ -77,6 +82,7 @@ export const FIXTURE_TABLE_DELETE_ORDER = [
   'maintenance_report',
   'local_upload_task',
   'repair_request',
+  'repair_request_intake',
   'equipment_model',
   'organization_membership',
   'base_user_account',
@@ -103,6 +109,22 @@ export const FIXTURE_TABLE_OWNERSHIP_FACTS = {
   repair_request: {
     required: ['request_no', 'customer_account_id', 'equipment_model_id', 'owner_organization_id'],
     nullable: ['owner_organization_id'],
+  },
+  /**
+   * `repair_request_intake`（报修原始输入）：归属锚点为创建输入的全部非空业务列。
+   * `converted_request_id` 是**待解环引用列**（见 `RING_UNBIND_COLUMNS`），不是
+   * 归属锚点——它指向的工单行由解环计划单独核验，登记事实中仍可携带并按
+   * 字段核验比对（创建时即指向哪条工单是创建输入的一部分）。
+   */
+  repair_request_intake: {
+    required: [
+      'record_uuid',
+      'customer_account_id',
+      'customer_organization_id',
+      'service_organization_id',
+      'equipment_model_id',
+      'analysis_status',
+    ],
   },
   maintenance_report: {
     required: [
@@ -949,6 +971,54 @@ const assertDeleteOrder = (
 };
 
 /**
+ * 解环豁免的精确边匹配：只有同时满足以下全部条件的账本内子行才豁免顺序检查——
+ * 1. 关系的引用方表/列与某计划的受控白名单目标（表 + 单列）完全一致；
+ * 2. 子行主键与计划目标行主键完全一致（同表其他行绝不豁免）；
+ * 3. 当前 parent 行主键与计划被引用行主键完全一致（对其它 parent 不豁免）；
+ * 4. 子行当前引用值精确等于计划声明的被引用行主键（其他引用值绝不豁免）。
+ * 账本外子行、其他列、其他行一律不豁免，仍按原逻辑拒绝。
+ */
+const isRingUnbindExempted = (
+  relation: InboundForeignKey,
+  parentRow: OwnedFixtureRow,
+  childRow: OwnedFixtureRow,
+  childValues: Record<string, unknown>,
+  plans: readonly FixtureRingUnbindPlan[],
+): boolean => {
+  for (const plan of plans) {
+    if (relation.childTable !== plan.table) continue;
+    if (relation.childColumns.length !== 1 || relation.childColumns[0] !== plan.column) continue;
+    const childPrimaryKey = primaryKeyOf(plan.table);
+    if (
+      !childPrimaryKey.every((column) =>
+        sameIdentifierValue(childRow.key[column], plan.key[column]),
+      )
+    ) {
+      continue;
+    }
+    const parentPrimaryKey = primaryKeyOf(relation.parentTable);
+    if (
+      !parentPrimaryKey.every((column) =>
+        sameIdentifierValue(parentRow.key[column], plan.referencedRow.key[column]),
+      )
+    ) {
+      continue;
+    }
+    const referencedPrimaryKeyColumn = primaryKeyOf(plan.referencedRow.table)[0];
+    if (
+      !sameIdentifierValue(
+        childValues[plan.column],
+        plan.referencedRow.key[referencedPrimaryKeyColumn],
+      )
+    ) {
+      continue;
+    }
+    return true;
+  }
+  return false;
+};
+
+/**
  * 在首条 `DELETE` 前核对入向引用：账本外子行存在即整批拒绝；
  * 账本内子行必须能按固定删除顺序先删除。复合外键按整组列匹配，不拆成单列。
  *
@@ -957,6 +1027,10 @@ const assertDeleteOrder = (
  * `local_write_scope_lock` 不算账本外引用——该行将在同一事务内由专用步骤
  * 先于夹具行删除（真实库中它以 RESTRICT 外键指向公司行，锁行先删即满足顺序）。
  * 任何其他安装身份或范围上的锁行仍按账本外引用拒绝。
+ *
+ * `ringUnbindPlans`（可选）：受控解环计划。只对「精确匹配计划的边」豁免顺序
+ * 检查（该边将由预检通过后的解环 UPDATE 消除）；豁免匹配条件见
+ * `isRingUnbindExempted`——同表其他行、其他列、其他引用与账本外引用一律照常检查。
  *
  * 引用方 schema 必须与当前已核对的清理库一致。其他 schema 的子表无法在本事务内
  * 核对或删除，遇到即整批拒绝，绝不用当前库的同名表代替实际引用方。
@@ -968,6 +1042,7 @@ const assertNoInboundReferences = async (
   relations: readonly InboundForeignKey[],
   database: string,
   scopeLockExemption?: Readonly<{ installationId: string; organizationId: number }>,
+  ringUnbindPlans: readonly FixtureRingUnbindPlan[] = [],
 ): Promise<void> => {
   const targetTables = new Set<string>(rows.map((row) => row.table));
   const currentSchema = database.trim().toLowerCase();
@@ -1021,6 +1096,10 @@ const assertNoInboundReferences = async (
         const owned = ledgerRowForChild(rows, relation.childTable, child);
         if (!owned) {
           external.push(describeChildRow(relation.childTable, child));
+          continue;
+        }
+        // 受控解环的精确边豁免：只放行计划声明的引用，其余照常按顺序预检拒绝
+        if (isRingUnbindExempted(relation, target.row, owned, child, ringUnbindPlans)) {
           continue;
         }
         assertDeleteOrder(relation, owned, target.row);
@@ -1084,6 +1163,171 @@ const assertNoBusinessReferences = async (
 };
 
 /**
+ * 受控解环列白名单：唯一允许被解环 UPDATE 置 NULL 的「表.列」。
+ *
+ * 背景：`repair_request.intake_id` 与 `repair_request_intake.converted_request_id`
+ * 互相以 RESTRICT 外键指向对方（迁移 1775501200000 两步建立），构成真实数据库层
+ * 双向引用环；两个删除顺序要求互相矛盾，任何一行都不可能在另一行之前删除。
+ * 业务写入流程在同一事务内完成 insertIntake → insertRequest(intake_id) →
+ * markConverted（create-repair-request.usecase），「工单引用 intake 而 intake 未
+ * 回填工单」的持久化状态业务上不可达——解环只开放 intake 侧的转换回填列，
+ * 工单侧的 `intake_id` 不在白名单内。
+ */
+const RING_UNBIND_COLUMNS: ReadonlyMap<string, ReadonlySet<string>> = new Map([
+  ['repair_request_intake', new Set(['converted_request_id'])],
+]);
+
+/**
+ * 受控引用环解除计划：把账本内某登记行的白名单引用列置 NULL。
+ *
+ * 全部前置条件在解环 UPDATE 之前核验，任一不符即失败关闭（零 UPDATE 零 DELETE）：
+ * - 引用列必须在 `RING_UNBIND_COLUMNS` 白名单内，不接受任意表/列/SQL/回调；
+ * - 目标行与被引用行都必须已在本轮账本登记（创建事实与归属锚点已核验）；
+ * - 行在 `verifyRegisteredRows` 中已按全部登记事实 FOR UPDATE 锁定并比对；
+ * - 当前引用值必须精确指向计划声明的被引用行主键（漂移即拒绝）。
+ */
+export interface FixtureRingUnbindPlan {
+  readonly table: ControlledFixtureTable;
+  readonly key: OwnedFixtureKey;
+  /** 白名单内的引用列 */
+  readonly column: string;
+  /** 该引用列当前必须指向的账本内登记行 */
+  readonly referencedRow: {
+    readonly table: ControlledFixtureTable;
+    readonly key: OwnedFixtureKey;
+  };
+}
+
+const matchLedgerRow = (
+  rows: readonly OwnedFixtureRow[],
+  table: ControlledFixtureTable,
+  key: OwnedFixtureKey,
+): OwnedFixtureRow | undefined =>
+  rows.find(
+    (row) =>
+      row.table === table &&
+      primaryKeyOf(table).every((column) => sameIdentifierValue(row.key[column], key[column])),
+  );
+
+/**
+ * 事务内解环：先于入向引用预检执行（解环后剩余引用方向与受控删除顺序一致），
+ * 与后续 DELETE 处于同一事务，任一失败整批回滚，原引用与原数据保持不变。
+ * 全条件 WHERE（主键 + 当前引用值）+ affectedRows 必须为 1，行数不符即失败关闭。
+ */
+/** 预检通过的解环目标：行已锁定、引用值已与计划精确比对。 */
+interface ResolvedRingUnbind {
+  readonly plan: FixtureRingUnbindPlan;
+  readonly target: OwnedFixtureRow;
+  readonly current: unknown;
+}
+
+/**
+ * 解环计划静态预检（纯只读，零写入）：必须在任何 UPDATE/DELETE 之前失败关闭。
+ *
+ * 核验内容：
+ * - 同一目标行 + 同一引用列只允许一个计划：完全相同视为重复，指向不同被引用行
+ *   视为冲突，均拒绝；
+ * - 引用列必须在 `RING_UNBIND_COLUMNS` 白名单内，不接受任意表/列/SQL/回调；
+ * - 目标行与被引用行都必须已在本轮账本登记（创建事实与归属锚点已核验）；
+ * - 目标行已在 `verifyRegisteredRows` 中按全部登记事实 FOR UPDATE 锁定并比对；
+ * - 锁定行当前引用值必须精确指向计划声明的被引用行主键（漂移即拒绝）。
+ */
+const resolveRingUnbindTargets = (
+  rows: readonly OwnedFixtureRow[],
+  lockedRows: readonly LockedFixtureRow[],
+  plans: readonly FixtureRingUnbindPlan[],
+): ResolvedRingUnbind[] => {
+  const seen = new Map<string, FixtureRingUnbindPlan>();
+  for (const plan of plans) {
+    const planKey = `${plan.table}::${keyOf(plan.table, plan.key)}::${plan.column}`;
+    const existing = seen.get(planKey);
+    if (existing) {
+      const sameReferencedRow =
+        existing.referencedRow.table === plan.referencedRow.table &&
+        primaryKeyOf(plan.referencedRow.table).every((column) =>
+          sameIdentifierValue(existing.referencedRow.key[column], plan.referencedRow.key[column]),
+        );
+      throw new Error(
+        sameReferencedRow
+          ? `解环计划重复：${plan.table}.${plan.column} 目标行 ${displayOf(plan.table, plan.key)} 已声明同一计划`
+          : `解环计划冲突：${plan.table}.${plan.column} 目标行 ${displayOf(plan.table, plan.key)} ` +
+              `已指向 ${displayOf(existing.referencedRow.table, existing.referencedRow.key)}` +
+              `，又声明指向 ${displayOf(plan.referencedRow.table, plan.referencedRow.key)}`,
+      );
+    }
+    seen.set(planKey, plan);
+  }
+
+  return plans.map((plan) => {
+    const allowedColumns = RING_UNBIND_COLUMNS.get(plan.table);
+    if (allowedColumns === undefined || !allowedColumns.has(plan.column)) {
+      throw new Error(`解环列不在受控白名单：${plan.table}.${plan.column}，拒绝执行解环 UPDATE`);
+    }
+    const referencedPrimaryKey = primaryKeyOf(plan.referencedRow.table);
+    if (referencedPrimaryKey.length !== 1) {
+      throw new Error(
+        `解环被引用表必须单列主键：${plan.referencedRow.table}（${referencedPrimaryKey.join(', ')}）`,
+      );
+    }
+    const target = matchLedgerRow(rows, plan.table, plan.key);
+    if (!target) {
+      throw new Error(`解环目标行未在账本登记：${displayOf(plan.table, plan.key)}`);
+    }
+    const referenced = matchLedgerRow(rows, plan.referencedRow.table, plan.referencedRow.key);
+    if (!referenced) {
+      throw new Error(
+        `解环被引用行未在账本登记：${displayOf(plan.referencedRow.table, plan.referencedRow.key)}`,
+      );
+    }
+    const locked = lockedRows.find((item) => item.row === target);
+    if (!locked) {
+      throw new Error(
+        `解环目标行未完成锁定核验：${displayOf(plan.table, plan.key)}，拒绝执行解环 UPDATE`,
+      );
+    }
+    const current = locked.values[plan.column];
+    const expectedCurrent = plan.referencedRow.key[referencedPrimaryKey[0]];
+    if (!sameIdentifierValue(current, expectedCurrent)) {
+      throw new Error(
+        `解环前置事实不符：${displayOf(plan.table, target.key)}.${plan.column} ` +
+          `实际=${formatValue(current)}，计划声明指向 ` +
+          `${displayOf(plan.referencedRow.table, plan.referencedRow.key)}（${formatValue(expectedCurrent)}）`,
+      );
+    }
+    return { plan, target, current };
+  });
+};
+
+/**
+ * 事务内执行解环 UPDATE：调用时机必须在全部预检（入向引用、业务引用、调用方守卫、
+ * scopeLock 计划）通过之后、夹具 DELETE 之前，与 DELETE 处于同一事务。
+ * 全条件 WHERE（主键 + 当前引用值）+ affectedRows 必须为 1，行数不符即失败关闭。
+ */
+const executeRingUnbinds = async (
+  manager: EntityManager,
+  targets: readonly ResolvedRingUnbind[],
+): Promise<void> => {
+  for (const { plan, target, current } of targets) {
+    const targetPrimaryKey = primaryKeyOf(plan.table);
+    const conditions = targetPrimaryKey
+      .map((column) => `${quoteIdentifier(column)} = ?`)
+      .join(' AND ');
+    const result: { affectedRows?: number } = await manager.query(
+      `UPDATE ${quoteIdentifier(plan.table)} SET ${quoteIdentifier(plan.column)} = NULL ` +
+        `WHERE ${conditions} AND ${quoteIdentifier(plan.column)} <=> ?`,
+      [...targetPrimaryKey.map((column) => target.key[column]), current],
+    );
+    const affected = Number(result?.affectedRows ?? 0);
+    if (affected !== 1) {
+      throw new Error(
+        `解环 UPDATE 未命中唯一登记行：${displayOf(plan.table, target.key)}.${plan.column}，` +
+          `实际影响 ${affected} 行`,
+      );
+    }
+  }
+};
+
+/**
  * 调用方自管行的入向引用豁免：该行**不在主账本内**（如字符串主键的
  * `stored_file`），由调用方在主账本清理之后的专用步骤里按归属事实精确删除。
  * 豁免只按**完整主键事实**匹配（表名 + 全部键列），任何多出的列值或行都不放行；
@@ -1105,6 +1349,19 @@ export interface FixtureCleanupRequest {
     readonly scope: ScopeLockScope;
     readonly creation: ScopeLockCreationFact;
   };
+  /**
+   * 受控引用环解除计划（Issue #11：工单/intake 双向 RESTRICT 外键）。
+   *
+   * 只在调用方持有「本轮创建、创建事实与归属锚点均已核验」的双方登记行时提供；
+   * 不提供时本入口的行为与既有完全一致，不会发出任何 UPDATE 语句（含双向环场景：
+   * 删除顺序预检照常失败关闭）。时序保证「预检先于写入」：
+   * - 预检阶段（任何写入前）：`resolveRingUnbindTargets` 只读核验白名单、双方账本
+   *   登记、锁定行引用值与计划精确匹配，并拒绝重复/冲突计划；入向引用预检只对
+   *   「精确匹配计划的边」豁免顺序检查（账本外引用、同表其他行与其他列照常拒绝）；
+   * - 写入阶段（全部预检通过后）：`executeRingUnbinds` 对白名单引用列执行全条件
+   *   精确 UPDATE（同一事务，affectedRows≠1 或后续任一步失败整批回滚）。
+   */
+  readonly ringUnbinds?: readonly FixtureRingUnbindPlan[];
 }
 
 export interface FixtureCleanupResult {
@@ -1254,8 +1511,9 @@ export const runOwnedFixtureCleanup = async (
       poolQuery.manager,
       normalizedExpectedDatabase,
     );
-    // 先锁定并核验全部登记目标，再以目标库实际外键核对入向引用；全部通过后才执行删除
+    // 先锁定并核验全部登记目标；随后是纯只读的解环计划静态预检（零写入）
     const lockedRows = await verifyRegisteredRows(poolQuery.manager, rows);
+    const ringUnbindTargets = resolveRingUnbindTargets(rows, lockedRows, request.ringUnbinds ?? []);
     const inboundRelations = await readInboundForeignKeys(poolQuery.manager);
     await assertNoInboundReferences(
       poolQuery.manager,
@@ -1269,6 +1527,8 @@ export const runOwnedFixtureCleanup = async (
             organizationId: request.scopeLock.scope.organizationId,
           }
         : undefined,
+      // 只放行计划声明的精确边；账本外引用、同表其他行与其他列照常拒绝
+      request.ringUnbinds ?? [],
     );
     await assertNoBusinessReferences(poolQuery.manager, lockedRows);
     for (const guard of request.referenceGuards ?? []) {
@@ -1291,6 +1551,10 @@ export const runOwnedFixtureCleanup = async (
       });
       await deleteScopeLockRowByPlan(managerQuery, scopeLockPlan);
     }
+    // 全部预检（行核验、解环静态预检、入向引用、业务引用、调用方守卫、scopeLock
+    // 计划）通过后，才发出第一条解环 UPDATE；与后续 DELETE 同一事务，
+    // affectedRows 不符合预期或后续任一步失败均整批回滚。
+    await executeRingUnbinds(poolQuery.manager, ringUnbindTargets);
     deletedRows = await deleteRegisteredRows(poolQuery.manager, rows);
     await poolQuery.commitTransaction();
   } catch (error) {

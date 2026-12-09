@@ -19,6 +19,7 @@ import {
   assertRegisteredRowsAbsent,
   type ControlledFixtureTable,
   type FixtureCleanupResult,
+  type FixtureRingUnbindPlan,
   finalizeFixtureTeardown,
   type OwnedFixtureRow,
   OwnedFixtureLedger,
@@ -171,6 +172,10 @@ interface FakeConfig {
   readonly failDestroy?: boolean;
   /** 驱动未暴露可销毁的独占连接 */
   readonly destroyUnavailable?: boolean;
+  /** `UPDATE ... SET col = NULL` 语句注入抛错 */
+  readonly failUpdate?: boolean;
+  /** `UPDATE ... SET col = NULL` 返回的 affectedRows；缺省按行匹配数 */
+  readonly updateAffectedRows?: number;
   /** 成功写入后的回读（`SELECT *` / `SELECT id`）抛错，模拟提交后回读窗口失败 */
   readonly failSelect?: boolean;
   /** `local_write_scope_lock` 的 information_schema.COLUMNS 结果；缺省按真实迁移结构返回 */
@@ -334,6 +339,20 @@ const createFakeDataSource = (config: FakeConfig): FakeHarness => {
       }
       deleteCalls.push({ sql: text, params: [...params] });
       return { affectedRows: findRows(remove[1], remove[2], params).length };
+    }
+    const ringUpdate = /^UPDATE `([a-z0-9_]+)` SET `([a-z0-9_]+)` = NULL WHERE (.+)$/.exec(text);
+    if (ringUpdate) {
+      if (config.failUpdate) {
+        throw new Error('注入故障：解环 UPDATE 失败');
+      }
+      const matched = findRows(ringUpdate[1], ringUpdate[3], params);
+      const affected = config.updateAffectedRows ?? matched.length;
+      if (affected === matched.length) {
+        for (const row of matched) {
+          row.values[ringUpdate[2]] = null;
+        }
+      }
+      return { affectedRows: affected };
     }
     const count = /^SELECT COUNT\(\*\) AS total FROM `([a-z0-9_]+)` WHERE (.+)$/.exec(text);
     if (count) {
@@ -1198,6 +1217,580 @@ describe('自有夹具登记与受保护清理（失败路径回归）', () => {
           ],
         }),
       ).rejects.toThrow(/注入清理失败/);
+    });
+  });
+
+  describe('受控引用环解除（SQL 替身）', () => {
+    useFakeAllowedDatabase();
+
+    const RING_REQUEST_ID = 201;
+    const RING_INTAKE_ID = 301;
+    const RING_RECORD_UUID = 's5it-intake-0301-0000000000000001';
+    const RING_FOREIGN_KEYS: readonly FakeForeignKey[] = [
+      {
+        constraintName: 'fk_repair_request_intake',
+        childTable: 'repair_request',
+        childColumns: ['intake_id'],
+        parentTable: 'repair_request_intake',
+        parentColumns: ['id'],
+      },
+      {
+        constraintName: 'fk_repair_request_intake_converted_request',
+        childTable: 'repair_request_intake',
+        childColumns: ['converted_request_id'],
+        parentTable: 'repair_request',
+        parentColumns: ['id'],
+      },
+    ];
+
+    const ringRows = (intakeConvertedRequestId: unknown): FakeRow[] => [
+      {
+        table: 'repair_request',
+        values: {
+          id: RING_REQUEST_ID,
+          intake_id: RING_INTAKE_ID,
+          request_no: 'P4-RING',
+          customer_account_id: 11,
+          equipment_model_id: 21,
+          owner_organization_id: 31,
+        },
+      },
+      {
+        table: 'repair_request_intake',
+        values: {
+          id: RING_INTAKE_ID,
+          record_uuid: RING_RECORD_UUID,
+          customer_account_id: 11,
+          customer_organization_id: 41,
+          service_organization_id: 31,
+          equipment_model_id: 21,
+          analysis_status: 'SUCCEEDED',
+          converted_request_id: intakeConvertedRequestId,
+        },
+      },
+    ];
+
+    const ringLedgerRows = (intakeConvertedRequestId: unknown): readonly OwnedFixtureRow[] => [
+      singleRow('repair_request', RING_REQUEST_ID, {
+        request_no: 'P4-RING',
+        customer_account_id: 11,
+        equipment_model_id: 21,
+        owner_organization_id: 31,
+      }),
+      singleRow('repair_request_intake', RING_INTAKE_ID, {
+        record_uuid: RING_RECORD_UUID,
+        customer_account_id: 11,
+        customer_organization_id: 41,
+        service_organization_id: 31,
+        equipment_model_id: 21,
+        analysis_status: 'SUCCEEDED',
+        converted_request_id: intakeConvertedRequestId,
+      }),
+    ];
+
+    const ringUnbindPlan: FixtureRingUnbindPlan = {
+      table: 'repair_request_intake',
+      key: { id: RING_INTAKE_ID },
+      column: 'converted_request_id',
+      referencedRow: { table: 'repair_request', key: { id: RING_REQUEST_ID } },
+    };
+
+    it('已登记且事实完整的双向引用：先解环再按受控顺序删除，事务提交', async () => {
+      const harness = createFakeDataSource({
+        rows: ringRows(RING_REQUEST_ID),
+        inboundForeignKeys: RING_FOREIGN_KEYS,
+      });
+      const result = await runOwnedFixtureCleanup({
+        dataSource: harness.dataSource,
+        rows: ringLedgerRows(RING_REQUEST_ID),
+        ringUnbinds: [ringUnbindPlan],
+      });
+      expect(result).toEqual({ performed: true, deletedRows: 2 });
+      const updateIndex = harness.calls.findIndex((sql) => sql.startsWith('UPDATE'));
+      const deleteRequestIndex = harness.calls.findIndex((sql) =>
+        sql.startsWith('DELETE FROM `repair_request`'),
+      );
+      const deleteIntakeIndex = harness.calls.findIndex((sql) =>
+        sql.startsWith('DELETE FROM `repair_request_intake`'),
+      );
+      expect(updateIndex).toBeGreaterThan(-1);
+      expect(deleteRequestIndex).toBeGreaterThan(-1);
+      expect(deleteIntakeIndex).toBeGreaterThan(-1);
+      // 解环 UPDATE 先于两条 DELETE；剩余引用方向要求工单先于 intake 删除
+      expect(updateIndex).toBeLessThan(deleteRequestIndex);
+      expect(deleteRequestIndex).toBeLessThan(deleteIntakeIndex);
+      expect(harness.calls).not.toContain('ROLLBACK');
+      // 解环 UPDATE 只触及声明引用列，且带完整条件（主键 + 当前引用值）
+      const updateSql = harness.calls[updateIndex];
+      expect(updateSql).toContain('UPDATE `repair_request_intake`');
+      expect(updateSql).toContain('`converted_request_id` = NULL');
+      expect(updateSql).toContain('`converted_request_id` <=> ?');
+    });
+
+    it('被引用行不在账本内：解环前置核验拒绝，零写入', async () => {
+      const harness = createFakeDataSource({
+        rows: ringRows(RING_REQUEST_ID),
+        inboundForeignKeys: RING_FOREIGN_KEYS,
+      });
+      await expect(
+        runOwnedFixtureCleanup({
+          dataSource: harness.dataSource,
+          rows: ringLedgerRows(RING_REQUEST_ID),
+          ringUnbinds: [
+            { ...ringUnbindPlan, referencedRow: { table: 'repair_request', key: { id: 999 } } },
+          ],
+        }),
+      ).rejects.toThrow(/解环被引用行未在账本登记/);
+      expect(harness.calls.some((sql) => sql.startsWith('UPDATE'))).toBe(false);
+      expect(harness.calls.some((sql) => sql.startsWith('DELETE'))).toBe(false);
+      expect(harness.calls).toContain('ROLLBACK');
+    });
+
+    it('解环目标行不在账本内：拒绝，零写入', async () => {
+      const harness = createFakeDataSource({
+        rows: ringRows(RING_REQUEST_ID),
+        inboundForeignKeys: RING_FOREIGN_KEYS,
+      });
+      await expect(
+        runOwnedFixtureCleanup({
+          dataSource: harness.dataSource,
+          rows: [ringLedgerRows(RING_REQUEST_ID)[0]],
+          ringUnbinds: [ringUnbindPlan],
+        }),
+      ).rejects.toThrow(/解环目标行未在账本登记/);
+      expect(harness.calls.some((sql) => sql.startsWith('UPDATE'))).toBe(false);
+      expect(harness.calls.some((sql) => sql.startsWith('DELETE'))).toBe(false);
+      expect(harness.calls).toContain('ROLLBACK');
+    });
+
+    it('引用字段漂移（当前值不指向计划声明行）：拒绝，零写入', async () => {
+      // 行内实际 converted_request_id=999，账本登记事实如实登记 999，
+      // 解环计划却声明指向 201 → 前置事实不符，拒绝解环
+      const harness = createFakeDataSource({
+        rows: ringRows(999),
+        inboundForeignKeys: RING_FOREIGN_KEYS,
+      });
+      await expect(
+        runOwnedFixtureCleanup({
+          dataSource: harness.dataSource,
+          rows: ringLedgerRows(999),
+          ringUnbinds: [ringUnbindPlan],
+        }),
+      ).rejects.toThrow(/解环前置事实不符/);
+      expect(harness.calls.some((sql) => sql.startsWith('UPDATE'))).toBe(false);
+      expect(harness.calls.some((sql) => sql.startsWith('DELETE'))).toBe(false);
+      expect(harness.calls).toContain('ROLLBACK');
+    });
+
+    it('解环 UPDATE 影响行数不符：拒绝并回滚，不进入任何删除', async () => {
+      const harness = createFakeDataSource({
+        rows: ringRows(RING_REQUEST_ID),
+        inboundForeignKeys: RING_FOREIGN_KEYS,
+        updateAffectedRows: 0,
+      });
+      await expect(
+        runOwnedFixtureCleanup({
+          dataSource: harness.dataSource,
+          rows: ringLedgerRows(RING_REQUEST_ID),
+          ringUnbinds: [ringUnbindPlan],
+        }),
+      ).rejects.toThrow(/解环 UPDATE 未命中唯一登记行/);
+      expect(harness.calls.some((sql) => sql.startsWith('DELETE'))).toBe(false);
+      expect(harness.calls).toContain('ROLLBACK');
+      expect(harness.calls).not.toContain('COMMIT');
+    });
+
+    it('解环成功后删除阶段注入失败：整个事务回滚，不提交', async () => {
+      const harness = createFakeDataSource({
+        rows: ringRows(RING_REQUEST_ID),
+        inboundForeignKeys: RING_FOREIGN_KEYS,
+        failDeleteTable: 'repair_request_intake',
+      });
+      await expect(
+        runOwnedFixtureCleanup({
+          dataSource: harness.dataSource,
+          rows: ringLedgerRows(RING_REQUEST_ID),
+          ringUnbinds: [ringUnbindPlan],
+        }),
+      ).rejects.toThrow(/注入故障/);
+      expect(harness.calls.some((sql) => sql.startsWith('UPDATE'))).toBe(true);
+      expect(harness.calls.some((sql) => sql.startsWith('DELETE FROM `repair_request`'))).toBe(
+        true,
+      );
+      expect(harness.calls).toContain('ROLLBACK');
+      expect(harness.calls).not.toContain('COMMIT');
+      // 替身记录 ROLLBACK 只证明调用顺序；「双向引用与已删除夹具恢复」必须由
+      // 实库专项用独立连接读回证明，替身结果不得表述为真实 MySQL 行为。
+    });
+
+    it('双向环未提供解环计划：删除顺序失败关闭，零写入', async () => {
+      const harness = createFakeDataSource({
+        rows: ringRows(RING_REQUEST_ID),
+        inboundForeignKeys: RING_FOREIGN_KEYS,
+      });
+      await expect(
+        runOwnedFixtureCleanup({
+          dataSource: harness.dataSource,
+          rows: ringLedgerRows(RING_REQUEST_ID),
+        }),
+      ).rejects.toThrow(/删除顺序不成立/);
+      expect(harness.calls.some((sql) => sql.startsWith('UPDATE'))).toBe(false);
+      expect(harness.calls.some((sql) => sql.startsWith('DELETE'))).toBe(false);
+      expect(harness.calls).toContain('ROLLBACK');
+    });
+
+    it('解环列不在受控白名单：拒绝，零写入', async () => {
+      const harness = createFakeDataSource({
+        rows: ringRows(RING_REQUEST_ID),
+        inboundForeignKeys: RING_FOREIGN_KEYS,
+      });
+      await expect(
+        runOwnedFixtureCleanup({
+          dataSource: harness.dataSource,
+          rows: ringLedgerRows(RING_REQUEST_ID),
+          ringUnbinds: [
+            {
+              table: 'repair_request',
+              key: { id: RING_REQUEST_ID },
+              column: 'intake_id',
+              referencedRow: { table: 'repair_request_intake', key: { id: RING_INTAKE_ID } },
+            },
+          ],
+        }),
+      ).rejects.toThrow(/解环列不在受控白名单/);
+      expect(harness.calls.some((sql) => sql.startsWith('UPDATE'))).toBe(false);
+      expect(harness.calls.some((sql) => sql.startsWith('DELETE'))).toBe(false);
+      expect(harness.calls).toContain('ROLLBACK');
+    });
+
+    // 「全部必要预检通过后才允许首条写入」反例：合法解环计划本身没问题，
+    // 但账本里/库里还存在其它未授权引用——拒绝时 UPDATE 与 DELETE 必须均为零，
+    // 而不是先发出解环 UPDATE 再靠最终回滚兜底。
+    const REPORT_REFERENCE_FOREIGN_KEYS: readonly FakeForeignKey[] = [
+      {
+        constraintName: 'fk_maintenance_report_request',
+        childTable: 'maintenance_report',
+        childColumns: ['repair_request_id'],
+        parentTable: 'repair_request',
+        parentColumns: ['id'],
+      },
+    ];
+
+    const externalReportRow = (requestId: number): FakeRow => ({
+      table: 'maintenance_report',
+      values: {
+        id: 501,
+        repair_request_id: requestId,
+        owner_organization_id: 31,
+        source_type: 'HISTORICAL_CASE',
+      },
+    });
+
+    it('合法计划 + 账本外子行引用：拒绝时 UPDATE 与 DELETE 均为零', async () => {
+      const harness = createFakeDataSource({
+        rows: [...ringRows(RING_REQUEST_ID), externalReportRow(RING_REQUEST_ID)],
+        inboundForeignKeys: [...RING_FOREIGN_KEYS, ...REPORT_REFERENCE_FOREIGN_KEYS],
+      });
+      await expect(
+        runOwnedFixtureCleanup({
+          dataSource: harness.dataSource,
+          rows: ringLedgerRows(RING_REQUEST_ID),
+          ringUnbinds: [ringUnbindPlan],
+        }),
+      ).rejects.toThrow(/入向引用存在账本外记录/);
+      expect(harness.calls.some((sql) => sql.startsWith('UPDATE'))).toBe(false);
+      expect(harness.calls.some((sql) => sql.startsWith('DELETE'))).toBe(false);
+      expect(harness.calls).toContain('ROLLBACK');
+      expect(harness.calls).not.toContain('COMMIT');
+    });
+
+    it('合法计划 + 账本外另一条环内引用：拒绝时 UPDATE 与 DELETE 均为零', async () => {
+      // 账本外 intake 行同样以 converted_request_id 指向目标工单：
+      // 豁免只作用于计划声明的精确边，同表其他行照常按账本外引用拒绝
+      const harness = createFakeDataSource({
+        rows: [
+          ...ringRows(RING_REQUEST_ID),
+          {
+            table: 'repair_request_intake',
+            values: {
+              id: 302,
+              record_uuid: 's5it-intake-0302-0000000000000001',
+              customer_account_id: 11,
+              customer_organization_id: 41,
+              service_organization_id: 31,
+              equipment_model_id: 21,
+              analysis_status: 'SUCCEEDED',
+              converted_request_id: RING_REQUEST_ID,
+            },
+          },
+        ],
+        inboundForeignKeys: RING_FOREIGN_KEYS,
+      });
+      await expect(
+        runOwnedFixtureCleanup({
+          dataSource: harness.dataSource,
+          rows: ringLedgerRows(RING_REQUEST_ID),
+          ringUnbinds: [ringUnbindPlan],
+        }),
+      ).rejects.toThrow(/入向引用存在账本外记录/);
+      expect(harness.calls.some((sql) => sql.startsWith('UPDATE'))).toBe(false);
+      expect(harness.calls.some((sql) => sql.startsWith('DELETE'))).toBe(false);
+      expect(harness.calls).toContain('ROLLBACK');
+    });
+
+    it('合法计划 + 调用方引用守卫计数不为零：拒绝时 UPDATE 与 DELETE 均为零', async () => {
+      const harness = createFakeDataSource({
+        rows: ringRows(RING_REQUEST_ID),
+        inboundForeignKeys: RING_FOREIGN_KEYS,
+        referenceTotal: 1,
+      });
+      await expect(
+        runOwnedFixtureCleanup({
+          dataSource: harness.dataSource,
+          rows: ringLedgerRows(RING_REQUEST_ID),
+          referenceGuards: [
+            { table: 'engineer_response', column: 'request_id', ids: [RING_REQUEST_ID] },
+          ],
+          ringUnbinds: [ringUnbindPlan],
+        }),
+      ).rejects.toThrow(/引用闭包存在账本外记录/);
+      expect(harness.calls.some((sql) => sql.startsWith('UPDATE'))).toBe(false);
+      expect(harness.calls.some((sql) => sql.startsWith('DELETE'))).toBe(false);
+      expect(harness.calls).toContain('ROLLBACK');
+    });
+
+    it('合法计划 + 其他账本内引用不符合删除顺序：拒绝时 UPDATE 与 DELETE 均为零', async () => {
+      // 构造 child（organization）在受控删除顺序中位于 parent（repair_request）
+      // 之后的账本内引用：顺序预检必须拒绝，解环不得先行
+      const harness = createFakeDataSource({
+        rows: [
+          ...ringRows(RING_REQUEST_ID),
+          {
+            table: 'organization',
+            values: { id: RING_REQUEST_ID, organization_code: 'P4-RING-ORG', kind: 'PEER' },
+          },
+        ],
+        inboundForeignKeys: [
+          ...RING_FOREIGN_KEYS,
+          {
+            constraintName: 'fk_fake_organization_request',
+            childTable: 'organization',
+            childColumns: ['id'],
+            parentTable: 'repair_request',
+            parentColumns: ['id'],
+          },
+        ],
+      });
+      await expect(
+        runOwnedFixtureCleanup({
+          dataSource: harness.dataSource,
+          rows: [
+            ...ringLedgerRows(RING_REQUEST_ID),
+            singleRow('organization', RING_REQUEST_ID, {
+              organization_code: 'P4-RING-ORG',
+              kind: 'PEER',
+            }),
+          ],
+          ringUnbinds: [ringUnbindPlan],
+        }),
+      ).rejects.toThrow(/删除顺序不成立/);
+      expect(harness.calls.some((sql) => sql.startsWith('UPDATE'))).toBe(false);
+      expect(harness.calls.some((sql) => sql.startsWith('DELETE'))).toBe(false);
+      expect(harness.calls).toContain('ROLLBACK');
+    });
+
+    it('解环计划冲突（同目标行列指向不同被引用行）：拒绝时零写入', async () => {
+      const harness = createFakeDataSource({
+        rows: ringRows(RING_REQUEST_ID),
+        inboundForeignKeys: RING_FOREIGN_KEYS,
+      });
+      await expect(
+        runOwnedFixtureCleanup({
+          dataSource: harness.dataSource,
+          rows: ringLedgerRows(RING_REQUEST_ID),
+          ringUnbinds: [
+            ringUnbindPlan,
+            { ...ringUnbindPlan, referencedRow: { table: 'repair_request', key: { id: 999 } } },
+          ],
+        }),
+      ).rejects.toThrow(/解环计划冲突/);
+      expect(harness.calls.some((sql) => sql.startsWith('UPDATE'))).toBe(false);
+      expect(harness.calls.some((sql) => sql.startsWith('DELETE'))).toBe(false);
+      expect(harness.calls).toContain('ROLLBACK');
+    });
+
+    it('解环计划重复（完全相同的两条计划）：拒绝时零写入', async () => {
+      const harness = createFakeDataSource({
+        rows: ringRows(RING_REQUEST_ID),
+        inboundForeignKeys: RING_FOREIGN_KEYS,
+      });
+      await expect(
+        runOwnedFixtureCleanup({
+          dataSource: harness.dataSource,
+          rows: ringLedgerRows(RING_REQUEST_ID),
+          ringUnbinds: [ringUnbindPlan, { ...ringUnbindPlan }],
+        }),
+      ).rejects.toThrow(/解环计划重复/);
+      expect(harness.calls.some((sql) => sql.startsWith('UPDATE'))).toBe(false);
+      expect(harness.calls.some((sql) => sql.startsWith('DELETE'))).toBe(false);
+      expect(harness.calls).toContain('ROLLBACK');
+    });
+
+    it('合法计划 + scopeLock + 账本外引用：拒绝时锁行与夹具写入均为零', async () => {
+      const harness = createFakeDataSource({
+        rows: [
+          ...ringRows(RING_REQUEST_ID),
+          externalReportRow(RING_REQUEST_ID),
+          {
+            table: 'local_write_scope_lock',
+            values: {
+              id: 701,
+              installation_id: 'p4-ring-lock-installation',
+              organization_id: 31,
+              created_at: '2026-12-09 12:00:00.000',
+            },
+          },
+        ],
+        inboundForeignKeys: [...RING_FOREIGN_KEYS, ...REPORT_REFERENCE_FOREIGN_KEYS],
+      });
+      await expect(
+        runOwnedFixtureCleanup({
+          dataSource: harness.dataSource,
+          rows: ringLedgerRows(RING_REQUEST_ID),
+          referenceGuards: [],
+          ringUnbinds: [ringUnbindPlan],
+          scopeLock: {
+            scope: { installationId: 'p4-ring-lock-installation', organizationId: 31 },
+            creation: recordScopeLockCreationFact({ affectedRows: 1, insertId: 701 }),
+          },
+        }),
+      ).rejects.toThrow(/入向引用存在账本外记录/);
+      expect(harness.calls.some((sql) => sql.startsWith('UPDATE'))).toBe(false);
+      expect(harness.calls.some((sql) => sql.startsWith('DELETE'))).toBe(false);
+      expect(harness.calls).toContain('ROLLBACK');
+    });
+
+    it('合法计划 + 账本外引用 stored_file：拒绝时 UPDATE 与 DELETE 均为零', async () => {
+      const harness = createFakeDataSource({
+        rows: [
+          ...ringRows(RING_REQUEST_ID),
+          {
+            table: 'stored_file',
+            values: {
+              file_id: 'p4-ring-file-0000000000000000000000000001',
+              uploaded_by_account_id: 11,
+              owner_organization_id: 31,
+              storage_reference: 'p4/ring.txt',
+            },
+          },
+          {
+            table: 'maintenance_report_attachment',
+            values: {
+              id: 601,
+              report_id: 502,
+              file_id: 'p4-ring-file-0000000000000000000000000001',
+              uploaded_by_account_id: 11,
+              storage_reference: 'p4/ring.txt',
+              original_filename: 'ring.txt',
+            },
+          },
+        ],
+        inboundForeignKeys: [
+          ...RING_FOREIGN_KEYS,
+          {
+            constraintName: 'fk_report_attachment_file',
+            childTable: 'maintenance_report_attachment',
+            childColumns: ['file_id'],
+            parentTable: 'stored_file',
+            parentColumns: ['file_id'],
+          },
+        ],
+      });
+      await expect(
+        runOwnedFixtureCleanup({
+          dataSource: harness.dataSource,
+          rows: [
+            ...ringLedgerRows(RING_REQUEST_ID),
+            fixtureRow(
+              'stored_file',
+              { file_id: 'p4-ring-file-0000000000000000000000000001' },
+              {
+                uploaded_by_account_id: 11,
+                owner_organization_id: 31,
+                storage_reference: 'p4/ring.txt',
+              },
+            ),
+          ],
+          ringUnbinds: [ringUnbindPlan],
+        }),
+      ).rejects.toThrow(/入向引用存在账本外记录/);
+      expect(harness.calls.some((sql) => sql.startsWith('UPDATE'))).toBe(false);
+      expect(harness.calls.some((sql) => sql.startsWith('DELETE'))).toBe(false);
+      expect(harness.calls).toContain('ROLLBACK');
+    });
+
+    it('无环场景不提供解环计划：不发出任何 UPDATE，既有行为不变', async () => {
+      // 单向引用：request.intake_id → intake，intake.converted_request_id 为 NULL。
+      // 剩余引用方向要求 repair_request 先于 repair_request_intake 删除。
+      const rows: FakeRow[] = [
+        {
+          table: 'repair_request',
+          values: {
+            id: RING_REQUEST_ID,
+            intake_id: RING_INTAKE_ID,
+            request_no: 'P4-ONE-WAY',
+            customer_account_id: 11,
+            equipment_model_id: 21,
+            owner_organization_id: 31,
+          },
+        },
+        {
+          table: 'repair_request_intake',
+          values: {
+            id: RING_INTAKE_ID,
+            record_uuid: RING_RECORD_UUID,
+            customer_account_id: 11,
+            customer_organization_id: 41,
+            service_organization_id: 31,
+            equipment_model_id: 21,
+            analysis_status: 'SUCCEEDED',
+            converted_request_id: null,
+          },
+        },
+      ];
+      const ledgerRows: readonly OwnedFixtureRow[] = [
+        singleRow('repair_request', RING_REQUEST_ID, {
+          request_no: 'P4-ONE-WAY',
+          customer_account_id: 11,
+          equipment_model_id: 21,
+          owner_organization_id: 31,
+        }),
+        singleRow('repair_request_intake', RING_INTAKE_ID, {
+          record_uuid: RING_RECORD_UUID,
+          customer_account_id: 11,
+          customer_organization_id: 41,
+          service_organization_id: 31,
+          equipment_model_id: 21,
+          analysis_status: 'SUCCEEDED',
+          converted_request_id: null,
+        }),
+      ];
+      const harness = createFakeDataSource({ rows, inboundForeignKeys: RING_FOREIGN_KEYS });
+      const result = await runOwnedFixtureCleanup({
+        dataSource: harness.dataSource,
+        rows: ledgerRows,
+      });
+      expect(result).toEqual({ performed: true, deletedRows: 2 });
+      expect(harness.calls.some((sql) => sql.startsWith('UPDATE'))).toBe(false);
+      const deleteRequestIndex = harness.calls.findIndex((sql) =>
+        sql.startsWith('DELETE FROM `repair_request`'),
+      );
+      const deleteIntakeIndex = harness.calls.findIndex((sql) =>
+        sql.startsWith('DELETE FROM `repair_request_intake`'),
+      );
+      expect(deleteRequestIndex).toBeGreaterThan(-1);
+      expect(deleteRequestIndex).toBeLessThan(deleteIntakeIndex);
+      expect(harness.calls).not.toContain('ROLLBACK');
     });
   });
 

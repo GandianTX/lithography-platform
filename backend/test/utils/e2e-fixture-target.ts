@@ -5,16 +5,21 @@
  *
  * 共享入口 `prepareFixtureSetup` 只核对清理许可、库名白名单与 `SELECT DATABASE()`，
  * 无法证明连接的是本轮获准的独立实例：同名库可能存在于另一台 MySQL。
- * 本模块在测试侧补充两件事，不改生产代码，也不绕过既有门禁：
+ * 本模块在测试侧补充三件事，不改生产代码，也不绕过既有门禁：
  * 1. 显式环境文件入口 `E2E_FIXTURE_ENV_FILE`：未设置时仍用 `env/.env.e2e`；
  *    设置为空白、带首尾空白或含控制字符时直接拒绝，不静默回退共享配置。
  * 2. 实例绑定：配置文件必须声明 `E2E_FIXTURE_EXPECTED_SERVER_UUID`，
  *    连接后同时核对实际 `DATABASE()` 与 `@@server_uuid`，任一不符即失败关闭。
+ * 3. 入口统一启动门禁 `runEntryFixtureTargetGate`：各实库入口 beforeAll 与
+ *    离线回归共用同一段序列（见函数注释），保证「每条连接写前核验」。
  */
 import { existsSync, readFileSync } from 'node:fs';
 import { isAbsolute, resolve } from 'node:path';
 import { parse as parseEnvFile } from 'dotenv';
+import type { MigrationDbConfig } from '@src/infrastructure/database/incremental-migration';
 import type { DataSource } from 'typeorm';
+
+import { prepareFixtureSetup } from './e2e-owned-fixture';
 
 export const FIXTURE_ENV_FILE_ENV = 'E2E_FIXTURE_ENV_FILE';
 export const DEFAULT_FIXTURE_ENV_FILE = 'env/.env.e2e';
@@ -180,4 +185,113 @@ export const assertFixtureTargetInstance = async (
     );
   }
   return { database, serverUuid };
+};
+
+/** 入口门禁中一条待核验连接（业务连接或独立观察连接）。 */
+export interface EntryFixtureGateConnection {
+  readonly label: string;
+  readonly source: Pick<DataSource, 'query'>;
+}
+
+/** 入口固定的目标绑定信息（round tag、声明库、环境文件与配置解析）。 */
+export interface EntryFixtureGateBinding {
+  readonly roundTag: string;
+  readonly declaredDatabase: string;
+  readonly resolveEnvFile: () => string;
+  readonly loadConfig: (envFile: string, declaredDatabase: string) => MigrationDbConfig;
+}
+
+/** 入口可注入的阶段端口：真实入口在 beforeAll 传入真实实现，离线回归传 SQL 替身。 */
+export interface EntryFixtureGatePorts {
+  readonly env: NodeJS.ProcessEnv;
+  readonly prepareConnections: (
+    config: MigrationDbConfig,
+  ) => Promise<readonly EntryFixtureGateConnection[]>;
+  /** 锁观察能力门禁（有锁观察需求的入口才提供）；作用于第一条（业务）连接 */
+  readonly assertObservationCapability?: (
+    businessSource: Pick<DataSource, 'query'>,
+  ) => Promise<void>;
+  /** 门禁全部通过、夹具初始化之前的回调（真实入口在此置 setupAllowed=true） */
+  readonly onGatePassed?: () => void;
+  /** 全部核验通过后的夹具初始化：入口唯一的写入阶段 */
+  readonly initializeFixtures: () => Promise<void>;
+}
+
+export interface EntryFixtureGateResult {
+  readonly config: MigrationDbConfig;
+  readonly connections: readonly EntryFixtureGateConnection[];
+  /** 既有 prepareFixtureSetup 核验通过后的实际库名 */
+  readonly database: string;
+}
+
+/**
+ * 实库入口统一的启动门禁序列；各入口 beforeAll 与离线回归共用同一段代码。
+ *
+ * 顺序（任一步失败即原样抛出原始错误，后续阶段零执行）：
+ * 1. 显式环境文件 + 预期实例 UUID：缺失、格式不合法在建立任何连接前失败关闭；
+ * 2. 显式连接配置（loadConfig）；
+ * 3. 删除白名单必须单一且等于目标库（连接建立前失败关闭，不放宽既有白名单）；
+ * 4. 建立模块与全部连接（此时零写入）；
+ * 5. 每条连接独立核验实际 `DATABASE()` 与 `@@server_uuid`——不得用一个连接的
+ *    检查结果代替另一个连接；
+ * 6. 既有 prepareFixtureSetup 门禁：物理清理许可、库名白名单、实际 DATABASE()
+ *    （实例绑定是额外保护，不替代这些门禁）；
+ * 7. 锁观察能力门禁（如有）；
+ * 8. onGatePassed（真实入口置 setupAllowed=true）；
+ * 9. initializeFixtures：唯一的写入阶段。
+ *
+ * 本函数自身没有任何清理写入端口：校验失败时 setupAllowed 保持未置位，
+ * 入口 afterAll 的清理步骤按各自 setupAllowed 门禁跳过，连接由入口既有
+ * 关闭步骤安全收尾；初始化失败的原始错误原样透出，不被吞掉。
+ * 离线替身只用于验证调用顺序与零写入语义，不表述为真实 MySQL 验证。
+ */
+export const runEntryFixtureTargetGate = async (
+  binding: EntryFixtureGateBinding,
+  ports: EntryFixtureGatePorts,
+): Promise<EntryFixtureGateResult> => {
+  const envFile = binding.resolveEnvFile();
+  // 1. 预期实例 UUID 缺失或非法：在建立任何连接之前失败关闭
+  const target = readFixtureTargetInstance(envFile);
+  // 2. 显式连接配置
+  const config = binding.loadConfig(envFile, binding.declaredDatabase);
+  // 3. 删除白名单单一目标核验（连接建立前失败关闭）
+  assertSingleTargetAllowedDatabases(ports.env[ALLOWED_DATABASES_ENV], config.database);
+
+  // 4. 建立模块与全部连接（此时零写入）
+  const connections = await ports.prepareConnections(config);
+  if (!connections || connections.length === 0) {
+    throw new Error(`入口 ${binding.roundTag} 未提供任何待核验连接，拒绝继续`);
+  }
+
+  // 5. 每条连接独立核验实际 DATABASE() 与 @@server_uuid
+  for (const connection of connections) {
+    try {
+      await assertFixtureTargetInstance(connection.source, target);
+    } catch (error) {
+      const detail = error instanceof Error ? error.message : String(error);
+      throw new Error(`实例核验失败（${connection.label}）：${detail}`, { cause: error });
+    }
+  }
+
+  // 6. 既有门禁：物理清理许可、库名白名单、实际 DATABASE()。
+  //    显式声明库名时 prepareFixtureSetup 只使用 query（e2e-db-guard N04 契约：
+  //    resolveExpectedE2eDatabase 直接返回显式预期，assertDataSourceOnAllowedE2eDatabase
+  //    只调用 ds.query），类型收窄仅为复用同一函数签名。
+  const business = connections[0];
+  const gate = await prepareFixtureSetup(
+    business.source as unknown as DataSource,
+    binding.roundTag,
+    config.database,
+  );
+
+  // 7. 锁观察能力门禁仍先于任何夹具写入
+  await ports.assertObservationCapability?.(business.source);
+
+  // 8. 门禁全部通过：允许进入夹具初始化（真实入口在此置 setupAllowed=true）
+  ports.onGatePassed?.();
+
+  // 9. 夹具初始化：唯一的写入阶段
+  await ports.initializeFixtures();
+
+  return { config, connections, database: gate.database };
 };

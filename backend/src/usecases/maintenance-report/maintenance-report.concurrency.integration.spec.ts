@@ -16,11 +16,16 @@ import {
   assertRegisteredRowsAbsent,
   finalizeFixtureTeardown,
   OwnedFixtureLedger,
-  prepareFixtureSetup,
   type ReferenceGuard,
   runOwnedFixtureCleanup,
 } from '../../../test/utils/e2e-owned-fixture';
-import { resolveFixtureEnvFile } from '../../../test/utils/e2e-fixture-target';
+import {
+  resolveFixtureEnvFile,
+  runEntryFixtureTargetGate,
+  type EntryFixtureGateConnection,
+  type EntryFixtureGatePorts,
+  type EntryFixtureGateResult,
+} from '../../../test/utils/e2e-fixture-target';
 import {
   assertScopeLockAbsent,
   type ScopeLockCreationFact,
@@ -46,6 +51,9 @@ import { UpdateMaintenanceReportDraftUsecase } from './update-maintenance-report
  *     npx jest src/usecases/maintenance-report/maintenance-report.concurrency.integration.spec.ts --runInBand
  *
  * 环境文件默认仍为 env/.env.e2e；显式设置 E2E_FIXTURE_ENV_FILE 时改读该文件。
+ * 实例绑定：环境文件必须声明 E2E_FIXTURE_EXPECTED_SERVER_UUID；业务连接与独立
+ * 锁观察连接在任何夹具写入之前分别核验实际 DATABASE() 与 @@server_uuid，任一不符
+ * 即失败关闭（PR #45 Request changes；离线回归见 test/utils/e2e-entry-fixture-target.spec.ts）。
  *
  * 竞争同步点全部来自数据库真实锁状态（performance_schema.data_lock_waits），
  * 不使用固定 sleep 或 Mock 调用顺序推断并发结果。
@@ -54,6 +62,51 @@ const ENABLED = process.env.MAINTENANCE_REPORT_CONCURRENCY_INTEGRATION === '1';
 const describeIntegration = ENABLED ? describe : describe.skip;
 
 const ROUND_TAG = 'MAINTENANCE-REPORT-CONC';
+
+// 模块级状态：入口门禁包装函数（导出给离线回归共用）需要在门禁全部通过时置位
+let setupAllowed = false;
+
+/**
+ * 维修报告并发入口的启动门禁序列：beforeAll 与离线回归
+ * （test/utils/e2e-entry-fixture-target.spec.ts）共用同一段代码，离线替身验证的
+ * 就是本入口真实的门禁调用顺序。端口默认值即本入口的既有接线：
+ * - 锁观察能力门禁作用于业务连接（prepareConnections 返回的第一条连接）；
+ * - 门禁全部通过后置 setupAllowed=true，此后夹具初始化成为唯一写入阶段。
+ */
+export interface MaintenanceReportConcurrencyGatePorts extends Pick<
+  EntryFixtureGatePorts,
+  'prepareConnections' | 'initializeFixtures'
+> {
+  readonly env: NodeJS.ProcessEnv;
+  readonly assertObservationCapability?: EntryFixtureGatePorts['assertObservationCapability'];
+  readonly onGatePassed?: () => void;
+}
+
+export const runMaintenanceReportConcurrencyEntryGate = async (
+  ports: MaintenanceReportConcurrencyGatePorts,
+): Promise<EntryFixtureGateResult> =>
+  runEntryFixtureTargetGate(
+    {
+      roundTag: ROUND_TAG,
+      declaredDatabase: ports.env.MAINTENANCE_REPORT_INTEGRATION_DATABASE ?? 'lithography_e2e',
+      resolveEnvFile: () => resolveFixtureEnvFile(ports.env),
+      loadConfig: (envFile, declaredDatabase) => loadExplicitEnvConfig(envFile, declaredDatabase),
+    },
+    {
+      env: ports.env,
+      prepareConnections: ports.prepareConnections,
+      assertObservationCapability:
+        ports.assertObservationCapability ??
+        ((businessSource) => assertLockObservationCapability((sql) => businessSource.query(sql))),
+      onGatePassed:
+        ports.onGatePassed ??
+        (() => {
+          setupAllowed = true;
+        }),
+      initializeFixtures: ports.initializeFixtures,
+    },
+  );
+
 const FIXTURE = {
   orgA: { id: 9904501, code: 'S5C_ORG_A' },
   orgB: { id: 9904502, code: 'S5C_ORG_B' },
@@ -136,7 +189,6 @@ describeIntegration('维修报告真实并发与跨组织拒绝验收', () => {
   let returnUsecase: ReturnMaintenanceReportUsecase;
   const analysisReader = { read: jest.fn() };
   let actualDatabase = '';
-  let setupAllowed = false;
   const ledger = new OwnedFixtureLedger(ROUND_TAG);
 
   const query = async <T = Record<string, unknown>>(
@@ -870,23 +922,49 @@ describeIntegration('维修报告真实并发与跨组织拒绝验收', () => {
   };
 
   beforeAll(async () => {
-    const declared = process.env.MAINTENANCE_REPORT_INTEGRATION_DATABASE ?? 'lithography_e2e';
-    const config = loadExplicitEnvConfig(resolveFixtureEnvFile(process.env), declared);
-
-    moduleRef = await Test.createTestingModule({
-      imports: [
-        ConfigModule.forRoot({
-          isGlobal: true,
-          ignoreEnvFile: true,
-          load: [
-            () => ({
-              FIELD_ENCRYPTION_KEY: 's5c-fixture-key-16',
-              FIELD_ENCRYPTION_IV: 's5c-fixture-iv-16x',
+    // 启动门禁（显式配置、预期实例 UUID、每条连接的 DATABASE()/@@server_uuid 核验、
+    // 既有清理许可与库名白名单、锁观察能力）全部通过后才进入夹具初始化；
+    // 校验失败时 setupAllowed 保持 false，afterAll 清理步骤按既有门禁跳过
+    const gateResult = await runMaintenanceReportConcurrencyEntryGate({
+      env: process.env,
+      prepareConnections: async (config) => {
+        moduleRef = await Test.createTestingModule({
+          imports: [
+            ConfigModule.forRoot({
+              isGlobal: true,
+              ignoreEnvFile: true,
+              load: [
+                () => ({
+                  FIELD_ENCRYPTION_KEY: 's5c-fixture-key-16',
+                  FIELD_ENCRYPTION_IV: 's5c-fixture-iv-16x',
+                }),
+              ],
             }),
+            LoggerModule,
+            TypeOrmModule.forRoot({
+              type: 'mysql',
+              host: config.host,
+              port: config.port,
+              username: config.username,
+              password: config.password,
+              database: config.database,
+              timezone: config.timezone,
+              charset: config.charset,
+              synchronize: false,
+              logging: false,
+              entities: [join(__dirname, '../../modules/**/*.entity.ts')],
+            }),
+            TypeOrmTransactionModule,
+            LithographyModule,
+            MaintenanceReportUsecasesModule,
           ],
-        }),
-        LoggerModule,
-        TypeOrmModule.forRoot({
+        })
+          .overrideProvider(ANALYSIS_OUTPUT_READER)
+          .useValue(analysisReader)
+          .compile();
+
+        dataSource = moduleRef.get(DataSource);
+        observerSource = new DataSource({
           type: 'mysql',
           host: config.host,
           port: config.port,
@@ -897,46 +975,26 @@ describeIntegration('维修报告真实并发与跨组织拒绝验收', () => {
           charset: config.charset,
           synchronize: false,
           logging: false,
-          entities: [join(__dirname, '../../modules/**/*.entity.ts')],
-        }),
-        TypeOrmTransactionModule,
-        LithographyModule,
-        MaintenanceReportUsecasesModule,
-      ],
-    })
-      .overrideProvider(ANALYSIS_OUTPUT_READER)
-      .useValue(analysisReader)
-      .compile();
+          entities: [],
+        });
+        await observerSource.initialize();
+        return [
+          { label: '业务连接（测试模块）', source: dataSource },
+          { label: '锁观察连接', source: observerSource },
+        ] satisfies EntryFixtureGateConnection[];
+      },
+      initializeFixtures: async () => {
+        // 固定 ID 夹具不做启动前清除：发现碰撞立即失败并保留原数据
+        await insertFixtures();
 
-    dataSource = moduleRef.get(DataSource);
-    observerSource = new DataSource({
-      type: 'mysql',
-      host: config.host,
-      port: config.port,
-      username: config.username,
-      password: config.password,
-      database: config.database,
-      timezone: config.timezone,
-      charset: config.charset,
-      synchronize: false,
-      logging: false,
-      entities: [],
+        createUsecase = moduleRef.get(CreateMaintenanceReportDraftUsecase);
+        submitUsecase = moduleRef.get(SubmitMaintenanceReportUsecase);
+        updateUsecase = moduleRef.get(UpdateMaintenanceReportDraftUsecase);
+        addAttachmentUsecase = moduleRef.get(AddMaintenanceReportAttachmentUsecase);
+        returnUsecase = moduleRef.get(ReturnMaintenanceReportUsecase);
+      },
     });
-    await observerSource.initialize();
-    // 环境门禁全部通过后才允许创建夹具；未通过则不登记任何资源
-    const gate = await prepareFixtureSetup(dataSource, ROUND_TAG, config.database);
-    actualDatabase = gate.database;
-    // 观测能力不足时必须在任何夹具写入之前失败关闭（零造数）
-    await assertLockObservationCapability(query);
-    setupAllowed = true;
-    // 固定 ID 夹具不做启动前清除：发现碰撞立即失败并保留原数据
-    await insertFixtures();
-
-    createUsecase = moduleRef.get(CreateMaintenanceReportDraftUsecase);
-    submitUsecase = moduleRef.get(SubmitMaintenanceReportUsecase);
-    updateUsecase = moduleRef.get(UpdateMaintenanceReportDraftUsecase);
-    addAttachmentUsecase = moduleRef.get(AddMaintenanceReportAttachmentUsecase);
-    returnUsecase = moduleRef.get(ReturnMaintenanceReportUsecase);
+    actualDatabase = gateResult.database;
   });
 
   afterAll(async () => {
