@@ -15,6 +15,7 @@ import {
   assertPhysicalCleanupConsent,
 } from '../../../test/utils/e2e-db-guard';
 import {
+  assertFixtureIdsAvailable,
   assertRegisteredRowsAbsent,
   finalizeFixtureTeardown,
   OwnedFixtureLedger,
@@ -22,6 +23,7 @@ import {
   runGuardedQueryRunnerTransaction,
   runOwnedFixtureCleanup,
 } from '../../../test/utils/e2e-owned-fixture';
+import { resolveFixtureEnvFile } from '../../../test/utils/e2e-fixture-target';
 import {
   matchesOriginalInstallation,
   planInstallationRestore,
@@ -40,7 +42,10 @@ import { UpdateLocalRuntimeSettingsUsecase } from './update-local-runtime-settin
  *
  * 默认跳过；启用时必须显式声明隔离库与清理许可：
  *   LOCAL_RUNTIME_CONCURRENCY_INTEGRATION=1 E2E_ALLOW_PHYSICAL_CLEANUP=1 \
+ *     E2E_FIXTURE_ENV_FILE=<独立实例配置> \
  *     npx jest src/usecases/local-runtime/local-runtime.concurrency.integration.spec.ts --runInBand
+ *
+ * 环境文件默认仍为 env/.env.e2e；显式设置 E2E_FIXTURE_ENV_FILE 时改读该文件。
  *
  * 竞争同步点来自真实锁等待（performance_schema.data_lock_waits），
  * 不使用固定 sleep 猜测执行顺序。
@@ -51,7 +56,6 @@ import { UpdateLocalRuntimeSettingsUsecase } from './update-local-runtime-settin
 const ENABLED = process.env.LOCAL_RUNTIME_CONCURRENCY_INTEGRATION === '1';
 const describeIntegration = ENABLED ? describe : describe.skip;
 
-const ENV_FILE = 'env/.env.e2e';
 const ROUND_TAG = 'LOCAL-RUNTIME-CONC';
 const FIXTURE_KEYS = [
   'CONC-S5C-SAME-KEY',
@@ -291,7 +295,7 @@ describeIntegration('本地运行数据真实并发验收', () => {
 
   beforeAll(async () => {
     const declared = process.env.LOCAL_RUNTIME_INTEGRATION_DATABASE ?? 'lithography_e2e';
-    const config = loadExplicitEnvConfig(ENV_FILE, declared);
+    const config = loadExplicitEnvConfig(resolveFixtureEnvFile(process.env), declared);
 
     moduleRef = await Test.createTestingModule({
       imports: [
@@ -323,6 +327,25 @@ describeIntegration('本地运行数据真实并发验收', () => {
     // 观测能力不足时必须在任何夹具写入之前失败关闭（零造数）
     await assertLockObservationCapability(query);
     setupAllowed = true;
+    // 设置用例的 SUPER_ADMIN 会话需要可复核的账号行（admin_level=1 一级，全局范围）：
+    // 本轮以固定 ID 显式创建并登记，不再依赖环境遗留数据（此前从未实库运行过本 spec，
+    // 旧实例中的同名账号属于更早夹具轮次，不属于本 spec 的事实来源）
+    await assertFixtureIdsAvailable(
+      dataSource,
+      'base_user_account',
+      [SETTINGS_SESSION.accountId],
+      ROUND_TAG,
+    );
+    await query(
+      `INSERT INTO base_user_account (id, login_name, login_password, status, admin_level)
+       VALUES (?, 's5c_runtime_admin_9904601', 's5c-local-runtime-fixture', 'ACTIVE', 1)`,
+      [SETTINGS_SESSION.accountId],
+    );
+    ledger.registerCreated('base_user_account', SETTINGS_SESSION.accountId, {
+      login_name: 's5c_runtime_admin_9904601',
+      status: 'ACTIVE',
+      admin_level: 1,
+    });
     // 先登记原始设置，后续任何写入成功后断言失败都按原值条件恢复
     originalInstallation = await readOriginInstallation();
     const originalInterval = Number(originalInstallation.backup_interval_days);

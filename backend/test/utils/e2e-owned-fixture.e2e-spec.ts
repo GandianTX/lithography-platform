@@ -7,13 +7,18 @@
 //    E2E_ALLOWED_DB_NAMES（单目标且与目标一致）、E2E_OWNED_FIXTURE_EXPECTED_SERVER_UUID、
 //    E2E_ALLOW_PHYSICAL_CLEANUP=1；任一缺失或不一致即拒绝，不回退 env/.env.e2e 或默认库。
 
-import { DataSource, type QueryRunner } from 'typeorm';
-import { loadExplicitEnvConfig } from '../../src/infrastructure/database/incremental-migration';
+import { DataSource, type EntityManager, type QueryRunner } from 'typeorm';
+import {
+  loadExplicitEnvConfig,
+  type MigrationDbConfig,
+} from '../../src/infrastructure/database/incremental-migration';
 import { assertPhysicalCleanupConsent } from './e2e-db-guard';
+import { recordScopeLockCreationFact } from './e2e-scope-lock-ownership';
 import {
   assertFixtureIdsAvailable,
   assertRegisteredRowsAbsent,
   type ControlledFixtureTable,
+  type FixtureCleanupResult,
   finalizeFixtureTeardown,
   type OwnedFixtureRow,
   OwnedFixtureLedger,
@@ -33,6 +38,8 @@ const UUID_ENV = 'E2E_OWNED_FIXTURE_EXPECTED_SERVER_UUID';
 const ROUND_TAG = 'OWNED-FIXTURE-P4';
 const CONSENT_ENV = 'E2E_ALLOW_PHYSICAL_CLEANUP';
 const ALLOWED_ENV = 'E2E_ALLOWED_DB_NAMES';
+/** 跨 schema 用例的第二 schema；必须由 S4 准备阶段在同一个独立实例内显式提供 */
+const CROSS_SCHEMA_ENV = 'E2E_OWNED_FIXTURE_CROSS_SCHEMA';
 const FAKE_DATABASE = 'lithography_e2e';
 
 /**
@@ -133,12 +140,27 @@ interface FakeRow {
   readonly values: Record<string, unknown>;
 }
 
+interface FakeForeignKey {
+  readonly constraintName: string;
+  /** 引用方 schema；缺省时替身按当前库返回，`null` 表示元数据缺少该列 */
+  readonly childSchema?: string | null;
+  readonly childTable: string;
+  readonly childColumns: readonly string[];
+  readonly parentTable: string;
+  readonly parentColumns: readonly string[];
+  readonly deleteRule?: string;
+}
+
 interface FakeConfig {
   readonly configuredDatabase?: string;
   readonly actualDatabase?: string;
   readonly rows?: FakeRow[];
   readonly failDeleteTable?: string;
   readonly referenceTotal?: number;
+  /** 入向外键元数据；未配置时替身返回空集（等价于目标库无入边） */
+  readonly inboundForeignKeys?: readonly FakeForeignKey[];
+  /** 读取入向外键元数据抛错（模拟元数据不可用） */
+  readonly failInboundMetadata?: boolean;
   /** `startTransaction` 已把驱动状态置为活动后抛错（模拟 AfterTransactionStart 钩子失败） */
   readonly failStartAfterActive?: boolean;
   /** `rollbackTransaction` 抛错并保持事务活动（模拟真实回滚失败） */
@@ -151,7 +173,28 @@ interface FakeConfig {
   readonly destroyUnavailable?: boolean;
   /** 成功写入后的回读（`SELECT *` / `SELECT id`）抛错，模拟提交后回读窗口失败 */
   readonly failSelect?: boolean;
+  /** `local_write_scope_lock` 的 information_schema.COLUMNS 结果；缺省按真实迁移结构返回 */
+  readonly lockColumns?: readonly string[];
+  /** `local_write_scope_lock` 的 information_schema.STATISTICS 结果；缺省按真实迁移结构返回 */
+  readonly lockIndexes?: readonly FakeLockIndex[];
 }
+
+interface FakeLockIndex {
+  readonly name: string;
+  readonly nonUnique: number;
+  readonly columns: readonly string[];
+}
+
+const DEFAULT_LOCK_COLUMNS = ['id', 'installation_id', 'organization_id', 'created_at'] as const;
+
+const DEFAULT_LOCK_INDEXES: readonly FakeLockIndex[] = [
+  { name: 'PRIMARY', nonUnique: 0, columns: ['id'] },
+  {
+    name: 'uk_local_write_scope_lock_scope',
+    nonUnique: 0,
+    columns: ['installation_id', 'organization_id'],
+  },
+];
 
 interface FakeHarness {
   readonly dataSource: DataSource;
@@ -198,6 +241,52 @@ const createFakeDataSource = (config: FakeConfig): FakeHarness => {
         },
       ];
     }
+    if (text.includes('information_schema.COLUMNS')) {
+      return (config.lockColumns ?? DEFAULT_LOCK_COLUMNS).map((column) => ({
+        column_name: column,
+      }));
+    }
+    if (text.includes('information_schema.STATISTICS')) {
+      return (config.lockIndexes ?? DEFAULT_LOCK_INDEXES).flatMap((index) =>
+        index.columns.map((column, position) => ({
+          index_name: index.name,
+          non_unique: index.nonUnique,
+          seq_in_index: position + 1,
+          column_name: column,
+        })),
+      );
+    }
+    if (text.includes('information_schema.KEY_COLUMN_USAGE')) {
+      if (config.failInboundMetadata) {
+        throw new Error('注入故障：入向外键元数据读取失败');
+      }
+      const currentDatabase =
+        config.actualDatabase ?? config.configuredDatabase ?? 'lithography_e2e';
+      // 范围锁行的入向引用查询带表名字面量：只返回以它为父表的元数据，不与夹具入边混用
+      const scopedForeignKeys = text.includes("'local_write_scope_lock'")
+        ? (config.inboundForeignKeys ?? []).filter(
+            (foreignKey) => foreignKey.parentTable === 'local_write_scope_lock',
+          )
+        : (config.inboundForeignKeys ?? []);
+      const metadata: Array<Record<string, unknown>> = [];
+      for (const foreignKey of scopedForeignKeys) {
+        const childSchema =
+          foreignKey.childSchema === null ? undefined : (foreignKey.childSchema ?? currentDatabase);
+        foreignKey.childColumns.forEach((childColumn, index) => {
+          metadata.push({
+            constraint_name: foreignKey.constraintName,
+            child_schema: childSchema,
+            child_table: foreignKey.childTable,
+            child_column: childColumn,
+            parent_table: foreignKey.parentTable,
+            parent_column: foreignKey.parentColumns[index],
+            ordinal_position: index + 1,
+            delete_rule: foreignKey.deleteRule ?? 'RESTRICT',
+          });
+        });
+      }
+      return metadata;
+    }
     if (config.failSelect && /^SELECT (\*|id) FROM/.test(text)) {
       throw new Error('注入故障：回读 SELECT 失败');
     }
@@ -215,6 +304,12 @@ const createFakeDataSource = (config: FakeConfig): FakeHarness => {
       const matched = findRows(selectAll[1], selectAll[2], params)[0];
       return matched ? [{ ...matched.values }] : [];
     }
+    // 投影列的锁定读（范围锁行预检）：按条件匹配并返回整行事实
+    const projectedSelect = /^SELECT [^*]+? FROM `([a-z0-9_]+)` WHERE (.+) FOR UPDATE$/.exec(text);
+    if (projectedSelect) {
+      const matched = findRows(projectedSelect[1], projectedSelect[2], params)[0];
+      return matched ? [{ ...matched.values }] : [];
+    }
     const reread = /^SELECT ((?!\*)[^,]+(?:, [^,]+)*) FROM `([a-z0-9_]+)` WHERE (.+) LIMIT 1$/.exec(
       text,
     );
@@ -227,6 +322,10 @@ const createFakeDataSource = (config: FakeConfig): FakeHarness => {
         projected[column] = matched.values[column];
       }
       return [projected];
+    }
+    const selectWhere = /^SELECT \* FROM `([a-z0-9_]+)` WHERE (.+)$/.exec(text);
+    if (selectWhere) {
+      return findRows(selectWhere[1], selectWhere[2], params).map((row) => ({ ...row.values }));
     }
     const remove = /^DELETE FROM `([a-z0-9_]+)` WHERE (.+)$/.exec(text);
     if (remove) {
@@ -323,7 +422,7 @@ const createFakeDataSource = (config: FakeConfig): FakeHarness => {
 
 const fixtureRow = (
   table: ControlledFixtureTable,
-  keyValue: number | Record<string, number>,
+  keyValue: number | Record<string, number | string>,
   values: Record<string, unknown>,
 ): OwnedFixtureRow => {
   const key = typeof keyValue === 'number' ? { id: keyValue } : keyValue;
@@ -337,6 +436,171 @@ const singleRow = (
 ): OwnedFixtureRow => fixtureRow(table, id, values);
 
 // ---------------------------------------------------------------------------
+// 实库验收辅助：语句观测、注入故障、独立物理连接读回与锁等待观测
+// ---------------------------------------------------------------------------
+
+interface CleanupInstrumentation {
+  /** 代理后的 DataSource：删除语句仍由真实驱动执行，只观测/按序注入故障 */
+  readonly dataSource: DataSource;
+  readonly statements: string[];
+  /** 已真正执行的 DELETE；`affectedRows` 来自驱动返回 */
+  readonly deletes: Array<{ readonly sql: string; readonly affectedRows: number }>;
+  readonly commitCalls: () => number;
+  readonly rollbackCalls: () => number;
+  /** 清理事务实际使用的物理连接；首次查询时从服务端读取 */
+  readonly connectionId: () => string | null;
+}
+
+/**
+ * 在真实 DataSource 外包一层观测代理：
+ * - 记录每条 SQL、已执行的 DELETE 及其影响行数；
+ * - `failOnDeleteOrdinal` 在指定序号的 DELETE 真正下发前抛错，其余语句原样执行；
+ * - `beforeDelete` 在 DELETE 下发前提供时序屏障，用于并发用例显式交接。
+ *
+ * 不改变清理实现，也不替换驱动；代理只用于验收观测。
+ */
+const instrumentCleanupDataSource = (
+  source: DataSource,
+  options: {
+    readonly failOnDeleteOrdinal?: number;
+    readonly failMessage?: string;
+    readonly beforeDelete?: (ordinal: number) => Promise<void>;
+  } = {},
+): CleanupInstrumentation => {
+  const statements: string[] = [];
+  const deletes: Array<{ sql: string; affectedRows: number }> = [];
+  let commitCalls = 0;
+  let rollbackCalls = 0;
+  let deleteOrdinal = 0;
+  let connectionId: string | null = null;
+
+  const wrapManager = (manager: EntityManager): EntityManager =>
+    new Proxy(manager, {
+      get(target, property) {
+        if (property === 'query') {
+          return async (sql: string, parameters?: unknown[]): Promise<unknown> => {
+            const text = sql.trim().replace(/\s+/g, ' ');
+            statements.push(text);
+            if (connectionId === null) {
+              const rows = await target.query<Array<{ connection_id: number | string }>>(
+                'SELECT CONNECTION_ID() AS connection_id',
+              );
+              connectionId = String(rows[0]?.connection_id ?? '');
+            }
+            const isDelete = /^DELETE /.test(text);
+            if (isDelete) {
+              deleteOrdinal += 1;
+              if (options.failOnDeleteOrdinal === deleteOrdinal) {
+                throw new Error(
+                  options.failMessage ?? `注入故障：第 ${deleteOrdinal} 条 DELETE 失败`,
+                );
+              }
+              await options.beforeDelete?.(deleteOrdinal);
+            }
+            const result = await target.query(sql, parameters);
+            if (isDelete) {
+              const affectedRows = Number(
+                (result as { affectedRows?: number } | undefined)?.affectedRows ?? 0,
+              );
+              deletes.push({ sql: text, affectedRows });
+            }
+            return result;
+          };
+        }
+        const value = Reflect.get(target, property, target);
+        return typeof value === 'function' ? value.bind(target) : value;
+      },
+    });
+
+  const wrapRunner = (runner: QueryRunner): QueryRunner => {
+    let wrappedManager: EntityManager | null = null;
+    return new Proxy(runner, {
+      get(target, property) {
+        if (property === 'manager') {
+          wrappedManager ??= wrapManager(target.manager);
+          return wrappedManager;
+        }
+        if (property === 'commitTransaction') {
+          return async (): Promise<void> => {
+            commitCalls += 1;
+            await target.commitTransaction();
+          };
+        }
+        if (property === 'rollbackTransaction') {
+          return async (): Promise<void> => {
+            rollbackCalls += 1;
+            await target.rollbackTransaction();
+          };
+        }
+        const value = Reflect.get(target, property, target);
+        return typeof value === 'function' ? value.bind(target) : value;
+      },
+    });
+  };
+
+  const dataSource = new Proxy(source, {
+    get(target, property) {
+      if (property === 'createQueryRunner') {
+        return (...args: Parameters<DataSource['createQueryRunner']>): QueryRunner =>
+          wrapRunner(target.createQueryRunner(...args));
+      }
+      const value = Reflect.get(target, property, target);
+      return typeof value === 'function' ? value.bind(target) : value;
+    },
+  });
+
+  return {
+    dataSource,
+    statements,
+    deletes,
+    commitCalls: () => commitCalls,
+    rollbackCalls: () => rollbackCalls,
+    connectionId: () => connectionId,
+  };
+};
+
+const readConnectionId = async (target: DataSource): Promise<string> => {
+  const rows = await target.query<Array<{ connection_id: number | string }>>(
+    'SELECT CONNECTION_ID() AS connection_id',
+  );
+  return String(rows[0]?.connection_id ?? '');
+};
+
+/**
+ * 等待指定连接进入服务端锁等待状态。
+ *
+ * 判定依据是 `information_schema.INNODB_TRX.trx_state = 'LOCK WAIT'` 这一可观测事实，
+ * 不是固定延时；有界等待后仍未观测到就明确失败，避免用睡眠时间推断锁行为。
+ */
+const waitForLockWait = async (
+  connectionId: string,
+  queryFn: (sql: string, parameters?: unknown[]) => Promise<Array<Record<string, unknown>>>,
+  timeoutMs = 15_000,
+): Promise<void> => {
+  const deadline = Date.now() + timeoutMs;
+  while (Date.now() < deadline) {
+    const rows = await queryFn(
+      `SELECT COUNT(*) AS total FROM information_schema.INNODB_TRX
+        WHERE trx_mysql_thread_id = ? AND trx_state = 'LOCK WAIT'`,
+      [Number(connectionId)],
+    );
+    if (Number(rows[0]?.total ?? 0) > 0) return;
+    await new Promise((resolve) => setTimeout(resolve, 20));
+  }
+  throw new Error(`未观测到连接 ${connectionId} 进入锁等待，拒绝按固定延时推断并发行为`);
+};
+
+/** 专用 schema 名必须是合法标识符，且不能等于主测试库 */
+const assertCrossSchemaName = (crossSchema: string, mainDatabase: string): void => {
+  if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(crossSchema)) {
+    throw new Error(`跨 schema 用例拒绝执行：非法 schema 名 ${crossSchema}`);
+  }
+  if (crossSchema.toLowerCase() === mainDatabase.trim().toLowerCase()) {
+    throw new Error(`跨 schema 用例拒绝执行：${CROSS_SCHEMA_ENV} 与主测试库相同`);
+  }
+};
+
+// ---------------------------------------------------------------------------
 // 真实 MySQL 夹具
 // ---------------------------------------------------------------------------
 
@@ -348,12 +612,37 @@ describe('自有夹具登记与受保护清理（失败路径回归）', () => {
   let database = '';
   let setupAllowed = false;
   let consentOriginal: string | undefined;
+  let dbConfig: MigrationDbConfig | null = null;
   const master = new OwnedFixtureLedger(ROUND_TAG);
 
   const query = async <T = Record<string, unknown>>(
     sql: string,
     parameters?: unknown[],
   ): Promise<T[]> => dataSource.query(sql, parameters);
+
+  /**
+   * 独立 DataSource：与清理连接分属不同连接池，读回时必然使用不同物理连接；
+   * 调用方必须自行 destroy。
+   */
+  const openIndependentDataSource = async (): Promise<DataSource> => {
+    if (dbConfig === null) {
+      throw new Error('实库目标未初始化，不能建立独立读回连接');
+    }
+    const observer = new DataSource({
+      type: 'mysql',
+      host: dbConfig.host,
+      port: dbConfig.port,
+      username: dbConfig.username,
+      password: dbConfig.password,
+      database: dbConfig.database,
+      timezone: dbConfig.timezone,
+      charset: dbConfig.charset,
+      synchronize: false,
+      logging: false,
+    });
+    await observer.initialize();
+    return observer;
+  };
 
   const register = (
     table: ControlledFixtureTable,
@@ -391,6 +680,7 @@ describe('自有夹具登记与受保护清理（失败路径回归）', () => {
     if (!TARGET) return;
     assertPhysicalCleanupConsent();
     const config = loadExplicitEnvConfig(TARGET.configFile, TARGET.database);
+    dbConfig = config;
     dataSource = new DataSource({
       type: 'mysql',
       host: config.host,
@@ -445,6 +735,23 @@ describe('自有夹具登记与受保护清理（失败路径回归）', () => {
             label: `清理夹具（目标库 ${database || '(未确认)'}）`,
             run: async () => {
               if (!setupAllowed) return;
+              // 先移除本轮为验收新建的测试专用表：它们带真实外键，残留会阻塞登记行回收
+              const crossSchema = (process.env[CROSS_SCHEMA_ENV] ?? '').trim();
+              if (crossSchema.length > 0) {
+                try {
+                  assertCrossSchemaName(crossSchema, database);
+                  await query(`DROP TABLE IF EXISTS \`${crossSchema}\`.\`e2e_s4_cross_ref\``);
+                } catch {
+                  // 名称不合法时不触碰其他 schema；专用表由授权操作另行收尾
+                }
+              }
+              for (const table of [
+                'e2e_s4_composite_ref',
+                'e2e_s4_cross_ref',
+                'e2e_s4_concurrent_ref',
+              ]) {
+                await query(`DROP TABLE IF EXISTS \`${table}\``);
+              }
               // 只清理仍存在的登记行；未登记的残留一律不推测删除
               const existing: OwnedFixtureRow[] = [];
               for (const row of master.list()) {
@@ -495,7 +802,12 @@ describe('自有夹具登记与受保护清理（失败路径回归）', () => {
     it('缺少显式许可：清理入口自身拒绝，零 DELETE', async () => {
       process.env[CONSENT_ENV] = '';
       const harness = createFakeDataSource({
-        rows: [{ table: 'equipment_model', values: { id: 1, model_name: 'x', enabled: 1 } }],
+        rows: [
+          {
+            table: 'equipment_model',
+            values: { id: 1, model_code: 'P4-CODE', model_name: 'x', enabled: 1 },
+          },
+        ],
       });
       try {
         await expect(
@@ -504,7 +816,13 @@ describe('自有夹具登记与受保护清理（失败路径回归）', () => {
         await expect(
           runOwnedFixtureCleanup({
             dataSource: harness.dataSource,
-            rows: [singleRow('equipment_model', 1, { model_name: 'x', enabled: 1 })],
+            rows: [
+              singleRow('equipment_model', 1, {
+                model_code: 'P4-CODE',
+                model_name: 'x',
+                enabled: 1,
+              }),
+            ],
           }),
         ).rejects.toThrow(new RegExp(CONSENT_ENV));
         expect(harness.deleteCalls).toHaveLength(0);
@@ -518,7 +836,12 @@ describe('自有夹具登记与受保护清理（失败路径回归）', () => {
       const harness = createFakeDataSource({
         configuredDatabase: 'lithography_drill',
         actualDatabase: 'lithography_drill',
-        rows: [{ table: 'equipment_model', values: { id: 1, model_name: 'x', enabled: 1 } }],
+        rows: [
+          {
+            table: 'equipment_model',
+            values: { id: 1, model_code: 'P4-CODE', model_name: 'x', enabled: 1 },
+          },
+        ],
       });
       await expect(
         prepareFixtureSetup(harness.dataSource, ROUND_TAG, 'lithography_drill'),
@@ -526,7 +849,9 @@ describe('自有夹具登记与受保护清理（失败路径回归）', () => {
       await expect(
         runOwnedFixtureCleanup({
           dataSource: harness.dataSource,
-          rows: [singleRow('equipment_model', 1, { model_name: 'x', enabled: 1 })],
+          rows: [
+            singleRow('equipment_model', 1, { model_code: 'P4-CODE', model_name: 'x', enabled: 1 }),
+          ],
         }),
       ).rejects.toThrow(/不在允许的 E2E 库白名单/);
       expect(harness.deleteCalls).toHaveLength(0);
@@ -538,14 +863,25 @@ describe('自有夹具登记与受保护清理（失败路径回归）', () => {
       const harness = createFakeDataSource({
         configuredDatabase: 'lithography_e2e',
         actualDatabase: 'lithography_e2e_shadow',
-        rows: [{ table: 'equipment_model', values: { id: 1, model_name: 'x', enabled: 1 } }],
+        rows: [
+          {
+            table: 'equipment_model',
+            values: { id: 1, model_code: 'P4-CODE', model_name: 'x', enabled: 1 },
+          },
+        ],
       });
       try {
         await expect(
           runOwnedFixtureCleanup({
             dataSource: harness.dataSource,
             expectedDatabase: 'lithography_e2e',
-            rows: [singleRow('equipment_model', 1, { model_name: 'x', enabled: 1 })],
+            rows: [
+              singleRow('equipment_model', 1, {
+                model_code: 'P4-CODE',
+                model_name: 'x',
+                enabled: 1,
+              }),
+            ],
           }),
         ).rejects.toThrow(/不一致/);
         expect(harness.deleteCalls).toHaveLength(0);
@@ -562,11 +898,18 @@ describe('自有夹具登记与受保护清理（失败路径回归）', () => {
       const harness = createFakeDataSource({
         configuredDatabase: 'lithography_e2e',
         actualDatabase: 'lithography_e2e',
-        rows: [{ table: 'equipment_model', values: { id: 1, model_name: 'x', enabled: 1 } }],
+        rows: [
+          {
+            table: 'equipment_model',
+            values: { id: 1, model_code: 'P4-CODE', model_name: 'x', enabled: 1 },
+          },
+        ],
       });
       await runOwnedFixtureCleanup({
         dataSource: harness.dataSource,
-        rows: [singleRow('equipment_model', 1, { model_name: 'x', enabled: 1 })],
+        rows: [
+          singleRow('equipment_model', 1, { model_code: 'P4-CODE', model_name: 'x', enabled: 1 }),
+        ],
       });
       const deleteIndex = harness.calls.findIndex((sql) => sql.startsWith('DELETE'));
       const databaseIndexes = harness.calls
@@ -594,7 +937,10 @@ describe('自有夹具登记与受保护清理（失败路径回归）', () => {
     it('账本外目标不可登记；未登记同行不删除', async () => {
       const harness = createFakeDataSource({
         rows: [
-          { table: 'equipment_model', values: { id: 11, model_name: 'mine', enabled: 1 } },
+          {
+            table: 'equipment_model',
+            values: { id: 11, model_code: 'P4-CODE', model_name: 'mine', enabled: 1 },
+          },
           { table: 'equipment_model', values: { id: 22, model_name: 'other', enabled: 1 } },
         ],
       });
@@ -614,7 +960,11 @@ describe('自有夹具登记与受保护清理（失败路径回归）', () => {
         }),
       ).toThrow(/主键结构不匹配/);
 
-      ledger.registerCreated('equipment_model', 11, { model_name: 'mine', enabled: 1 });
+      ledger.registerCreated('equipment_model', 11, {
+        model_code: 'P4-CODE',
+        model_name: 'mine',
+        enabled: 1,
+      });
       await runOwnedFixtureCleanup({
         dataSource: harness.dataSource,
         rows: ledger.list(),
@@ -629,7 +979,13 @@ describe('自有夹具登记与受保护清理（失败路径回归）', () => {
         rows: [
           {
             table: 'maintenance_report_version',
-            values: { id: 501, report_id: 400, version_no: 1 },
+            values: {
+              id: 501,
+              report_id: 400,
+              version_no: 1,
+              submitted_by_account_id: 900,
+              change_kind: 'SUBMIT',
+            },
           },
           {
             table: 'maintenance_report_version_attachment',
@@ -642,6 +998,8 @@ describe('自有夹具登记与受保护清理（失败路径回归）', () => {
       const row = fixtureRow('maintenance_report_version', 501, {
         report_id: 400,
         version_no: 1,
+        submitted_by_account_id: 900,
+        change_kind: 'SUBMIT',
       });
       await expect(
         runOwnedFixtureCleanup({
@@ -678,18 +1036,18 @@ describe('自有夹具登记与受保护清理（失败路径回归）', () => {
       }> = [
         {
           label: '字段变化',
-          expected: { id: 1, model_name: 'x', note: null },
-          actual: { id: 1, model_name: 'changed', note: null },
+          expected: { id: 1, model_code: 'P4-CODE', model_name: 'x', note: null },
+          actual: { id: 1, model_code: 'P4-CODE', model_name: 'changed', note: null },
         },
         {
           label: '非 NULL 变为 NULL',
-          expected: { id: 1, model_name: 'x', note: 'kept' },
-          actual: { id: 1, model_name: 'x', note: null },
+          expected: { id: 1, model_code: 'P4-CODE', model_name: 'x', note: 'kept' },
+          actual: { id: 1, model_code: 'P4-CODE', model_name: 'x', note: null },
         },
         {
           label: 'NULL 变为非 NULL',
-          expected: { id: 1, model_name: 'x', note: null },
-          actual: { id: 1, model_name: 'x', note: 'leak' },
+          expected: { id: 1, model_code: 'P4-CODE', model_name: 'x', note: null },
+          actual: { id: 1, model_code: 'P4-CODE', model_name: 'x', note: 'leak' },
         },
       ];
       for (const item of cases) {
@@ -708,13 +1066,20 @@ describe('自有夹具登记与受保护清理（失败路径回归）', () => {
 
     it('额外外部引用：整批零删除', async () => {
       const harness = createFakeDataSource({
-        rows: [{ table: 'equipment_model', values: { id: 1, model_name: 'x', enabled: 1 } }],
+        rows: [
+          {
+            table: 'equipment_model',
+            values: { id: 1, model_code: 'P4-CODE', model_name: 'x', enabled: 1 },
+          },
+        ],
         referenceTotal: 1,
       });
       await expect(
         runOwnedFixtureCleanup({
           dataSource: harness.dataSource,
-          rows: [singleRow('equipment_model', 1, { model_name: 'x', enabled: 1 })],
+          rows: [
+            singleRow('equipment_model', 1, { model_code: 'P4-CODE', model_name: 'x', enabled: 1 }),
+          ],
           referenceGuards: [
             { table: 'repair_request', column: 'equipment_model_id', ids: [1], label: '外部引用' },
           ],
@@ -730,6 +1095,7 @@ describe('自有夹具登记与受保护清理（失败路径回归）', () => {
             table: 'equipment_model',
             values: {
               id: 2,
+              model_code: 'P4-M',
               model_name: 'm',
               enabled: 1,
               created_at: '2026-01-01T00:00:00.000Z',
@@ -739,6 +1105,7 @@ describe('自有夹具登记与受保护清理（失败路径回归）', () => {
       });
       const ledger = new OwnedFixtureLedger(ROUND_TAG);
       ledger.registerCreated('equipment_model', 2, {
+        model_code: 'P4-M',
         model_name: 'm',
         enabled: 1,
         created_at: '2026-01-01T00:00:00.000Z',
@@ -764,6 +1131,7 @@ describe('自有夹具登记与受保护清理（失败路径回归）', () => {
       // 业务合法停用该机型，只登记该操作确实影响的字段
       harness.setRow('equipment_model', {
         id: 2,
+        model_code: 'P4-M',
         model_name: 'm',
         enabled: 0,
         created_at: '2026-01-01T00:00:00.000Z',
@@ -833,13 +1201,605 @@ describe('自有夹具登记与受保护清理（失败路径回归）', () => {
     });
   });
 
+  describe('归属事实核验（SQL 替身）', () => {
+    useFakeAllowedDatabase();
+
+    it('仅主键或缺少归属字段：拒绝登记与清理，零 SQL', async () => {
+      const ledger = new OwnedFixtureLedger(`${ROUND_TAG}-EVIDENCE`);
+      expect(() => ledger.registerCreated('equipment_model', 71, {})).toThrow(/归属字段/);
+      expect(() =>
+        ledger.registerCreated('equipment_model', 72, { model_name: 'x', enabled: 1 }),
+      ).toThrow(/归属字段/);
+      expect(() => ledger.registerCreated('base_user_account', 73, { status: 'ACTIVE' })).toThrow(
+        /归属字段/,
+      );
+      expect(ledger.size).toBe(0);
+
+      const harness = createFakeDataSource({
+        rows: [{ table: 'equipment_model', values: { id: 76, model_name: 'x', enabled: 1 } }],
+      });
+      await expect(
+        runOwnedFixtureCleanup({
+          dataSource: harness.dataSource,
+          rows: [singleRow('equipment_model', 76, { model_name: 'x', enabled: 1 })],
+        }),
+      ).rejects.toThrow(/归属字段/);
+      expect(harness.deleteCalls).toHaveLength(0);
+      // 证据校验必须早于连接/事务：直接传 rows 的路径同样零 SQL
+      expect(harness.calls).toHaveLength(0);
+    });
+
+    it('显式 null 只在表允许的归属列上有效，undefined 视为缺失', () => {
+      const ledger = new OwnedFixtureLedger(`${ROUND_TAG}-NULL`);
+      expect(() =>
+        ledger.registerCreated('repair_request', 78, {
+          request_no: 'S1_NULL_OK',
+          customer_account_id: 1,
+          equipment_model_id: 2,
+          owner_organization_id: null,
+        }),
+      ).not.toThrow();
+      // HISTORICAL_CASE 报告按库约束必须 repair_request_id IS NULL：
+      // 该列仍是归属锚点，必须显式登记为 null，不能省略
+      expect(() =>
+        ledger.registerCreated('maintenance_report', 83, {
+          owner_organization_id: 1,
+          source_type: 'HISTORICAL_CASE',
+          repair_request_id: null,
+          created_by_account_id: 1,
+          maintenance_engineer_account_id: 1,
+        }),
+      ).not.toThrow();
+      expect(() =>
+        ledger.registerCreated('maintenance_report', 84, {
+          owner_organization_id: 1,
+          source_type: 'HISTORICAL_CASE',
+          repair_request_id: undefined,
+          created_by_account_id: 1,
+          maintenance_engineer_account_id: 1,
+        }),
+      ).toThrow(/undefined/);
+      expect(() =>
+        ledger.registerCreated('maintenance_report', 79, {
+          owner_organization_id: null,
+          source_type: 'WORK_ORDER_SUMMARY',
+          repair_request_id: 3,
+          created_by_account_id: 1,
+          maintenance_engineer_account_id: 1,
+        }),
+      ).toThrow(/不得为空/);
+      expect(() =>
+        ledger.registerCreated('equipment_model', 80, { model_code: undefined }),
+      ).toThrow(/undefined/);
+      expect(ledger.size).toBe(2);
+    });
+
+    it('同键相同事实幂等；同键不同事实拒绝并保留原登记', () => {
+      const ledger = new OwnedFixtureLedger(`${ROUND_TAG}-CONFLICT`);
+      ledger.registerCreated('equipment_model', 81, { model_code: 'S1-A', enabled: 1 });
+      // 相同事实重复登记保持幂等
+      ledger.registerCreated('equipment_model', 81, { model_code: 'S1-A', enabled: 1 });
+      expect(ledger.size).toBe(1);
+
+      expect(() =>
+        ledger.registerCreated('equipment_model', 81, { model_code: 'S1-B', enabled: 1 }),
+      ).toThrow(/登记冲突/);
+      expect(ledger.list()).toHaveLength(1);
+      expect(ledger.list()[0].expected).toMatchObject({ model_code: 'S1-A', enabled: 1 });
+    });
+
+    it('直接传 rows：同键事实冲突拒绝且零 SQL', async () => {
+      const harness = createFakeDataSource({
+        rows: [{ table: 'equipment_model', values: { id: 82, model_code: 'S1-R', enabled: 1 } }],
+      });
+      await expect(
+        runOwnedFixtureCleanup({
+          dataSource: harness.dataSource,
+          rows: [
+            singleRow('equipment_model', 82, { model_code: 'S1-R', enabled: 1 }),
+            singleRow('equipment_model', 82, { model_code: 'S1-R', enabled: 0 }),
+          ],
+        }),
+      ).rejects.toThrow(/登记冲突/);
+      expect(harness.calls).toHaveLength(0);
+    });
+
+    it('归属锚点不可通过预期变更改写', async () => {
+      const harness = createFakeDataSource({
+        rows: [{ table: 'equipment_model', values: { id: 91, model_code: 'S1-KEEP', enabled: 1 } }],
+      });
+      const ledger = new OwnedFixtureLedger(`${ROUND_TAG}-IMMUTABLE`);
+      ledger.registerCreated('equipment_model', 91, { model_code: 'S1-KEEP', enabled: 1 });
+      await expect(
+        ledger.applyExpectedChange(harness.dataSource.query, 'equipment_model', 91, {
+          model_code: 'S1-CHANGED',
+        }),
+      ).rejects.toThrow(/归属字段/);
+      expect(ledger.list()[0].expected).toMatchObject({ model_code: 'S1-KEEP' });
+    });
+
+    it('待核验记录证据不足：解析被拒绝且记录仍可追踪', async () => {
+      const resolveQuery = jest.fn().mockResolvedValue([{ id: 95 }]);
+      const ledger = new OwnedFixtureLedger(`${ROUND_TAG}-PENDING`);
+      ledger.registerPending(
+        'equipment_model',
+        { model_code: 'S1-PENDING' },
+        { model_name: 'pending', enabled: 1 },
+      );
+      await expect(
+        ledger.resolvePending(resolveQuery, 'equipment_model', { model_code: 'S1-PENDING' }),
+      ).rejects.toThrow(/归属字段/);
+      expect(ledger.size).toBe(0);
+      expect(ledger.pendingRows()).toHaveLength(1);
+    });
+
+    it('待核验自然键命中多行：拒绝解析且不认领任一行', async () => {
+      // 替身按 SQL 的 LIMIT 截断，复现真实数据库中「LIMIT 1 只返回一条」的歧义场景
+      const ambiguousQuery = jest.fn((sql: string) => {
+        const matched = [{ id: 96 }, { id: 97 }];
+        const limit = /LIMIT\s+(\d+)/i.exec(sql);
+        return Promise.resolve(limit ? matched.slice(0, Number(limit[1])) : matched);
+      });
+      const ledger = new OwnedFixtureLedger(`${ROUND_TAG}-AMBIGUOUS`);
+      ledger.registerPending(
+        'equipment_model',
+        { model_code: 'S1-DUP' },
+        { model_code: 'S1-DUP', model_name: 'dup', enabled: 1 },
+      );
+      await expect(
+        ledger.resolvePending(ambiguousQuery, 'equipment_model', { model_code: 'S1-DUP' }),
+      ).rejects.toThrow(/未唯一命中/);
+      expect(ledger.size).toBe(0);
+      expect(ledger.pendingRows()).toHaveLength(1);
+    });
+  });
+
+  describe('入向引用预检（SQL 替身）', () => {
+    useFakeAllowedDatabase();
+
+    const foreignKey = (config: FakeForeignKey): FakeForeignKey => config;
+
+    /** 拒绝路径的共用断言：零 DELETE、零 UPDATE，且不留 COMMIT */
+    const expectNoDestructiveCalls = (harness: FakeHarness): void => {
+      expect(harness.deleteCalls).toHaveLength(0);
+      expect(harness.calls.some((call) => /^UPDATE /.test(call))).toBe(false);
+      expect(harness.calls.some((call) => /^DELETE /.test(call))).toBe(false);
+      expect(harness.calls).not.toContain('COMMIT');
+    };
+
+    it('调用方遗漏守卫：账本外子行引用目标时拒绝，零 DELETE', async () => {
+      const requestRow = singleRow('repair_request', 11, {
+        request_no: 'S2-R11',
+        customer_account_id: 901,
+        equipment_model_id: 902,
+        owner_organization_id: null,
+      });
+      const harness = createFakeDataSource({
+        rows: [
+          {
+            table: 'repair_request',
+            values: {
+              id: 11,
+              request_no: 'S2-R11',
+              customer_account_id: 901,
+              equipment_model_id: 902,
+              owner_organization_id: null,
+            },
+          },
+          {
+            table: 'maintenance_report',
+            values: { id: 21, repair_request_id: 11, owner_organization_id: null },
+          },
+        ],
+        inboundForeignKeys: [
+          foreignKey({
+            constraintName: 'fk_maintenance_report_request',
+            childTable: 'maintenance_report',
+            childColumns: ['repair_request_id'],
+            parentTable: 'repair_request',
+            parentColumns: ['id'],
+          }),
+        ],
+      });
+
+      // 未传 referenceGuards：必需核验仍须从目标库外键发现账本外引用
+      await expect(
+        runOwnedFixtureCleanup({ dataSource: harness.dataSource, rows: [requestRow] }),
+      ).rejects.toThrow(/入向引用存在账本外记录.*maintenance_report\(id=21\)/);
+      expect(harness.deleteCalls).toHaveLength(0);
+      expect(harness.calls.some((call) => call.includes('KEY_COLUMN_USAGE'))).toBe(true);
+    });
+
+    it('复合外键整组列匹配：单列相同不算引用，整组相同才拒绝', async () => {
+      const versionRow = singleRow('maintenance_report_version', 31, {
+        report_id: 41,
+        version_no: 1,
+        submitted_by_account_id: 903,
+        change_kind: 'SUBMIT',
+      });
+      const metadata = [
+        foreignKey({
+          constraintName: 'fk_version_attachment_version',
+          childTable: 'maintenance_report_version_attachment',
+          childColumns: ['version_id', 'report_id'],
+          parentTable: 'maintenance_report_version',
+          parentColumns: ['id', 'report_id'],
+        }),
+      ];
+      const versionValues = {
+        id: 31,
+        report_id: 41,
+        version_no: 1,
+        submitted_by_account_id: 903,
+        change_kind: 'SUBMIT',
+      };
+
+      // 只有 version_id 相同、report_id 不同：不构成复合引用，正常清理
+      const mismatched = createFakeDataSource({
+        rows: [
+          { table: 'maintenance_report_version', values: versionValues },
+          {
+            table: 'maintenance_report_version_attachment',
+            values: { version_id: 31, attachment_id: 51, report_id: 999 },
+          },
+        ],
+        inboundForeignKeys: metadata,
+      });
+      const matched = await runOwnedFixtureCleanup({
+        dataSource: mismatched.dataSource,
+        rows: [versionRow],
+      });
+      expect(matched.deletedRows).toBe(1);
+      expect(mismatched.deleteCalls).toHaveLength(1);
+
+      // 整组列相同：账本外子行成立，拒绝且零 DELETE
+      const exact = createFakeDataSource({
+        rows: [
+          { table: 'maintenance_report_version', values: versionValues },
+          {
+            table: 'maintenance_report_version_attachment',
+            values: { version_id: 31, attachment_id: 51, report_id: 41 },
+          },
+        ],
+        inboundForeignKeys: metadata,
+      });
+      await expect(
+        runOwnedFixtureCleanup({ dataSource: exact.dataSource, rows: [versionRow] }),
+      ).rejects.toThrow(/入向引用存在账本外记录/);
+      expect(exact.deleteCalls).toHaveLength(0);
+    });
+
+    it('正常同库关系：引用方 schema 与已核对目标库一致时仍按闭包清理', async () => {
+      const harness = createFakeDataSource({
+        rows: [{ table: 'equipment_model', values: { id: 91, model_code: 'S3-SAME', enabled: 1 } }],
+        inboundForeignKeys: [
+          foreignKey({
+            constraintName: 'fk_report_model',
+            childSchema: FAKE_DATABASE,
+            childTable: 'maintenance_report',
+            childColumns: ['equipment_model_id'],
+            parentTable: 'equipment_model',
+            parentColumns: ['id'],
+          }),
+        ],
+      });
+      const result = await runOwnedFixtureCleanup({
+        dataSource: harness.dataSource,
+        rows: [singleRow('equipment_model', 91, { model_code: 'S3-SAME', enabled: 1 })],
+      });
+      expect(result.deletedRows).toBe(1);
+      expect(harness.deleteCalls).toHaveLength(1);
+    });
+
+    it('跨库同名子表：引用方属其他 schema 时整批拒绝，不查询当前库同名表', async () => {
+      const harness = createFakeDataSource({
+        rows: [
+          {
+            table: 'maintenance_report_step',
+            values: { id: 61, report_id: 41, step_no: 1 },
+          },
+          // 当前库同名表内的无关行：旧实现会把它当引用方表查询并据此放行
+          { table: 'maintenance_report_step', values: { id: 62, step_ref: 999 } },
+        ],
+        inboundForeignKeys: [
+          foreignKey({
+            constraintName: 'fk_cross_db_step',
+            childSchema: 'other_e2e',
+            childTable: 'maintenance_report_step',
+            childColumns: ['step_ref'],
+            parentTable: 'maintenance_report_step',
+            parentColumns: ['id'],
+          }),
+        ],
+      });
+
+      await expect(
+        runOwnedFixtureCleanup({
+          dataSource: harness.dataSource,
+          rows: [singleRow('maintenance_report_step', 61, { report_id: 41, step_no: 1 })],
+        }),
+      ).rejects.toThrow(/其他 schema/);
+      expectNoDestructiveCalls(harness);
+      expect(
+        harness.calls.some((call) =>
+          /^SELECT \* FROM `maintenance_report_step` WHERE `step_ref`/.test(call),
+        ),
+      ).toBe(false);
+    });
+
+    it('跨 schema 同名子表与同名约束：保持分组边界，不以合并后的列组放行', async () => {
+      const harness = createFakeDataSource({
+        rows: [
+          { table: 'equipment_model', values: { id: 93, model_code: 'S3-MERGE', enabled: 1 } },
+        ],
+        inboundForeignKeys: [
+          foreignKey({
+            constraintName: 'fk_same_name',
+            childSchema: FAKE_DATABASE,
+            childTable: 'maintenance_report',
+            childColumns: ['equipment_model_id'],
+            parentTable: 'equipment_model',
+            parentColumns: ['id'],
+          }),
+          foreignKey({
+            constraintName: 'fk_same_name',
+            childSchema: 'other_e2e',
+            childTable: 'maintenance_report',
+            childColumns: ['other_model_id'],
+            parentTable: 'equipment_model',
+            parentColumns: ['id'],
+          }),
+        ],
+      });
+
+      await expect(
+        runOwnedFixtureCleanup({
+          dataSource: harness.dataSource,
+          rows: [singleRow('equipment_model', 93, { model_code: 'S3-MERGE', enabled: 1 })],
+        }),
+      ).rejects.toThrow(/其他 schema/);
+      expectNoDestructiveCalls(harness);
+    });
+
+    it('缺少引用方 schema：不默认为同库，失败关闭且零写入', async () => {
+      const harness = createFakeDataSource({
+        rows: [
+          { table: 'equipment_model', values: { id: 92, model_code: 'S3-NOSCHEMA', enabled: 1 } },
+        ],
+        inboundForeignKeys: [
+          foreignKey({
+            constraintName: 'fk_missing_schema',
+            childSchema: null,
+            childTable: 'maintenance_report',
+            childColumns: ['equipment_model_id'],
+            parentTable: 'equipment_model',
+            parentColumns: ['id'],
+          }),
+        ],
+      });
+
+      await expect(
+        runOwnedFixtureCleanup({
+          dataSource: harness.dataSource,
+          rows: [singleRow('equipment_model', 92, { model_code: 'S3-NOSCHEMA', enabled: 1 })],
+        }),
+      ).rejects.toThrow(/元数据不完整/);
+      expectNoDestructiveCalls(harness);
+    });
+
+    it('元数据读取失败：拒绝清理，零 DELETE', async () => {
+      const harness = createFakeDataSource({
+        rows: [{ table: 'equipment_model', values: { id: 81, model_code: 'S2-META', enabled: 1 } }],
+        failInboundMetadata: true,
+      });
+      await expect(
+        runOwnedFixtureCleanup({
+          dataSource: harness.dataSource,
+          rows: [singleRow('equipment_model', 81, { model_code: 'S2-META', enabled: 1 })],
+        }),
+      ).rejects.toThrow(/元数据读取失败/);
+      expect(harness.deleteCalls).toHaveLength(0);
+    });
+
+    it('不支持的删除规则：即使没有子行也在写入前拒绝', async () => {
+      const harness = createFakeDataSource({
+        rows: [
+          { table: 'equipment_model', values: { id: 82, model_code: 'S2-CASCADE', enabled: 1 } },
+        ],
+        inboundForeignKeys: [
+          foreignKey({
+            constraintName: 'fk_cascade_model',
+            childTable: 'maintenance_report',
+            childColumns: ['equipment_model_id'],
+            parentTable: 'equipment_model',
+            parentColumns: ['id'],
+            deleteRule: 'CASCADE',
+          }),
+        ],
+      });
+      await expect(
+        runOwnedFixtureCleanup({
+          dataSource: harness.dataSource,
+          rows: [singleRow('equipment_model', 82, { model_code: 'S2-CASCADE', enabled: 1 })],
+        }),
+      ).rejects.toThrow(/不支持的入向外键删除规则/);
+      expect(harness.deleteCalls).toHaveLength(0);
+    });
+
+    it('无法用已锁定行评估关系：失败关闭且零 DELETE', async () => {
+      const harness = createFakeDataSource({
+        rows: [{ table: 'maintenance_report_step', values: { id: 61, report_id: 41, step_no: 1 } }],
+        inboundForeignKeys: [
+          foreignKey({
+            constraintName: 'fk_fault_step',
+            childTable: 'maintenance_report_fault',
+            childColumns: ['report_id', 'step_code'],
+            parentTable: 'maintenance_report_step',
+            parentColumns: ['report_id', 'step_code'],
+          }),
+        ],
+      });
+      await expect(
+        runOwnedFixtureCleanup({
+          dataSource: harness.dataSource,
+          rows: [singleRow('maintenance_report_step', 61, { report_id: 41, step_no: 1 })],
+        }),
+      ).rejects.toThrow(/无法评估入向外键/);
+      expect(harness.deleteCalls).toHaveLength(0);
+    });
+
+    it('删除顺序不成立：账本内子行排在父行之后时拒绝', async () => {
+      const harness = createFakeDataSource({
+        rows: [
+          {
+            table: 'maintenance_report_attachment',
+            values: {
+              id: 51,
+              report_id: 41,
+              uploaded_by_account_id: 904,
+              storage_reference: 's2/attachment.txt',
+              original_filename: 'attachment.txt',
+            },
+          },
+          {
+            table: 'repair_request',
+            values: {
+              id: 71,
+              request_no: 'S2-R71',
+              customer_account_id: 901,
+              equipment_model_id: 902,
+              owner_organization_id: null,
+              maintenance_attachment_id: 51,
+            },
+          },
+        ],
+        inboundForeignKeys: [
+          foreignKey({
+            constraintName: 'fk_request_attachment',
+            childTable: 'repair_request',
+            childColumns: ['maintenance_attachment_id'],
+            parentTable: 'maintenance_report_attachment',
+            parentColumns: ['id'],
+          }),
+        ],
+      });
+      await expect(
+        runOwnedFixtureCleanup({
+          dataSource: harness.dataSource,
+          rows: [
+            singleRow('maintenance_report_attachment', 51, {
+              report_id: 41,
+              uploaded_by_account_id: 904,
+              storage_reference: 's2/attachment.txt',
+              original_filename: 'attachment.txt',
+            }),
+            singleRow('repair_request', 71, {
+              request_no: 'S2-R71',
+              customer_account_id: 901,
+              equipment_model_id: 902,
+              owner_organization_id: null,
+            }),
+          ],
+        }),
+      ).rejects.toThrow(/删除顺序不成立/);
+      expect(harness.deleteCalls).toHaveLength(0);
+    });
+
+    it('正常闭包：账本内子行先删、父行后删', async () => {
+      const harness = createFakeDataSource({
+        rows: [
+          {
+            table: 'maintenance_report_attachment',
+            values: {
+              id: 52,
+              report_id: 42,
+              uploaded_by_account_id: 904,
+              storage_reference: 's2/own.txt',
+              original_filename: 'own.txt',
+            },
+          },
+          {
+            table: 'maintenance_report',
+            values: {
+              id: 42,
+              owner_organization_id: 900,
+              source_type: 'WORK_ORDER_SUMMARY',
+              repair_request_id: 11,
+              created_by_account_id: 905,
+              maintenance_engineer_account_id: 905,
+            },
+          },
+        ],
+        inboundForeignKeys: [
+          foreignKey({
+            constraintName: 'fk_attachment_report',
+            childTable: 'maintenance_report_attachment',
+            childColumns: ['report_id'],
+            parentTable: 'maintenance_report',
+            parentColumns: ['id'],
+          }),
+        ],
+      });
+      const result = await runOwnedFixtureCleanup({
+        dataSource: harness.dataSource,
+        rows: [
+          singleRow('maintenance_report_attachment', 52, {
+            report_id: 42,
+            uploaded_by_account_id: 904,
+            storage_reference: 's2/own.txt',
+            original_filename: 'own.txt',
+          }),
+          singleRow('maintenance_report', 42, {
+            owner_organization_id: 900,
+            source_type: 'WORK_ORDER_SUMMARY',
+            repair_request_id: 11,
+            created_by_account_id: 905,
+            maintenance_engineer_account_id: 905,
+          }),
+        ],
+      });
+      expect(result.deletedRows).toBe(2);
+      expect(harness.deleteCalls).toHaveLength(2);
+      expect(harness.deleteCalls[0].sql).toContain('maintenance_report_attachment');
+      expect(harness.deleteCalls[1].sql).toContain('`maintenance_report`');
+    });
+
+    it('多态审计目标引用：账本外侧写入前拒绝', async () => {
+      const harness = createFakeDataSource({
+        rows: [
+          { table: 'base_user_account', values: { id: 71, login_name: 's2-account' } },
+          {
+            table: 'management_audit_event',
+            values: {
+              event_id: 1,
+              actor_account_id: 999,
+              organization_id: 1,
+              target_type: 'ACCOUNT',
+              target_id: '71',
+            },
+          },
+        ],
+      });
+      await expect(
+        runOwnedFixtureCleanup({
+          dataSource: harness.dataSource,
+          rows: [singleRow('base_user_account', 71, { login_name: 's2-account' })],
+        }),
+      ).rejects.toThrow(/账本外多态引用/);
+      expect(harness.deleteCalls).toHaveLength(0);
+    });
+  });
+
   describe('清理事务收尾与故障注入（SQL 替身）', () => {
     useFakeAllowedDatabase();
     const cleanupRows = (): OwnedFixtureRow[] => [
-      singleRow('equipment_model', 1, { model_name: 'x', enabled: 1 }),
+      singleRow('equipment_model', 1, { model_code: 'P4-CODE', model_name: 'x', enabled: 1 }),
     ];
     const fixtureRows = (): FakeRow[] => [
-      { table: 'equipment_model', values: { id: 1, model_name: 'x', enabled: 1 } },
+      {
+        table: 'equipment_model',
+        values: { id: 1, model_code: 'P4-CODE', model_name: 'x', enabled: 1 },
+      },
     ];
 
     const catchCleanupError = async (harness: FakeHarness): Promise<Error> =>
@@ -1053,8 +2013,14 @@ describe('自有夹具登记与受保护清理（失败路径回归）', () => {
     it('并发部分成功：成功资源已登记，全部分支结束后才收尾', async () => {
       const harness = createFakeDataSource({
         rows: [
-          { table: 'equipment_model', values: { id: 51, model_name: '成功分支', enabled: 1 } },
-          { table: 'equipment_model', values: { id: 52, model_name: '失败分支', enabled: 1 } },
+          {
+            table: 'equipment_model',
+            values: { id: 51, model_code: 'P4-PARTIAL-51', model_name: '成功分支', enabled: 1 },
+          },
+          {
+            table: 'equipment_model',
+            values: { id: 52, model_code: 'P4-PARTIAL-52', model_name: '失败分支', enabled: 1 },
+          },
         ],
       });
       const ledger = new OwnedFixtureLedger(ROUND_TAG);
@@ -1062,6 +2028,7 @@ describe('自有夹具登记与受保护清理（失败路径回归）', () => {
         const settled = await Promise.allSettled([
           Promise.resolve().then(() => {
             ledger.registerCreated('equipment_model', 51, {
+              model_code: 'P4-PARTIAL-51',
               model_name: '成功分支',
               enabled: 1,
             });
@@ -1522,6 +2489,7 @@ describe('自有夹具登记与受保护清理（失败路径回归）', () => {
         request_no: 'P4_REF_REQUEST',
         customer_account_id: ACCOUNT_ID,
         equipment_model_id: modelId,
+        owner_organization_id: null,
         error_code: 'E-P4',
         fault_description: 'P4 外部引用',
         content_md: '# P4 外部引用',
@@ -1554,7 +2522,7 @@ describe('自有夹具登记与受保护清理（失败路径回归）', () => {
       );
     });
 
-    it('第二条删除失败：此前删除全部回滚，目标行仍在', async () => {
+    it('外部引用在预检阶段拒绝：零 UPDATE、零 DELETE，未进入删除阶段', async () => {
       const firstModelId = 9905010;
       const secondModelId = 9905011;
       const requestId = 9905012;
@@ -1562,6 +2530,82 @@ describe('自有夹具登记与受保护清理（失败路径回归）', () => {
         await assertFixtureIdsAvailable(dataSource, 'equipment_model', [modelId], ROUND_TAG);
       }
       await assertFixtureIdsAvailable(dataSource, 'repair_request', [requestId], ROUND_TAG);
+      await query(
+        `INSERT INTO equipment_model (id, model_code, model_name, enabled)
+         VALUES (${firstModelId}, 'P4-PRECHECK-A', 'P4 预检机型 A', 1)`,
+      );
+      await query(
+        `INSERT INTO equipment_model (id, model_code, model_name, enabled)
+         VALUES (${secondModelId}, 'P4-PRECHECK-B', 'P4 预检机型 B', 1)`,
+      );
+      register('equipment_model', firstModelId, {
+        model_code: 'P4-PRECHECK-A',
+        model_name: 'P4 预检机型 A',
+        enabled: 1,
+      });
+      register('equipment_model', secondModelId, {
+        model_code: 'P4-PRECHECK-B',
+        model_name: 'P4 预检机型 B',
+        enabled: 1,
+      });
+      // 账本外引用：旧行为靠第二笔 DELETE 撞外键才发现；现在必须在预检阶段拒绝
+      await query(
+        `INSERT INTO repair_request
+           (id, request_no, customer_account_id, equipment_model_id, error_code,
+            fault_description, content_md)
+         VALUES (${requestId}, 'P4_PRECHECK_REQUEST', ${ACCOUNT_ID}, ${secondModelId}, 'E-P4',
+                 'P4 预检引用', '# P4 预检引用')`,
+      );
+      register('repair_request', requestId, {
+        request_no: 'P4_PRECHECK_REQUEST',
+        customer_account_id: ACCOUNT_ID,
+        equipment_model_id: secondModelId,
+        owner_organization_id: null,
+        error_code: 'E-P4',
+        fault_description: 'P4 预检引用',
+        content_md: '# P4 预检引用',
+      });
+
+      const instrumented = instrumentCleanupDataSource(dataSource);
+      await expect(
+        runOwnedFixtureCleanup({
+          dataSource: instrumented.dataSource,
+          expectedDatabase: database,
+          rows: rowsOf([firstModelId, secondModelId]),
+        }),
+      ).rejects.toThrow(/入向引用存在账本外记录/);
+
+      // 预检拒绝：没有任何 DELETE/UPDATE 下发，也没有提交
+      expect(instrumented.deletes).toHaveLength(0);
+      expect(instrumented.statements.filter((sql) => /^DELETE /.test(sql))).toHaveLength(0);
+      expect(instrumented.statements.filter((sql) => /^UPDATE /.test(sql))).toHaveLength(0);
+      expect(instrumented.commitCalls()).toBe(0);
+      expect(instrumented.rollbackCalls()).toBe(1);
+
+      expect(
+        await query('SELECT id FROM equipment_model WHERE id = ?', [firstModelId]),
+      ).toHaveLength(1);
+      expect(
+        await query('SELECT id FROM equipment_model WHERE id = ?', [secondModelId]),
+      ).toHaveLength(1);
+
+      // 解除引用后方可按闭包清理
+      await cleanup([requestId]);
+      await cleanup([firstModelId, secondModelId]);
+      expect(
+        await query('SELECT id FROM equipment_model WHERE id = ?', [firstModelId]),
+      ).toHaveLength(0);
+      expect(
+        await query('SELECT id FROM equipment_model WHERE id = ?', [secondModelId]),
+      ).toHaveLength(0);
+    });
+
+    it('第二条 DELETE 注入失败：首条已命中后整批回滚，独立连接读回两行仍在', async () => {
+      const firstModelId = 9905015;
+      const secondModelId = 9905016;
+      for (const modelId of [firstModelId, secondModelId]) {
+        await assertFixtureIdsAvailable(dataSource, 'equipment_model', [modelId], ROUND_TAG);
+      }
       await query(
         `INSERT INTO equipment_model (id, model_code, model_name, enabled)
          VALUES (${firstModelId}, 'P4-ROLLBACK-A', 'P4 回滚机型 A', 1)`,
@@ -1580,32 +2624,43 @@ describe('自有夹具登记与受保护清理（失败路径回归）', () => {
         model_name: 'P4 回滚机型 B',
         enabled: 1,
       });
-      // 未登记的外部引用使第二笔机型删除触发外键失败；引用行单独登记以便收尾
-      await query(
-        `INSERT INTO repair_request
-           (id, request_no, customer_account_id, equipment_model_id, error_code,
-            fault_description, content_md)
-         VALUES (${requestId}, 'P4_ROLLBACK_REQUEST', ${ACCOUNT_ID}, ${secondModelId}, 'E-P4',
-                 'P4 回滚引用', '# P4 回滚引用')`,
-      );
-      register('repair_request', requestId, {
-        request_no: 'P4_ROLLBACK_REQUEST',
-        customer_account_id: ACCOUNT_ID,
-        equipment_model_id: secondModelId,
-        error_code: 'E-P4',
-        fault_description: 'P4 回滚引用',
-        content_md: '# P4 回滚引用',
+
+      // 两行都能通过预检：没有外部引用，失败只来自第二轮 DELETE 的注入
+      const instrumented = instrumentCleanupDataSource(dataSource, {
+        failOnDeleteOrdinal: 2,
+        failMessage: '注入故障：第二条 DELETE 失败',
       });
+      await expect(
+        runOwnedFixtureCleanup({
+          dataSource: instrumented.dataSource,
+          expectedDatabase: database,
+          rows: rowsOf([firstModelId, secondModelId]),
+        }),
+      ).rejects.toThrow(/清理失败.*第二条 DELETE 失败/);
 
-      await expect(cleanup([firstModelId, secondModelId])).rejects.toThrow(/清理失败/);
-      expect(
-        await query('SELECT id FROM equipment_model WHERE id = ?', [firstModelId]),
-      ).toHaveLength(1);
-      expect(
-        await query('SELECT id FROM equipment_model WHERE id = ?', [secondModelId]),
-      ).toHaveLength(1);
+      // 第一条 DELETE 已真正命中一行，第二条未下发，事务回滚且没有提交
+      expect(instrumented.deletes).toHaveLength(1);
+      expect(instrumented.deletes[0].affectedRows).toBe(1);
+      expect(instrumented.commitCalls()).toBe(0);
+      expect(instrumented.rollbackCalls()).toBe(1);
 
-      await cleanup([requestId]);
+      const cleanupConnectionId = instrumented.connectionId();
+      expect(cleanupConnectionId).not.toBeNull();
+
+      const observer = await openIndependentDataSource();
+      try {
+        const observerConnectionId = await readConnectionId(observer);
+        expect(observerConnectionId).not.toBe(cleanupConnectionId);
+        const rows = await observer.query<Array<{ id: number }>>(
+          'SELECT id FROM equipment_model WHERE id IN (?, ?)',
+          [firstModelId, secondModelId],
+        );
+        expect(rows).toHaveLength(2);
+      } finally {
+        await observer.destroy();
+      }
+
+      // 回滚后数据完整，仍可按正常路径清理
       await cleanup([firstModelId, secondModelId]);
       expect(
         await query('SELECT id FROM equipment_model WHERE id = ?', [firstModelId]),
@@ -1613,6 +2668,298 @@ describe('自有夹具登记与受保护清理（失败路径回归）', () => {
       expect(
         await query('SELECT id FROM equipment_model WHERE id = ?', [secondModelId]),
       ).toHaveLength(0);
+    });
+
+    it('真实复合外键：单列相同不算引用，整组相同才拒绝且零 DELETE', async () => {
+      const organizationId = 9905020;
+      const modelId = 9905021;
+      const keepRequestId = 9905022;
+      const deleteRequestId = 9905023;
+      await assertFixtureIdsAvailable(dataSource, 'organization', [organizationId], ROUND_TAG);
+      await assertFixtureIdsAvailable(dataSource, 'equipment_model', [modelId], ROUND_TAG);
+      for (const requestId of [keepRequestId, deleteRequestId]) {
+        await assertFixtureIdsAvailable(dataSource, 'repair_request', [requestId], ROUND_TAG);
+      }
+      await query(
+        `INSERT INTO organization (id, organization_code, name, kind, status)
+         VALUES (${organizationId}, 'P4-COMPOSITE-ORG', 'P4 复合外键组织', 'CLIENT', 'ACTIVE')`,
+      );
+      register('organization', organizationId, {
+        organization_code: 'P4-COMPOSITE-ORG',
+        name: 'P4 复合外键组织',
+        kind: 'CLIENT',
+        status: 'ACTIVE',
+      });
+      await query(
+        `INSERT INTO equipment_model (id, model_code, model_name, enabled)
+         VALUES (${modelId}, 'P4-COMPOSITE-MODEL', 'P4 复合外键机型', 1)`,
+      );
+      register('equipment_model', modelId, {
+        model_code: 'P4-COMPOSITE-MODEL',
+        model_name: 'P4 复合外键机型',
+        enabled: 1,
+      });
+      for (const [requestId, requestNo] of [
+        [keepRequestId, 'P4_COMPOSITE_KEEP'],
+        [deleteRequestId, 'P4_COMPOSITE_DELETE'],
+      ] as const) {
+        await query(
+          `INSERT INTO repair_request
+             (id, request_no, customer_account_id, equipment_model_id, owner_organization_id,
+              error_code, fault_description, content_md)
+           VALUES (${requestId}, '${requestNo}', ${ACCOUNT_ID}, ${modelId}, ${organizationId},
+                   'E-P4', 'P4 复合外键引用', '# P4 复合外键引用')`,
+        );
+        register('repair_request', requestId, {
+          request_no: requestNo,
+          customer_account_id: ACCOUNT_ID,
+          equipment_model_id: modelId,
+          owner_organization_id: organizationId,
+          error_code: 'E-P4',
+          fault_description: 'P4 复合外键引用',
+          content_md: '# P4 复合外键引用',
+        });
+      }
+
+      // 真实复合外键：repair_request 的 (id, owner_organization_id) 唯一键
+      await query(
+        `CREATE TABLE \`e2e_s4_composite_ref\` (
+           \`id\` int NOT NULL,
+           \`request_id\` int NOT NULL,
+           \`owner_organization_id\` int NOT NULL,
+           \`note\` varchar(32) NOT NULL,
+           PRIMARY KEY (\`id\`),
+           CONSTRAINT \`fk_e2e_s4_composite_ref\`
+             FOREIGN KEY (\`request_id\`, \`owner_organization_id\`)
+             REFERENCES \`repair_request\` (\`id\`, \`owner_organization_id\`)
+             ON DELETE RESTRICT ON UPDATE RESTRICT
+         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`,
+      );
+      try {
+        await query(
+          `INSERT INTO \`e2e_s4_composite_ref\` (id, request_id, owner_organization_id, note)
+           VALUES (1, ?, ?, 'composite')`,
+          [keepRequestId, organizationId],
+        );
+        const metadata = await query<{ total: number | string }>(
+          `SELECT COUNT(*) AS total FROM information_schema.KEY_COLUMN_USAGE
+            WHERE CONSTRAINT_SCHEMA = DATABASE()
+              AND CONSTRAINT_NAME = 'fk_e2e_s4_composite_ref'`,
+        );
+        expect(Number(metadata[0]?.total ?? 0)).toBe(2);
+
+        // 同组织、不同 id：只有组织列相同，不构成整组引用
+        await cleanup([deleteRequestId]);
+        expect(
+          await query('SELECT id FROM repair_request WHERE id = ?', [deleteRequestId]),
+        ).toHaveLength(0);
+
+        // 整组列相同：预检拒绝，零 DELETE
+        const instrumented = instrumentCleanupDataSource(dataSource);
+        await expect(
+          runOwnedFixtureCleanup({
+            dataSource: instrumented.dataSource,
+            expectedDatabase: database,
+            rows: rowsOf([keepRequestId]),
+          }),
+        ).rejects.toThrow(/入向引用存在账本外记录/);
+        expect(instrumented.deletes).toHaveLength(0);
+        expect(instrumented.statements.filter((sql) => /^UPDATE /.test(sql))).toHaveLength(0);
+      } finally {
+        await query('DROP TABLE IF EXISTS `e2e_s4_composite_ref`');
+      }
+
+      await cleanup([keepRequestId]);
+      await cleanup([modelId, organizationId]);
+    });
+
+    it('跨 schema 引用：拒绝整批清理，且不查询当前库同名表', async () => {
+      const crossSchema = (process.env[CROSS_SCHEMA_ENV] ?? '').trim();
+      if (crossSchema.length === 0) {
+        throw new Error(`跨 schema 用例缺少 ${CROSS_SCHEMA_ENV}，失败关闭`);
+      }
+      assertCrossSchemaName(crossSchema, database);
+      const schemas = await query<{ total: number | string }>(
+        'SELECT COUNT(*) AS total FROM information_schema.SCHEMATA WHERE SCHEMA_NAME = ?',
+        [crossSchema],
+      );
+      if (Number(schemas[0]?.total ?? 0) !== 1) {
+        throw new Error(`跨 schema 用例拒绝执行：专用 schema ${crossSchema} 不存在`);
+      }
+
+      const modelId = 9905030;
+      await assertFixtureIdsAvailable(dataSource, 'equipment_model', [modelId], ROUND_TAG);
+      await query(
+        `INSERT INTO equipment_model (id, model_code, model_name, enabled)
+         VALUES (${modelId}, 'P4-CROSS-SCHEMA', 'P4 跨 schema 机型', 1)`,
+      );
+      register('equipment_model', modelId, {
+        model_code: 'P4-CROSS-SCHEMA',
+        model_name: 'P4 跨 schema 机型',
+        enabled: 1,
+      });
+
+      // 当前库同名表：若实现丢掉 schema，就会错误地把它当作实际引用方来查询
+      await query(
+        `CREATE TABLE \`e2e_s4_cross_ref\` (
+           \`id\` int NOT NULL,
+           \`model_id\` int NOT NULL,
+           PRIMARY KEY (\`id\`)
+         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`,
+      );
+      await query(`INSERT INTO \`e2e_s4_cross_ref\` (id, model_id) VALUES (1, 999999)`);
+      await query(
+        `CREATE TABLE \`${crossSchema}\`.\`e2e_s4_cross_ref\` (
+           \`id\` int NOT NULL,
+           \`model_id\` int NOT NULL,
+           PRIMARY KEY (\`id\`),
+           CONSTRAINT \`fk_e2e_s4_cross_ref\`
+             FOREIGN KEY (\`model_id\`) REFERENCES \`${database}\`.\`equipment_model\` (\`id\`)
+             ON DELETE RESTRICT ON UPDATE RESTRICT
+         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`,
+      );
+      try {
+        await query(
+          `INSERT INTO \`${crossSchema}\`.\`e2e_s4_cross_ref\` (id, model_id) VALUES (1, ?)`,
+          [modelId],
+        );
+        // 元数据必须对当前连接可见，否则拒绝继续（不能把不可见当成无引用）
+        const metadata = await query<{ total: number | string }>(
+          `SELECT COUNT(*) AS total FROM information_schema.KEY_COLUMN_USAGE
+            WHERE TABLE_SCHEMA = ? AND CONSTRAINT_NAME = 'fk_e2e_s4_cross_ref'`,
+          [crossSchema],
+        );
+        if (Number(metadata[0]?.total ?? 0) === 0) {
+          throw new Error(`跨 schema 外键元数据不可见：${crossSchema}.e2e_s4_cross_ref`);
+        }
+
+        const instrumented = instrumentCleanupDataSource(dataSource);
+        await expect(
+          runOwnedFixtureCleanup({
+            dataSource: instrumented.dataSource,
+            expectedDatabase: database,
+            rows: rowsOf([modelId]),
+          }),
+        ).rejects.toThrow(/其他 schema/);
+        expect(instrumented.deletes).toHaveLength(0);
+        expect(instrumented.statements.filter((sql) => /^UPDATE /.test(sql))).toHaveLength(0);
+        expect(
+          instrumented.statements.some((sql) => /^SELECT \* FROM `e2e_s4_cross_ref`/.test(sql)),
+        ).toBe(false);
+        expect(await query('SELECT id FROM equipment_model WHERE id = ?', [modelId])).toHaveLength(
+          1,
+        );
+      } finally {
+        await query(`DROP TABLE IF EXISTS \`${crossSchema}\`.\`e2e_s4_cross_ref\``);
+        await query('DROP TABLE IF EXISTS `e2e_s4_cross_ref`');
+      }
+
+      await cleanup([modelId]);
+    });
+
+    it('并发插入：预检锁阻止删除前新增引用，插入在提交后失败', async () => {
+      const modelId = 9905040;
+      await assertFixtureIdsAvailable(dataSource, 'equipment_model', [modelId], ROUND_TAG);
+      await query(
+        `INSERT INTO equipment_model (id, model_code, model_name, enabled)
+         VALUES (${modelId}, 'P4-CONCURRENT', 'P4 并发机型', 1)`,
+      );
+      register('equipment_model', modelId, {
+        model_code: 'P4-CONCURRENT',
+        model_name: 'P4 并发机型',
+        enabled: 1,
+      });
+      await query(
+        `CREATE TABLE \`e2e_s4_concurrent_ref\` (
+           \`id\` int NOT NULL,
+           \`model_id\` int NOT NULL,
+           PRIMARY KEY (\`id\`),
+           CONSTRAINT \`fk_e2e_s4_concurrent_ref\`
+             FOREIGN KEY (\`model_id\`) REFERENCES \`equipment_model\` (\`id\`)
+             ON DELETE RESTRICT ON UPDATE RESTRICT
+         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`,
+      );
+
+      const observer = await openIndependentDataSource();
+      const insertRunner = observer.createQueryRunner();
+      let cleanupPromise: ReturnType<typeof runOwnedFixtureCleanup> | null = null;
+      let releaseDelete: () => void = () => undefined;
+      try {
+        await insertRunner.connect();
+        const insertConnectionId = String(
+          (
+            (await insertRunner.query('SELECT CONNECTION_ID() AS connection_id')) as Array<{
+              connection_id: number | string;
+            }>
+          )[0]?.connection_id ?? '',
+        );
+        expect(insertConnectionId).not.toBe('');
+
+        let signalPrecheck: () => void = () => undefined;
+        const precheckReached = new Promise<void>((resolve) => {
+          signalPrecheck = resolve;
+        });
+        const deleteReleased = new Promise<void>((resolve) => {
+          releaseDelete = resolve;
+        });
+
+        const instrumented = instrumentCleanupDataSource(dataSource, {
+          beforeDelete: async (ordinal) => {
+            if (ordinal !== 1) return;
+            signalPrecheck();
+            await deleteReleased;
+          },
+        });
+
+        cleanupPromise = runOwnedFixtureCleanup({
+          dataSource: instrumented.dataSource,
+          expectedDatabase: database,
+          rows: rowsOf([modelId]),
+        });
+
+        // 屏障：预检完成、锁已持有后再让并发插入进入锁等待
+        await precheckReached;
+        expect(instrumented.deletes).toHaveLength(0);
+
+        const insertSettled = insertRunner
+          .query('INSERT INTO `e2e_s4_concurrent_ref` (id, model_id) VALUES (1, ?)', [modelId])
+          .then(
+            () => null,
+            (error: unknown) => error,
+          );
+
+        // 只有观测到插入真实进入锁等待后才放行删除
+        await waitForLockWait(insertConnectionId, (sql, parameters) => query(sql, parameters));
+        releaseDelete();
+
+        const result = await cleanupPromise;
+        expect(result.deletedRows).toBe(1);
+
+        const insertError = (await insertSettled) as { errno?: number; sqlMessage?: string } | null;
+        expect(insertError).not.toBeNull();
+        // 1216 与 1452 同为子行外键校验失败（ER_NO_REFERENCED_ROW / _2）
+        expect([1216, 1452]).toContain(insertError?.errno);
+        expect(insertError?.sqlMessage ?? '').toMatch(/foreign key constraint/i);
+
+        const residue = await query('SELECT id FROM `e2e_s4_concurrent_ref` WHERE id = 1');
+        expect(residue).toHaveLength(0);
+        expect(await query('SELECT id FROM equipment_model WHERE id = ?', [modelId])).toHaveLength(
+          0,
+        );
+      } finally {
+        // 断言失败也要放行并收回清理事务，避免挂起连接
+        releaseDelete();
+        if (cleanupPromise !== null) {
+          await cleanupPromise.catch(() => undefined);
+        }
+        await insertRunner.release();
+        await observer.destroy();
+        await query('DROP TABLE IF EXISTS `e2e_s4_concurrent_ref`');
+        const modelRow = rowsOf([modelId])[0];
+        if (modelRow !== undefined && (await rowExists(modelRow))) {
+          await cleanup([modelId]);
+        }
+      }
     });
 
     it('真实固定 ID 碰撞：拒绝创建并保留原数据', async () => {
@@ -1631,6 +2978,408 @@ describe('自有夹具登记与受保护清理（失败路径回归）', () => {
       ).rejects.toThrow(/固定 ID 已被占用/);
       expect(await query('SELECT id FROM equipment_model WHERE id = ?', [modelId])).toHaveLength(1);
       await cleanup([modelId]);
+    });
+  });
+
+  describe('范围锁行窄范围收尾（SQL 替身）', () => {
+    useFakeAllowedDatabase();
+
+    const LOCK_INSTALLATION = '5e9fb387-f37f-11f1-bba7-eeee73efc98d';
+    const LOCK_ORG_ID = 9904950;
+    const LOCK_ROW_ID = '7';
+    const LOCK_SCOPE = { installationId: LOCK_INSTALLATION, organizationId: LOCK_ORG_ID };
+
+    const orgRow = (): OwnedFixtureRow =>
+      singleRow('organization', LOCK_ORG_ID, { organization_code: 'P4-LOCK-ORG', kind: 'CLIENT' });
+
+    const lockHarness = (
+      overrides: Partial<FakeConfig> & { lockRowId?: string } = {},
+    ): FakeHarness =>
+      createFakeDataSource({
+        configuredDatabase: 'lithography_e2e',
+        actualDatabase: 'lithography_e2e',
+        rows: [
+          {
+            table: 'organization',
+            values: { id: LOCK_ORG_ID, organization_code: 'P4-LOCK-ORG', kind: 'CLIENT' },
+          },
+          {
+            table: 'local_write_scope_lock',
+            values: {
+              id: overrides.lockRowId ?? LOCK_ROW_ID,
+              installation_id: LOCK_INSTALLATION,
+              organization_id: LOCK_ORG_ID,
+              created_at: '2026-12-09 13:00:00.000',
+            },
+          },
+        ],
+        ...overrides,
+      });
+
+    const cleanupWithLock = (harness: FakeHarness): Promise<FixtureCleanupResult> =>
+      runOwnedFixtureCleanup({
+        dataSource: harness.dataSource,
+        rows: [orgRow()],
+        scopeLock: {
+          scope: LOCK_SCOPE,
+          creation: recordScopeLockCreationFact({ affectedRows: 1, insertId: LOCK_ROW_ID }),
+        },
+      });
+
+    it('预检全部通过：锁行是第一条 DELETE，随后夹具行删除并提交', async () => {
+      const harness = lockHarness();
+      const result = await cleanupWithLock(harness);
+
+      expect(result.performed).toBe(true);
+      expect(harness.deleteCalls).toHaveLength(2);
+      expect(harness.deleteCalls[0].sql).toContain('`local_write_scope_lock`');
+      expect(harness.deleteCalls[0].sql).toContain('`id` = ?');
+      expect(harness.deleteCalls[0].sql).toContain('`installation_id` = ?');
+      expect(harness.deleteCalls[0].sql).toContain('`organization_id` = ?');
+      expect(harness.deleteCalls[0].params).toEqual([LOCK_ROW_ID, LOCK_INSTALLATION, LOCK_ORG_ID]);
+      expect(harness.deleteCalls[1].sql).toContain('`organization`');
+      expect(harness.calls).toEqual(expect.arrayContaining(['COMMIT']));
+      expect(harness.calls).not.toEqual(expect.arrayContaining(['ROLLBACK']));
+    });
+
+    it('锁行 ID 与本轮插入不一致（外部写入者）：零 UPDATE、零 DELETE、不提交', async () => {
+      const harness = lockHarness({ lockRowId: '9' });
+      await expect(cleanupWithLock(harness)).rejects.toThrow(/范围行 ID 与本轮插入不一致/);
+
+      expect(harness.deleteCalls).toHaveLength(0);
+      expect(harness.calls.some((sql) => sql.startsWith('UPDATE'))).toBe(false);
+      expect(harness.calls).not.toEqual(expect.arrayContaining(['COMMIT']));
+    });
+
+    it('夹具存在账本外入向引用：锁行与夹具全部零写入', async () => {
+      const harness = lockHarness({
+        rows: [
+          {
+            table: 'organization',
+            values: { id: LOCK_ORG_ID, organization_code: 'P4-LOCK-ORG', kind: 'CLIENT' },
+          },
+          {
+            table: 'local_write_scope_lock',
+            values: {
+              id: LOCK_ROW_ID,
+              installation_id: LOCK_INSTALLATION,
+              organization_id: LOCK_ORG_ID,
+              created_at: '2026-12-09 13:00:00.000',
+            },
+          },
+          {
+            table: 'organization_membership',
+            values: { id: 1, organization_id: LOCK_ORG_ID, account_id: 2, member_role: 'ENGINEER' },
+          },
+        ],
+        inboundForeignKeys: [
+          {
+            constraintName: 'fk_test_membership_organization',
+            childTable: 'organization_membership',
+            childColumns: ['organization_id'],
+            parentTable: 'organization',
+            parentColumns: ['id'],
+          },
+        ],
+      });
+      await expect(cleanupWithLock(harness)).rejects.toThrow(/账本外记录/);
+
+      expect(harness.deleteCalls).toHaveLength(0);
+      expect(harness.calls).not.toEqual(expect.arrayContaining(['COMMIT']));
+    });
+
+    it('真实外键形态：锁行是公司唯一入向引用，计划豁免后锁行先删、夹具删除并提交', async () => {
+      const harness = lockHarness({
+        inboundForeignKeys: [
+          {
+            constraintName: 'fk_local_write_scope_lock_organization',
+            childTable: 'local_write_scope_lock',
+            childColumns: ['organization_id'],
+            parentTable: 'organization',
+            parentColumns: ['id'],
+          },
+        ],
+      });
+      const result = await cleanupWithLock(harness);
+
+      expect(result.performed).toBe(true);
+      expect(harness.deleteCalls.map((call) => call.sql)).toEqual([
+        expect.stringContaining('`local_write_scope_lock`'),
+        expect.stringContaining('`organization`'),
+      ]);
+      expect(harness.calls).toEqual(expect.arrayContaining(['COMMIT']));
+      expect(harness.calls).not.toEqual(expect.arrayContaining(['ROLLBACK']));
+    });
+
+    it('其他安装身份的锁行引用同一公司：仍按账本外引用拒绝（零写）', async () => {
+      const harness = lockHarness({
+        rows: [
+          {
+            table: 'organization',
+            values: { id: LOCK_ORG_ID, organization_code: 'P4-LOCK-ORG', kind: 'CLIENT' },
+          },
+          {
+            table: 'local_write_scope_lock',
+            values: {
+              id: LOCK_ROW_ID,
+              installation_id: LOCK_INSTALLATION,
+              organization_id: LOCK_ORG_ID,
+              created_at: '2026-12-09 13:00:00.000',
+            },
+          },
+          {
+            table: 'local_write_scope_lock',
+            values: {
+              id: '8',
+              installation_id: '99999999-ffff-11f1-bba7-eeee73efc98d',
+              organization_id: LOCK_ORG_ID,
+              created_at: '2026-12-09 13:00:00.000',
+            },
+          },
+        ],
+        inboundForeignKeys: [
+          {
+            constraintName: 'fk_local_write_scope_lock_organization',
+            childTable: 'local_write_scope_lock',
+            childColumns: ['organization_id'],
+            parentTable: 'organization',
+            parentColumns: ['id'],
+          },
+        ],
+      });
+      await expect(cleanupWithLock(harness)).rejects.toThrow(/账本外记录/);
+
+      expect(harness.deleteCalls).toHaveLength(0);
+      expect(harness.calls).not.toEqual(expect.arrayContaining(['COMMIT']));
+    });
+
+    it('入向外键元数据不可见：全批零写入', async () => {
+      const harness = lockHarness({ failInboundMetadata: true });
+      await expect(cleanupWithLock(harness)).rejects.toThrow(/入向外键元数据读取失败/);
+
+      expect(harness.deleteCalls).toHaveLength(0);
+      expect(harness.calls).not.toEqual(expect.arrayContaining(['COMMIT']));
+    });
+
+    it('锁行删除后夹具删除失败：回滚、不提交，原错误可见', async () => {
+      const harness = lockHarness({ failDeleteTable: 'organization' });
+      await expect(cleanupWithLock(harness)).rejects.toThrow(/注入故障：删除 organization 失败/);
+
+      expect(harness.deleteCalls.map((call) => call.sql)).toEqual([
+        expect.stringContaining('`local_write_scope_lock`'),
+      ]);
+      expect(harness.calls).toEqual(expect.arrayContaining(['ROLLBACK']));
+      expect(harness.calls).not.toEqual(expect.arrayContaining(['COMMIT']));
+    });
+
+    it('未传入 scopeLock：不发出范围锁语句，既有保护不变', async () => {
+      const harness = lockHarness();
+      await runOwnedFixtureCleanup({ dataSource: harness.dataSource, rows: [orgRow()] });
+
+      expect(harness.calls.some((sql) => sql.includes('local_write_scope_lock'))).toBe(false);
+      expect(harness.deleteCalls).toHaveLength(1);
+      expect(harness.calls).toEqual(expect.arrayContaining(['COMMIT']));
+    });
+  });
+
+  describe('stored_file 纳入受控删除顺序（SQL 替身）', () => {
+    useFakeAllowedDatabase();
+
+    const STORED_FILE_ID = '055a9ce2-7c02-4f2a-bd9c-083f59ae3b8c';
+    const SELF_ORG_ID = 9904951;
+    const ATTACHMENT_ID = 9904425;
+
+    const selfOrgRow = (): OwnedFixtureRow =>
+      singleRow('organization', SELF_ORG_ID, { organization_code: 'P4-SELF-ORG', kind: 'CLIENT' });
+    const attachmentRow = (): OwnedFixtureRow => ({
+      table: 'maintenance_report_attachment',
+      key: { id: ATTACHMENT_ID },
+      expected: {
+        id: ATTACHMENT_ID,
+        report_id: 9904416,
+        uploaded_by_account_id: 9904402,
+        storage_reference: 's5mr/known.txt',
+        original_filename: 's5mr-known.txt',
+      },
+    });
+    const storedFileRow = (): OwnedFixtureRow => ({
+      table: 'stored_file',
+      key: { file_id: STORED_FILE_ID },
+      expected: {
+        file_id: STORED_FILE_ID,
+        uploaded_by_account_id: 9904402,
+        owner_organization_id: SELF_ORG_ID,
+        storage_reference: 's5mr/known.txt',
+      },
+    });
+
+    const selfHarness = (storageReference: string = 's5mr/known.txt'): FakeHarness =>
+      createFakeDataSource({
+        configuredDatabase: 'lithography_e2e',
+        actualDatabase: 'lithography_e2e',
+        rows: [
+          {
+            table: 'organization',
+            values: { id: SELF_ORG_ID, organization_code: 'P4-SELF-ORG', kind: 'CLIENT' },
+          },
+          {
+            table: 'maintenance_report_attachment',
+            values: {
+              id: ATTACHMENT_ID,
+              report_id: 9904416,
+              uploaded_by_account_id: 9904402,
+              storage_reference: 's5mr/known.txt',
+              original_filename: 's5mr-known.txt',
+              file_id: STORED_FILE_ID,
+            },
+          },
+          {
+            table: 'stored_file',
+            values: {
+              file_id: STORED_FILE_ID,
+              uploaded_by_account_id: 9904402,
+              owner_organization_id: SELF_ORG_ID,
+              storage_reference: storageReference,
+            },
+          },
+        ],
+        inboundForeignKeys: [
+          {
+            constraintName: 'fk_attachment_stored_file',
+            childTable: 'maintenance_report_attachment',
+            childColumns: ['file_id'],
+            parentTable: 'stored_file',
+            parentColumns: ['file_id'],
+          },
+          {
+            constraintName: 'fk_stored_file_owner_organization',
+            childTable: 'stored_file',
+            childColumns: ['owner_organization_id'],
+            parentTable: 'organization',
+            parentColumns: ['id'],
+          },
+        ],
+      });
+
+    it('附件行先删、stored_file 次之、公司最后：全部预检通过并提交', async () => {
+      const harness = selfHarness();
+      const result = await runOwnedFixtureCleanup({
+        dataSource: harness.dataSource,
+        rows: [attachmentRow(), storedFileRow(), selfOrgRow()],
+      });
+
+      expect(result.performed).toBe(true);
+      expect(harness.deleteCalls.map((call) => call.sql)).toEqual([
+        expect.stringContaining('`maintenance_report_attachment`'),
+        expect.stringContaining('`stored_file`'),
+        expect.stringContaining('`organization`'),
+      ]);
+      expect(harness.calls).toEqual(expect.arrayContaining(['COMMIT']));
+      expect(harness.calls).not.toEqual(expect.arrayContaining(['ROLLBACK']));
+    });
+
+    it('字符串主键边界：空白、超长、带首尾空白的 file_id 一律登记失败', () => {
+      for (const badFileId of ['', '   ', 'a'.repeat(65), ' padded-id ']) {
+        const ledger = new OwnedFixtureLedger('S5P2-KEY-BOUNDARY');
+        expect(() =>
+          ledger.registerCreated(
+            'stored_file',
+            { file_id: badFileId },
+            {
+              uploaded_by_account_id: 9904402,
+              owner_organization_id: SELF_ORG_ID,
+              storage_reference: 's5mr/known.txt',
+            },
+          ),
+        ).toThrow(/主键列/);
+      }
+    });
+
+    it('归属漂移：stored_file 登记事实与实际行不符 → 整批拒绝且零删除', async () => {
+      const drifted = selfHarness('s5c/OTHER.txt');
+      await expect(
+        runOwnedFixtureCleanup({
+          dataSource: drifted.dataSource,
+          rows: [attachmentRow(), storedFileRow(), selfOrgRow()],
+        }),
+      ).rejects.toThrow(/登记资源字段不符/);
+
+      expect(drifted.deleteCalls).toHaveLength(0);
+      expect(drifted.calls).not.toEqual(expect.arrayContaining(['COMMIT']));
+    });
+
+    it('清理失败诊断：字符串字段不符必须展示两侧真实值（不得误报 unhandled:string）', async () => {
+      // 2026-12-09 round6 实库 afterAll 误报根因：比较逻辑（normalizeValue）对字符串
+      // 正确判不符，但错误展示把预期 'DRAFT' 与实际 'PENDING_REVIEW' 都渲染成
+      // unhandled:string，掩盖了真实差异。回归钉住展示与比较同源。
+      const drifted = selfHarness('s5c/OTHER.txt');
+      const error: unknown = await runOwnedFixtureCleanup({
+        dataSource: drifted.dataSource,
+        rows: [attachmentRow(), storedFileRow(), selfOrgRow()],
+      }).then(
+        () => null,
+        (failure: unknown) => failure,
+      );
+      expect(error).toBeInstanceOf(Error);
+      const message = (error as Error).message;
+      expect(message).toContain('登记资源字段不符');
+      expect(message).toContain('预期=s5mr/known.txt');
+      expect(message).toContain('实际=s5c/OTHER.txt');
+      expect(message).not.toContain('unhandled:');
+
+      expect(drifted.deleteCalls).toHaveLength(0);
+      expect(drifted.calls).not.toEqual(expect.arrayContaining(['COMMIT']));
+    });
+
+    it('外部引用：未登记附件引用 stored_file → 首条 DELETE 前整批拒绝（零写）', async () => {
+      const harness = createFakeDataSource({
+        configuredDatabase: 'lithography_e2e',
+        actualDatabase: 'lithography_e2e',
+        rows: [
+          {
+            table: 'organization',
+            values: { id: SELF_ORG_ID, organization_code: 'P4-SELF-ORG', kind: 'CLIENT' },
+          },
+          {
+            table: 'stored_file',
+            values: {
+              file_id: STORED_FILE_ID,
+              uploaded_by_account_id: 9904402,
+              owner_organization_id: SELF_ORG_ID,
+              storage_reference: 's5mr/known.txt',
+            },
+          },
+          {
+            table: 'maintenance_report_attachment',
+            values: {
+              id: 9904430,
+              report_id: 9904416,
+              uploaded_by_account_id: 9904402,
+              storage_reference: 's5mr/known.txt',
+              original_filename: 's5mr-known.txt',
+              file_id: STORED_FILE_ID,
+            },
+          },
+        ],
+        inboundForeignKeys: [
+          {
+            constraintName: 'fk_attachment_stored_file',
+            childTable: 'maintenance_report_attachment',
+            childColumns: ['file_id'],
+            parentTable: 'stored_file',
+            parentColumns: ['file_id'],
+          },
+        ],
+      });
+      await expect(
+        runOwnedFixtureCleanup({
+          dataSource: harness.dataSource,
+          rows: [storedFileRow(), selfOrgRow()],
+        }),
+      ).rejects.toThrow(/账本外记录/);
+
+      expect(harness.deleteCalls).toHaveLength(0);
+      expect(harness.calls).not.toEqual(expect.arrayContaining(['COMMIT']));
     });
   });
 });

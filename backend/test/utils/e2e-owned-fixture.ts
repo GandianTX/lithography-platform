@@ -7,6 +7,14 @@ import {
   resolveAllowedE2eDatabases,
   resolveExpectedE2eDatabase,
 } from './e2e-db-guard';
+import {
+  deleteScopeLockRowByPlan,
+  planScopeLockCleanup,
+  SCOPE_LOCK_TABLE,
+  type ScopeLockCreationFact,
+  type ScopeLockQuery,
+  type ScopeLockScope,
+} from './e2e-scope-lock-ownership';
 
 /**
  * 受控夹具清理机制（测试基础设施）。
@@ -45,6 +53,7 @@ export const FIXTURE_TABLE_PRIMARY_KEYS = {
   maintenance_report_review: ['id'],
   maintenance_report_attachment: ['id'],
   maintenance_report_version_attachment: ['version_id', 'attachment_id'],
+  stored_file: ['file_id'],
   local_upload_task: ['id'],
   engineer_response: ['id'],
 } as const satisfies Record<string, readonly string[]>;
@@ -54,12 +63,15 @@ export type ControlledFixtureTable = keyof typeof FIXTURE_TABLE_PRIMARY_KEYS;
 /**
  * 受控删除顺序：子表在前，父表在后。
  * 只包含允许登记为夹具的受控表；引用来源表不在其中。
+ * `stored_file`（任务 11 暂存原件，字符串主键）位于附件行之后、公司行之前：
+ * 附件行以 RESTRICT 外键引用它，它又以 RESTRICT 外键指向公司行。
  */
 export const FIXTURE_TABLE_DELETE_ORDER = [
   'maintenance_report_version_attachment',
   'maintenance_report_review',
   'maintenance_report_version',
   'maintenance_report_attachment',
+  'stored_file',
   'maintenance_report_alarm',
   'maintenance_report_step',
   'maintenance_report',
@@ -72,6 +84,69 @@ export const FIXTURE_TABLE_DELETE_ORDER = [
 ] as const satisfies readonly ControlledFixtureTable[];
 
 export type DeletableFixtureTable = (typeof FIXTURE_TABLE_DELETE_ORDER)[number];
+
+/**
+ * 每张可删除表的最小归属事实。
+ *
+ * - `required` 列必须由创建输入或成功写入结果显式提供：缺字段、undefined 一律拒绝；
+ * - `nullable` 里的列允许显式 null（仅限表结构与创建场景本身允许为空的列）；
+ * - 这些列是归属锚点，`applyExpectedChange` 不得记录其变化。
+ *
+ * 只登记主键、或额外携带任意一个业务字段，都不构成归属证明；调用方也不得用清理时
+ * 的回读值补填。事实无法确定时应在登记阶段失败，而不是让清理阶段猜测。
+ */
+export const FIXTURE_TABLE_OWNERSHIP_FACTS = {
+  organization: { required: ['organization_code', 'kind'] },
+  base_user_account: { required: ['login_name'] },
+  equipment_model: { required: ['model_code'] },
+  organization_membership: { required: ['organization_id', 'account_id', 'member_role'] },
+  repair_request: {
+    required: ['request_no', 'customer_account_id', 'equipment_model_id', 'owner_organization_id'],
+    nullable: ['owner_organization_id'],
+  },
+  maintenance_report: {
+    required: [
+      'owner_organization_id',
+      'source_type',
+      'repair_request_id',
+      'created_by_account_id',
+      'maintenance_engineer_account_id',
+    ],
+    /**
+     * `HISTORICAL_CASE` 报告的 `repair_request_id` 按库约束必须为 NULL
+     * （`chk_maintenance_report_request_source`）；字段仍必须显式登记为 null，
+     * 不能省略，也不代表归属可以缺失。
+     */
+    nullable: ['repair_request_id'],
+  },
+  maintenance_report_alarm: { required: ['report_id', 'alarm_index'] },
+  maintenance_report_step: { required: ['report_id', 'step_no'] },
+  maintenance_report_version: {
+    required: ['report_id', 'version_no', 'submitted_by_account_id', 'change_kind'],
+  },
+  maintenance_report_review: {
+    required: ['report_id', 'version_id', 'reviewed_by_account_id', 'decision'],
+  },
+  maintenance_report_attachment: {
+    required: ['report_id', 'uploaded_by_account_id', 'storage_reference', 'original_filename'],
+  },
+  maintenance_report_version_attachment: { required: ['report_id', 'sort_order'] },
+  stored_file: {
+    required: ['uploaded_by_account_id', 'owner_organization_id', 'storage_reference'],
+  },
+  local_upload_task: {
+    required: [
+      'installation_id',
+      'entity_type',
+      'entity_local_id',
+      'entity_version',
+      'idempotency_key',
+    ],
+  },
+} as const satisfies Record<
+  DeletableFixtureTable,
+  { readonly required: readonly string[]; readonly nullable?: readonly string[] }
+>;
 
 /**
  * 数据库维护的时间列：核验时要求行存在并逐字段比较其余列，
@@ -101,12 +176,20 @@ const primaryKeyOf = (table: string): readonly string[] => {
 const isDeletableTable = (table: string): table is DeletableFixtureTable =>
   (FIXTURE_TABLE_DELETE_ORDER as readonly string[]).includes(table);
 
-export type OwnedFixtureKey = Readonly<Record<string, number>>;
+/** 主键值：数值型 id 或受控字符串主键（如 stored_file.file_id 的 UUID） */
+export type OwnedFixtureKeyValue = number | string;
+export type OwnedFixtureKey = Readonly<Record<string, OwnedFixtureKeyValue>>;
 
 export interface OwnedFixtureRow {
   readonly table: ControlledFixtureTable;
   readonly key: OwnedFixtureKey;
   readonly expected: Readonly<Record<string, unknown>>;
+}
+
+/** 事务内已锁定并逐字段核验的登记行：引用预检只用这些已核实的事实 */
+interface LockedFixtureRow {
+  readonly row: OwnedFixtureRow;
+  readonly values: Record<string, unknown>;
 }
 
 /** 待核验记录的自然键：数据库生成主键尚未取得前，用创建输入中的明确业务键表达归属 */
@@ -134,11 +217,21 @@ const normalizeKey = (table: string, keyOrId: number | OwnedFixtureKey): OwnedFi
       `主键结构不匹配：${table} 需要 ${columns.join(', ')}，实际 ${provided.join(', ')}`,
     );
   }
-  const key: Record<string, number> = {};
+  const key: Record<string, number | string> = {};
   for (const column of columns) {
     const value = keyOrId[column];
+    if (typeof value === 'string') {
+      const trimmed = value.trim();
+      if (trimmed.length === 0 || trimmed.length > 64 || trimmed !== value) {
+        throw new Error(
+          `主键列 ${table}.${column} 必须为非空白且不超过 64 字符的原文，实际 ${String(value)}`,
+        );
+      }
+      key[column] = value;
+      continue;
+    }
     if (!Number.isInteger(value) || value <= 0) {
-      throw new Error(`主键列 ${table}.${column} 必须为正整数，实际 ${String(value)}`);
+      throw new Error(`主键列 ${table}.${column} 必须为正整数或非空字符串，实际 ${String(value)}`);
     }
     key[column] = value;
   }
@@ -153,6 +246,64 @@ const keyOf = (table: string, key: OwnedFixtureKey): string => {
 const displayOf = (table: string, key: OwnedFixtureKey): string => {
   const columns = primaryKeyOf(table);
   return `${table}(${columns.map((column) => `${column}=${String(key[column])}`).join(', ')})`;
+};
+
+const requiredOwnershipColumns = (table: DeletableFixtureTable): readonly string[] =>
+  FIXTURE_TABLE_OWNERSHIP_FACTS[table].required;
+
+const nullableOwnershipColumns = (table: DeletableFixtureTable): readonly string[] => {
+  const spec = FIXTURE_TABLE_OWNERSHIP_FACTS[table] as {
+    readonly nullable?: readonly string[];
+  };
+  return spec.nullable ?? [];
+};
+
+/**
+ * 校验登记/删除目标是否带足最小归属事实。
+ *
+ * 只检查「事实是否被显式登记」，不替代清理时的逐字段比对；undefined 与缺字段都拒绝，
+ * 显式 null 仅对表结构允许为空的归属列有效。
+ */
+export const assertFixtureOwnershipEvidence = (
+  table: DeletableFixtureTable,
+  key: OwnedFixtureKey,
+  expected: Readonly<Record<string, unknown>>,
+): void => {
+  const display = displayOf(table, key);
+  for (const column of Object.keys(expected)) {
+    if (expected[column] === undefined) {
+      throw new Error(`登记 ${display} 的字段 ${column} 为 undefined：拒绝以未知值登记归属`);
+    }
+  }
+  const nullable = nullableOwnershipColumns(table);
+  for (const column of requiredOwnershipColumns(table)) {
+    if (!Object.prototype.hasOwnProperty.call(expected, column)) {
+      throw new Error(
+        `登记 ${display} 缺少归属字段 ${column}：只登记主键或任意业务字段不构成归属证明`,
+      );
+    }
+    const value = expected[column];
+    if (value === null) {
+      if (!nullable.includes(column)) {
+        throw new Error(`登记 ${display} 的归属字段 ${column} 不得为空`);
+      }
+      continue;
+    }
+    if (typeof value === 'string' && value.trim().length === 0) {
+      throw new Error(`登记 ${display} 的归属字段 ${column} 不能为空白`);
+    }
+  }
+};
+
+const sameExpectedFacts = (
+  left: Readonly<Record<string, unknown>>,
+  right: Readonly<Record<string, unknown>>,
+): boolean => {
+  const leftColumns = Object.keys(left).sort();
+  const rightColumns = Object.keys(right).sort();
+  if (leftColumns.length !== rightColumns.length) return false;
+  if (!leftColumns.every((column, index) => column === rightColumns[index])) return false;
+  return leftColumns.every((column) => nullSafeEqual(left[column], right[column]));
 };
 
 const pendingKeyOf = (table: string, naturalKey: PendingFixtureKey): string => {
@@ -211,19 +362,28 @@ export class OwnedFixtureLedger {
     if (!isDeletableTable(row.table)) {
       throw new Error(`受控表 ${String(row.table)} 不允许登记为可删除夹具`);
     }
-    if (Object.keys(row.expected).length === 0) {
+    const expected = { ...row.expected };
+    if (Object.keys(expected).length === 0) {
       throw new Error(`登记 ${displayOf(row.table, key)} 缺少预期字段`);
     }
     for (const column of primaryKeyOf(row.table)) {
-      if (row.expected[column] !== key[column]) {
+      if (expected[column] !== key[column]) {
         throw new Error(`登记 ${displayOf(row.table, key)} 的预期主键与键结构不一致`);
       }
     }
-    this.rows.set(keyOf(row.table, key), {
-      table: row.table,
-      key,
-      expected: { ...row.expected },
-    });
+    assertFixtureOwnershipEvidence(row.table, key, expected);
+    const mapKey = keyOf(row.table, key);
+    const existing = this.rows.get(mapKey);
+    if (existing) {
+      // 同键相同事实保持幂等；不同事实拒绝覆盖，原登记保持不变
+      if (!sameExpectedFacts(existing.expected, expected)) {
+        throw new Error(
+          `登记冲突：${displayOf(row.table, key)} 已登记事实与本次不一致，拒绝覆盖原登记`,
+        );
+      }
+      return;
+    }
+    this.rows.set(mapKey, { table: row.table, key, expected });
   }
 
   /**
@@ -232,6 +392,9 @@ export class OwnedFixtureLedger {
    * 这里刻意不做 SELECT：若成功写入后回读失败，资源仍必须留在账本中，否则清理与残留
    * 核对会漏掉已提交的行。无法从创建结果确定的字段不得用猜测值补齐，调用方应调整创建
    * 契约（例如使用驱动返回的 insertId）或只登记已知字段，待清理前由核验暴露差异。
+   *
+   * 每张表还要求最小归属事实（见 `FIXTURE_TABLE_OWNERSHIP_FACTS`）；事实不足或同键事实
+   * 冲突时立即失败，不会获得删除资格。
    */
   registerCreated(
     table: ControlledFixtureTable,
@@ -286,7 +449,7 @@ export class OwnedFixtureLedger {
 
   /**
    * 把待核验记录解析为实际主键：只按登记时的自然键查询，不扫描同一报告的其它子记录。
-   * 未唯一命中或查询失败时抛出，待核验记录保留在账本中，清理与残留核对始终可见。
+   * 未唯一命中（零行或多行）或查询失败时抛出，待核验记录保留在账本中，清理与残留核对始终可见。
    */
   async resolvePending(
     query: (sql: string, parameters?: unknown[]) => Promise<unknown>,
@@ -301,12 +464,20 @@ export class OwnedFixtureLedger {
     const columns = Object.keys(naturalKey);
     const conditions = columns.map((column) => `${quoteIdentifier(column)} <=> ?`).join(' AND ');
     const parameters = columns.map((column) => naturalKey[column]);
+    // 取两行即可区分「唯一命中」与「自然键歧义」；命中多行时不得任选其一认领
     const rows: Array<{ id: number | string }> = await (query(
-      `SELECT id FROM ${quoteIdentifier(table)} WHERE ${conditions} LIMIT 1`,
+      `SELECT id FROM ${quoteIdentifier(table)} WHERE ${conditions} LIMIT 2`,
       parameters,
     ) as Promise<Array<{ id: number | string }>>);
+    if (rows.length === 0) {
+      throw new Error(
+        `待核验记录解析失败，未唯一命中（零行）：${displayPendingOf(table, naturalKey)}`,
+      );
+    }
     if (rows.length !== 1) {
-      throw new Error(`待核验记录解析失败，未唯一命中：${displayPendingOf(table, naturalKey)}`);
+      throw new Error(
+        `待核验记录解析失败，未唯一命中（自然键命中多行）：${displayPendingOf(table, naturalKey)}`,
+      );
     }
     const id = Number(rows[0].id);
     if (!Number.isInteger(id) || id <= 0) {
@@ -362,7 +533,13 @@ export class OwnedFixtureLedger {
     }
     return this.list()
       .filter((row) => row.table === table)
-      .map((row) => row.key.id);
+      .map((row) => {
+        const value = row.key.id;
+        if (typeof value !== 'number' || !Number.isInteger(value) || value <= 0) {
+          throw new Error(`${table} 的登记主键不是正整数：${String(value)}`);
+        }
+        return value;
+      });
   }
 
   /**
@@ -384,6 +561,7 @@ export class OwnedFixtureLedger {
     }
     const primaryKey = primaryKeyOf(table);
     const knownColumns = new Set(Object.keys(entry.expected));
+    const ownershipColumns = isDeletableTable(table) ? requiredOwnershipColumns(table) : [];
     const declared = [...Object.keys(patch), ...rereadColumns];
     for (const column of declared) {
       if (!IDENTIFIER_PATTERN.test(column)) {
@@ -391,6 +569,9 @@ export class OwnedFixtureLedger {
       }
       if (!knownColumns.has(column) && !VOLATILE_COLUMNS.has(column)) {
         throw new Error(`字段 ${table}.${column} 不在登记预期内，拒绝接受整行变化`);
+      }
+      if (ownershipColumns.includes(column)) {
+        throw new Error(`归属字段 ${table}.${column} 必须保持创建登记值，拒绝通过预期变更改写`);
       }
       if (primaryKey.includes(column)) {
         throw new Error(`主键列 ${table}.${column} 不可通过预期变更改写`);
@@ -517,7 +698,8 @@ const countReferences = async (
 const verifyRegisteredRows = async (
   manager: EntityManager,
   rows: readonly OwnedFixtureRow[],
-): Promise<void> => {
+): Promise<LockedFixtureRow[]> => {
+  const locked: LockedFixtureRow[] = [];
   for (const row of rows) {
     const conditions = buildKeyConditions(row.table);
     const parameters = primaryKeyOf(row.table).map((column) => row.key[column]);
@@ -538,7 +720,9 @@ const verifyRegisteredRows = async (
         );
       }
     }
+    locked.push({ row, values: actual });
   }
+  return locked;
 };
 
 const deleteRegisteredRows = async (
@@ -576,11 +760,351 @@ const deleteRegisteredRows = async (
   return deleted;
 };
 
+/* -------------------------------------------------------------------------- */
+/* 入向引用预检                                                                */
+/* -------------------------------------------------------------------------- */
+
+const SUPPORTED_INBOUND_DELETE_RULES = new Set(['RESTRICT', 'NO ACTION']);
+
+interface InboundForeignKey {
+  readonly constraintName: string;
+  /** 引用方（子表）所在 schema；必须来自元数据，缺失即失败关闭 */
+  readonly childSchema: string;
+  readonly childTable: string;
+  readonly childColumns: readonly string[];
+  readonly parentTable: string;
+  readonly parentColumns: readonly string[];
+  readonly deleteRule: string;
+}
+
+interface InboundForeignKeyPart {
+  readonly ordinal: number;
+  readonly childColumn: string;
+  readonly parentColumn: string;
+}
+
+interface InboundForeignKeyGroup {
+  readonly constraintName: string;
+  readonly childSchema: string;
+  readonly childTable: string;
+  readonly parentTable: string;
+  readonly deleteRule: string;
+  readonly parts: InboundForeignKeyPart[];
+}
+
+const metadataText = (value: unknown, label: string): string => {
+  if (typeof value !== 'string' || value.trim().length === 0) {
+    throw new Error(`入向外键元数据不完整：${label}`);
+  }
+  return value.trim();
+};
+
+/**
+ * 以目标库实际外键为底线读取入向关系（子表 → 被引用表）。
+ *
+ * 只读元数据、不信任调用方清单；复合外键按 `ORDINAL_POSITION` 还原整组列序。
+ * 引用方 schema 必须随关系保留：`REFERENCED_TABLE_SCHEMA` 只限定被引用表在当前库，
+ * 子表可能位于其他 schema，不能过滤掉，也不能把表名当成唯一身份。
+ * 元数据缺失、列序不连续或同一约束的前后信息冲突，一律失败关闭。
+ */
+const readInboundForeignKeys = async (manager: EntityManager): Promise<InboundForeignKey[]> => {
+  const metadata: Array<Record<string, unknown>> = await manager.query(
+    `SELECT kcu.CONSTRAINT_NAME AS constraint_name,
+            kcu.TABLE_SCHEMA AS child_schema,
+            kcu.TABLE_NAME AS child_table,
+            kcu.COLUMN_NAME AS child_column,
+            kcu.REFERENCED_TABLE_NAME AS parent_table,
+            kcu.REFERENCED_COLUMN_NAME AS parent_column,
+            kcu.ORDINAL_POSITION AS ordinal_position,
+            rc.DELETE_RULE AS delete_rule
+       FROM information_schema.KEY_COLUMN_USAGE kcu
+       JOIN information_schema.REFERENTIAL_CONSTRAINTS rc
+         ON rc.CONSTRAINT_SCHEMA = kcu.CONSTRAINT_SCHEMA
+        AND rc.CONSTRAINT_NAME = kcu.CONSTRAINT_NAME
+        AND rc.TABLE_NAME = kcu.TABLE_NAME
+      WHERE kcu.REFERENCED_TABLE_SCHEMA = DATABASE()
+        AND kcu.REFERENCED_TABLE_NAME IS NOT NULL
+      ORDER BY kcu.TABLE_SCHEMA, kcu.TABLE_NAME, kcu.CONSTRAINT_NAME, kcu.ORDINAL_POSITION`,
+  );
+
+  const groups = new Map<string, InboundForeignKeyGroup>();
+  for (const item of metadata) {
+    const constraintName = metadataText(item.constraint_name, 'CONSTRAINT_NAME');
+    const childSchema = metadataText(item.child_schema, 'TABLE_SCHEMA');
+    const childTable = metadataText(item.child_table, 'TABLE_NAME');
+    const parentTable = metadataText(item.parent_table, 'REFERENCED_TABLE_NAME');
+    const deleteRule = metadataText(item.delete_rule, 'DELETE_RULE').toUpperCase();
+    const ordinal = Number(item.ordinal_position);
+    if (!Number.isInteger(ordinal) || ordinal <= 0) {
+      throw new Error(`入向外键元数据不完整：${constraintName} 的 ORDINAL_POSITION 非法`);
+    }
+    // 约束名只在 schema 内唯一：同一张表名在不同 schema 下的同名约束不能合并
+    const groupKey = `${childSchema}::${childTable}::${constraintName}`;
+    const group = groups.get(groupKey) ?? {
+      constraintName,
+      childSchema,
+      childTable,
+      parentTable,
+      deleteRule,
+      parts: [],
+    };
+    if (
+      group.childSchema !== childSchema ||
+      group.parentTable !== parentTable ||
+      group.deleteRule !== deleteRule
+    ) {
+      throw new Error(
+        `入向外键元数据冲突：${constraintName} 的引用方 schema、被引用表或删除规则前后不一致`,
+      );
+    }
+    group.parts.push({
+      ordinal,
+      childColumn: metadataText(item.child_column, 'COLUMN_NAME'),
+      parentColumn: metadataText(item.parent_column, 'REFERENCED_COLUMN_NAME'),
+    });
+    groups.set(groupKey, group);
+  }
+
+  const relations: InboundForeignKey[] = [];
+  for (const group of groups.values()) {
+    group.parts.sort((left, right) => left.ordinal - right.ordinal);
+    if (group.parts.some((part, index) => part.ordinal !== index + 1)) {
+      throw new Error(`入向外键元数据不完整：${group.constraintName} 的列序不连续`);
+    }
+    relations.push({
+      constraintName: group.constraintName,
+      childSchema: group.childSchema,
+      childTable: group.childTable,
+      childColumns: group.parts.map((part) => part.childColumn),
+      parentTable: group.parentTable,
+      parentColumns: group.parts.map((part) => part.parentColumn),
+      deleteRule: group.deleteRule,
+    });
+  }
+  return relations;
+};
+
+/** 数据库标识的统一文本形式：只接受原始标量，避免对象被隐式转换为 `[object Object]` */
+const identifierText = (value: unknown): string => {
+  if (typeof value === 'string') return value;
+  if (typeof value === 'number' || typeof value === 'bigint' || typeof value === 'boolean') {
+    return String(value);
+  }
+  return '';
+};
+
+const sameIdentifierValue = (left: unknown, right: unknown): boolean => {
+  if (left === null || left === undefined || right === null || right === undefined) {
+    return left === right;
+  }
+  return identifierText(left) === identifierText(right);
+};
+
+const ledgerRowForChild = (
+  rows: readonly OwnedFixtureRow[],
+  childTable: string,
+  childValues: Record<string, unknown>,
+): OwnedFixtureRow | undefined => {
+  const columns = (FIXTURE_TABLE_PRIMARY_KEYS as Record<string, readonly string[]>)[childTable];
+  if (!columns) return undefined;
+  return rows.find(
+    (row) =>
+      row.table === childTable &&
+      columns.every((column) => sameIdentifierValue(row.key[column], childValues[column])),
+  );
+};
+
+const describeChildRow = (table: string, values: Record<string, unknown>): string => {
+  const columns = (FIXTURE_TABLE_PRIMARY_KEYS as Record<string, readonly string[]>)[table];
+  if (columns) {
+    return `${table}(${columns
+      .map((column) => `${column}=${identifierText(values[column])}`)
+      .join(', ')})`;
+  }
+  return `${table}(id=${identifierText(values.id) || 'unknown'})`;
+};
+
+/** 已登记子行必须按固定顺序先于父行删除；自引用只允许目标行自身 */
+const assertDeleteOrder = (
+  relation: InboundForeignKey,
+  childRow: OwnedFixtureRow,
+  parentRow: OwnedFixtureRow,
+): void => {
+  if (childRow.table === parentRow.table) {
+    const sameRow = primaryKeyOf(childRow.table).every((column) =>
+      sameIdentifierValue(childRow.key[column], parentRow.key[column]),
+    );
+    if (sameRow) return;
+    throw new Error(
+      `删除顺序不成立：自引用外键 ${relation.constraintName} 的其它行必须先于目标删除`,
+    );
+  }
+  const childIndex = (FIXTURE_TABLE_DELETE_ORDER as readonly string[]).indexOf(childRow.table);
+  const parentIndex = (FIXTURE_TABLE_DELETE_ORDER as readonly string[]).indexOf(parentRow.table);
+  if (childIndex < 0 || parentIndex < 0 || childIndex >= parentIndex) {
+    throw new Error(
+      `删除顺序不成立：${relation.constraintName} 要求 ${childRow.table} 先于 ${parentRow.table} 删除`,
+    );
+  }
+};
+
+/**
+ * 在首条 `DELETE` 前核对入向引用：账本外子行存在即整批拒绝；
+ * 账本内子行必须能按固定删除顺序先删除。复合外键按整组列匹配，不拆成单列。
+ *
+ * `scopeLockExemption`（可选）：调用方提供范围锁收尾计划时，与本轮范围
+ * （installation_id + organization_id 完全一致）唯一匹配的那行
+ * `local_write_scope_lock` 不算账本外引用——该行将在同一事务内由专用步骤
+ * 先于夹具行删除（真实库中它以 RESTRICT 外键指向公司行，锁行先删即满足顺序）。
+ * 任何其他安装身份或范围上的锁行仍按账本外引用拒绝。
+ *
+ * 引用方 schema 必须与当前已核对的清理库一致。其他 schema 的子表无法在本事务内
+ * 核对或删除，遇到即整批拒绝，绝不用当前库的同名表代替实际引用方。
+ */
+const assertNoInboundReferences = async (
+  manager: EntityManager,
+  rows: readonly OwnedFixtureRow[],
+  lockedRows: readonly LockedFixtureRow[],
+  relations: readonly InboundForeignKey[],
+  database: string,
+  scopeLockExemption?: Readonly<{ installationId: string; organizationId: number }>,
+): Promise<void> => {
+  const targetTables = new Set<string>(rows.map((row) => row.table));
+  const currentSchema = database.trim().toLowerCase();
+  for (const relation of relations) {
+    if (!targetTables.has(relation.parentTable)) continue;
+    if (relation.childSchema.trim().toLowerCase() !== currentSchema) {
+      throw new Error(
+        `入向外键引用方在其他 schema：${relation.constraintName}（` +
+          `${relation.childSchema}.${relation.childTable} → ${relation.parentTable}），` +
+          `无法在目标库 ${currentSchema} 内核对引用闭包，拒绝清理`,
+      );
+    }
+    if (!SUPPORTED_INBOUND_DELETE_RULES.has(relation.deleteRule)) {
+      throw new Error(
+        `不支持的入向外键删除规则：${relation.constraintName}（${relation.childTable} → ` +
+          `${relation.parentTable}，DELETE_RULE=${relation.deleteRule}），拒绝清理`,
+      );
+    }
+    for (const target of lockedRows) {
+      if (target.row.table !== relation.parentTable) continue;
+      const parentValues: unknown[] = [];
+      for (const column of relation.parentColumns) {
+        if (!(column in target.values)) {
+          throw new Error(
+            `无法评估入向外键 ${relation.constraintName}：已锁定行 ` +
+              `${displayOf(target.row.table, target.row.key)} 缺少列 ${column}`,
+          );
+        }
+        parentValues.push(target.values[column]);
+      }
+      const conditions = relation.childColumns
+        .map((column) => `${quoteIdentifier(column)} <=> ?`)
+        .join(' AND ');
+      const children: Array<Record<string, unknown>> = await manager.query(
+        `SELECT * FROM ${quoteIdentifier(relation.childTable)} WHERE ${conditions}`,
+        parentValues,
+      );
+
+      const external: string[] = [];
+      for (const child of children) {
+        if (
+          scopeLockExemption !== undefined &&
+          relation.childTable === SCOPE_LOCK_TABLE &&
+          typeof child.installation_id === 'string' &&
+          child.installation_id === scopeLockExemption.installationId &&
+          Number(child.organization_id) === scopeLockExemption.organizationId
+        ) {
+          // 与本轮范围锁计划完全一致的行：将由专用步骤在同一事务内先行删除
+          continue;
+        }
+        const owned = ledgerRowForChild(rows, relation.childTable, child);
+        if (!owned) {
+          external.push(describeChildRow(relation.childTable, child));
+          continue;
+        }
+        assertDeleteOrder(relation, owned, target.row);
+      }
+      if (external.length > 0) {
+        throw new Error(
+          `入向引用存在账本外记录：${relation.constraintName}（${relation.childTable} 引用 ` +
+            `${displayOf(target.row.table, target.row.key)}）：${external.join('、')}`,
+        );
+      }
+    }
+  }
+};
+
+interface BusinessReferenceRule {
+  readonly sourceTable: string;
+  readonly discriminatorColumn: string;
+  readonly idColumn: string;
+  readonly parentTable: DeletableFixtureTable;
+  readonly discriminator: string;
+}
+
+/**
+ * 没有外键的多态业务引用：只登记语义明确、目标表在当前可删范围内的映射。
+ *
+ * `stored_file.business_id` 与 `local_upload_task.entity_local_id` 无法仅凭记录号
+ * 判定是否属于本轮闭包（前者字符串主键且被附件外键反向引用，后者是本地语义 ID），
+ * 仍由调用方 `referenceGuards` 显式登记；不在本函数里猜测或放行。
+ */
+const BUSINESS_REFERENCE_RULES: readonly BusinessReferenceRule[] = [
+  {
+    sourceTable: 'management_audit_event',
+    discriminatorColumn: 'target_type',
+    idColumn: 'target_id',
+    parentTable: 'base_user_account',
+    discriminator: 'ACCOUNT',
+  },
+];
+
+const assertNoBusinessReferences = async (
+  manager: EntityManager,
+  lockedRows: readonly LockedFixtureRow[],
+): Promise<void> => {
+  for (const rule of BUSINESS_REFERENCE_RULES) {
+    for (const target of lockedRows) {
+      if (target.row.table !== rule.parentTable) continue;
+      const identifier = target.values.id ?? target.row.key.id;
+      const references: Array<Record<string, unknown>> = await manager.query(
+        `SELECT * FROM ${quoteIdentifier(rule.sourceTable)} WHERE ` +
+          `${quoteIdentifier(rule.discriminatorColumn)} <=> ? AND ${quoteIdentifier(rule.idColumn)} <=> ?`,
+        [rule.discriminator, identifierText(identifier)],
+      );
+      if (references.length > 0) {
+        throw new Error(
+          `账本外多态引用：${rule.sourceTable}.${rule.idColumn}=${identifierText(identifier)} ` +
+            `（${rule.discriminator}）仍引用 ${displayOf(target.row.table, target.row.key)}`,
+        );
+      }
+    }
+  }
+};
+
+/**
+ * 调用方自管行的入向引用豁免：该行**不在主账本内**（如字符串主键的
+ * `stored_file`），由调用方在主账本清理之后的专用步骤里按归属事实精确删除。
+ * 豁免只按**完整主键事实**匹配（表名 + 全部键列），任何多出的列值或行都不放行；
+ * 调用方的专用清理失败时 afterAll 仍整体失败，不存在静默残留。
+ */
 export interface FixtureCleanupRequest {
   readonly dataSource: DataSource;
   readonly expectedDatabase?: string;
   readonly rows: readonly OwnedFixtureRow[];
   readonly referenceGuards?: readonly ReferenceGuard[];
+  /**
+   * 本轮以普通 INSERT 显式建立的范围锁行收尾参数（Issue #11 S2 补充）。
+   *
+   * 只在调用方持有「本轮普通 INSERT 成功」的创建事实时提供；不提供时本入口的行为
+   * 与既有完全一致，不会发出任何范围锁语句。提供时在全部夹具预检通过后、首条
+   * 夹具 DELETE 之前，按已核验的完整条件精确删除该行（同一事务，任一步失败整批回滚）。
+   */
+  readonly scopeLock?: {
+    readonly scope: ScopeLockScope;
+    readonly creation: ScopeLockCreationFact;
+  };
 }
 
 export interface FixtureCleanupResult {
@@ -595,11 +1119,37 @@ export class OwnedFixtureCleanupError extends Error {
   }
 }
 
+/**
+ * 清理目标归一化：只接受受控可删表，逐行核验最小归属事实，并在同键事实冲突时拒绝。
+ *
+ * 这一步发生在连接与事务之前：证据不足或冲突时，整批零 `UPDATE`、零 `DELETE`。
+ * 直接传 `rows` 的调用方与账本路径使用同一套核验。
+ */
 const dedupeRows = (rows: readonly OwnedFixtureRow[]): OwnedFixtureRow[] => {
   const unique = new Map<string, OwnedFixtureRow>();
   for (const row of rows) {
+    if (!isDeletableTable(row.table)) {
+      throw new Error(`受控表 ${String(row.table)} 不允许登记为可删除夹具`);
+    }
     const key = normalizeKey(row.table, row.key);
-    unique.set(keyOf(row.table, key), { ...row, key });
+    const expected = { ...row.expected };
+    for (const column of primaryKeyOf(row.table)) {
+      if (expected[column] !== key[column]) {
+        throw new Error(`清理目标 ${displayOf(row.table, key)} 的预期主键与键结构不一致`);
+      }
+    }
+    assertFixtureOwnershipEvidence(row.table, key, expected);
+    const mapKey = keyOf(row.table, key);
+    const existing = unique.get(mapKey);
+    if (existing) {
+      if (!sameExpectedFacts(existing.expected, expected)) {
+        throw new Error(
+          `清理目标登记冲突：${displayOf(row.table, key)} 存在不同预期事实，拒绝整批清理`,
+        );
+      }
+      continue;
+    }
+    unique.set(mapKey, { table: row.table, key, expected });
   }
   return [...unique.values()];
 };
@@ -647,7 +1197,18 @@ export const destroyExclusiveQueryRunner = async (
 
 /**
  * 受保护的单事务清理。
- * 空账本 → 零条 DELETE；否则先核验、再引用闭包、最后逐行删除，任一失败整批回滚。
+ * 空账本且无范围锁参数 → 零条 DELETE；否则先核验、再引用闭包、最后逐行删除，任一失败整批回滚。
+ *
+ * 引用闭包 = 调用方 `referenceGuards` 补充 + 目标库实际入向外键 + 已登记的多态业务引用。
+ * 外键按整组列匹配并保留引用方 schema；账本外子行、引用方在其他 schema、不支持的删除
+ * 规则或无法固定的删除顺序都在首条 `DELETE` 之前拒绝。
+ *
+ * `scopeLock`（可选）：只在调用方持有「本轮普通 INSERT 成功」的创建事实时提供。
+ * `scopeLock`（可选）：只在调用方持有「本轮普通 INSERT 成功」的创建事实时提供。
+ * 提供时在全部预检通过后、首条夹具 DELETE 之前，由专用代码按已核验的完整条件
+ * 精确删除范围锁行（`deletedRows` 计数不含该行）；未提供时不发出任何范围锁语句。
+ * 入向引用预检会豁免与本轮范围完全一致的那一行锁行（真实外键以 RESTRICT 指向
+ * 公司行，专用步骤先删即满足顺序）；范围之外的锁行仍是账本外引用。
  *
  * 收尾规则：
  * - 连接、启动事务、库名核验、行核验、引用闭包、删除、提交与关闭统一在保护范围内；
@@ -659,7 +1220,7 @@ export const runOwnedFixtureCleanup = async (
   request: FixtureCleanupRequest,
 ): Promise<FixtureCleanupResult> => {
   const rows = dedupeRows(request.rows);
-  if (rows.length === 0) {
+  if (rows.length === 0 && !request.scopeLock) {
     return { performed: false, deletedRows: 0 };
   }
 
@@ -689,8 +1250,27 @@ export const runOwnedFixtureCleanup = async (
   try {
     await poolQuery.connect();
     await poolQuery.startTransaction();
-    await assertManagerOnExpectedE2eDatabase(poolQuery.manager, normalizedExpectedDatabase);
-    await verifyRegisteredRows(poolQuery.manager, rows);
+    const actualDatabase = await assertManagerOnExpectedE2eDatabase(
+      poolQuery.manager,
+      normalizedExpectedDatabase,
+    );
+    // 先锁定并核验全部登记目标，再以目标库实际外键核对入向引用；全部通过后才执行删除
+    const lockedRows = await verifyRegisteredRows(poolQuery.manager, rows);
+    const inboundRelations = await readInboundForeignKeys(poolQuery.manager);
+    await assertNoInboundReferences(
+      poolQuery.manager,
+      rows,
+      lockedRows,
+      inboundRelations,
+      actualDatabase,
+      request.scopeLock
+        ? {
+            installationId: request.scopeLock.scope.installationId,
+            organizationId: request.scopeLock.scope.organizationId,
+          }
+        : undefined,
+    );
+    await assertNoBusinessReferences(poolQuery.manager, lockedRows);
     for (const guard of request.referenceGuards ?? []) {
       const count = await countReferences(poolQuery.manager, guard, rows);
       if (count > 0) {
@@ -698,6 +1278,18 @@ export const runOwnedFixtureCleanup = async (
           `引用闭包存在账本外记录：${guard.label ?? `${guard.table}.${guard.column}`} 计数 ${count}`,
         );
       }
+    }
+    // 范围锁行：全部预检通过后才由专用代码按计划精确删除（先于夹具行与公司）。
+    // 删除必须以本轮创建事实 + 唯一键/主键/入向引用预检为前提；未命中即整批回滚。
+    if (request.scopeLock) {
+      const managerQuery: ScopeLockQuery = (sql, parameters) =>
+        poolQuery.manager.query(sql, parameters);
+      const scopeLockPlan = await planScopeLockCleanup({
+        query: managerQuery,
+        scope: request.scopeLock.scope,
+        creation: request.scopeLock.creation,
+      });
+      await deleteScopeLockRowByPlan(managerQuery, scopeLockPlan);
     }
     deletedRows = await deleteRegisteredRows(poolQuery.manager, rows);
     await poolQuery.commitTransaction();
@@ -1006,7 +1598,18 @@ const formatValue = (value: unknown): string => {
   if (value === null || value === undefined) return 'null';
   if (value instanceof Date) return value.toISOString();
   if (Buffer.isBuffer(value)) return `<buffer:${value.length}>`;
+  if (typeof value === 'bigint') return value.toString();
   if (typeof value === 'object') return JSON.stringify(value);
   if (typeof value === 'symbol') return value.toString();
+  if (
+    typeof value === 'string' ||
+    typeof value === 'number' ||
+    typeof value === 'boolean' ||
+    typeof value === 'function'
+  ) {
+    // 与 normalizeValue 的类型覆盖保持一致：基本类型直接展示真实值，
+    // 否则两个不同字符串会被误报成相同的 unhandled:string，掩盖差异
+    return String(value);
+  }
   return `unhandled:${typeof value}`;
 };
