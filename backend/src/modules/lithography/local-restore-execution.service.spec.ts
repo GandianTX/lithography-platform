@@ -608,26 +608,45 @@ describe('执行占用与过期状态（独立验收 P1-2）', () => {
     expect(appendRestoreEvent).not.toHaveBeenCalled();
   });
 
-  it('最新事实的公司不在执行人授权范围内 ⇒ 跨公司执行被拒（零写入）', async () => {
-    const { service, hold, writer, appendRestoreEvent } = buildService({
-      allowedOrganizationId: 9,
-    });
+  it('二级管理员用可信公司约束两次读取，锁定后未找到时不占用、不写入', async () => {
+    const { service, restoreRunRepository, runFindOne, runUpdate, hold, listActive } = buildService(
+      { latestRun: null },
+    );
 
     const result = await service.execute({
       restoreId: 'restore-1',
       actorAccountId: 900101,
-      actorAdminLevel: 1,
-      allowedOrganizationId: 9,
+      actorAdminLevel: 2,
+      allowedOrganizationId: ORGANIZATION_ID,
     });
 
-    expect(result.status).toBe('FAILED');
-    if (result.status !== 'FAILED') {
-      throw new Error('应失败');
-    }
-    expect(result.reasonCode).toBe('RESTORE_ORGANIZATION_NOT_ALLOWED');
+    const where = { restoreId: 'restore-1', organizationId: ORGANIZATION_ID };
+    expect(restoreRunRepository.findOne).toHaveBeenCalledWith({ where });
+    expect(runFindOne).toHaveBeenCalledWith({ where, lock: { mode: 'pessimistic_write' } });
+    expect(result).toMatchObject({
+      status: 'FAILED',
+      reasonCode: 'RESTORE_RUN_NOT_FOUND',
+      reason: '恢复运行不存在',
+      holdRetained: false,
+    });
+    expect(runUpdate).not.toHaveBeenCalled();
     expect(hold).not.toHaveBeenCalled();
-    expect((writer as { write: jest.Mock }).write).not.toHaveBeenCalled();
-    expect(appendRestoreEvent).not.toHaveBeenCalled();
+    expect(listActive).not.toHaveBeenCalled();
+  });
+
+  it.each([undefined, null, 0])('二级管理员无有效公司范围（%s）时不读取运行', async (scope) => {
+    const { service, restoreRunRepository, runUpdate } = buildService({});
+
+    const result = await service.execute({
+      restoreId: 'restore-1',
+      actorAccountId: 900101,
+      actorAdminLevel: 2,
+      allowedOrganizationId: scope,
+    });
+
+    expect(result).toMatchObject({ status: 'FAILED', reasonCode: 'RESTORE_RUN_NOT_FOUND' });
+    expect(restoreRunRepository.findOne).not.toHaveBeenCalled();
+    expect(runUpdate).not.toHaveBeenCalled();
   });
 
   it('最新事实的目标安装不是本机 ⇒ 异机执行被拒（零写入）', async () => {
@@ -894,6 +913,7 @@ describe('恢复审计的操作者等级（P2）', () => {
       restoreId: 'restore-1',
       actorAccountId: 900202,
       actorAdminLevel: 2,
+      allowedOrganizationId: ORGANIZATION_ID,
       now: new Date('2026-11-23T00:00:00.000Z'),
     });
 
@@ -934,6 +954,7 @@ describe('恢复审计的操作者等级（P2）', () => {
       restoreId: 'restore-1',
       actorAccountId: 900202,
       actorAdminLevel: 2,
+      allowedOrganizationId: ORGANIZATION_ID,
       now: new Date('2026-11-23T00:00:00.000Z'),
     });
 
@@ -970,6 +991,7 @@ describe('恢复审计的操作者等级（P2）', () => {
       restoreId: 'restore-1',
       actorAccountId: 900202,
       actorAdminLevel: 2,
+      allowedOrganizationId: ORGANIZATION_ID,
       now: new Date('2026-11-23T00:00:00.000Z'),
     });
 
