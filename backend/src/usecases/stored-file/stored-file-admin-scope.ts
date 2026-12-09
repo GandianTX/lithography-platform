@@ -18,7 +18,7 @@ export type StoredFileAdminReadScope = {
  * - 仅当前身份精确为 SUPER_ADMIN（roles 含 SUPER_ADMIN 且 activeRole 为 SUPER_ADMIN）
  *   进入管理员分支；工程师会话返回 undefined，继续既有工程师口径；
  * - 层级与组织范围复用 `resolveAdminOrganizationScopeFromFacts` 与既有管理员工单
- *   授权策略，组织只来自可信成员事实，不接受客户端公司参数；
+ *   授权策略，二级须唯一有效的 SUPER_ADMIN 成员关系；不接受客户端公司参数；
  * - 层级非法、二级管理员缺少可信组织等异常统一失败关闭为既有 NOT_FOUND，
  *   不泄露原件存在性，也不回退全库。
  */
@@ -38,7 +38,7 @@ export async function resolveStoredFileAdminScope(params: {
     const adminLevel = await params.accountQueryService.findAdminLevelByAccountId(
       params.session.accountId,
     );
-    const membership =
+    const trustedMembership =
       adminLevel === 2
         ? await params.trustedOrganizationContext.resolveForAccount({
             accountId: params.session.accountId,
@@ -46,7 +46,7 @@ export async function resolveStoredFileAdminScope(params: {
         : null;
     const scope = resolveAdminOrganizationScopeFromFacts({
       adminLevel,
-      trustedOrganizationId: membership?.organizationId ?? null,
+      trustedMembership,
     });
     return { organizationId: scope.organizationId };
   } catch (error) {
