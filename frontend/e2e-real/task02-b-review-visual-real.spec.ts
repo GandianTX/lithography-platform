@@ -7,7 +7,7 @@
 //
 // 口径：
 // - 只读采集：管理员首页不做任何业务写入；仅临时改写 seed 管理员的 `admin_level`，
-//   采集结束按原值恢复并回读核对；
+//   采集结束仅恢复本轮确认修改且仍保有临时值的账号，并回读核对；
 // - 改密截图使用一次性专用账号（真实落库的完整链路），结束后按台账精确物理删除；
 // - 工作区未提交时 `captureStableViewport` 的干净工作区门禁不成立，按 S2/S3 先例
 //   使用 `prepareStableViewport()` + `page.screenshot()`，并单独记录 HEAD、脏文件清单
@@ -31,12 +31,8 @@ import {
   type RegisteredDedicatedAccount,
   runWithCleanup,
 } from '../e2e/helpers/dedicated-account-cleanup';
-import {
-  mysqlQuery,
-  readBackendEnv,
-  realGraphqlCall,
-  runGuardedFixtureWrite,
-} from '../e2e/helpers/real-backend';
+import { readBackendEnv, realGraphqlCall } from '../e2e/helpers/real-backend';
+import { createVisualAdminLevelRegistry } from '../e2e/helpers/visual-admin-level-registry';
 import {
   prepareStableViewport,
   readPngDimensions,
@@ -336,39 +332,12 @@ async function capture(
   });
 }
 
-function readAdminLevel(loginName: string): string {
-  return mysqlQuery(
-    `SELECT COALESCE(admin_level, 'NULL') FROM base_user_account WHERE login_name = '${loginName}'`,
-  );
-}
-
-/** 只接受 NULL/1/2 的受控等级形态，非法值在第一条写入前失败关闭 */
-function toLevelSqlValue(level: string): 'NULL' | '1' | '2' {
-  if (level !== 'NULL' && level !== '1' && level !== '2') {
-    throw new Error(`admin_level 值异常，拒绝写入 / 恢复：${JSON.stringify(level)}`);
-  }
-
-  return level;
-}
-
-function writeAdminLevel(env: Record<string, string>, loginName: string, level: string): void {
-  const value = toLevelSqlValue(level);
-
-  runGuardedFixtureWrite(
-    env,
-    `UPDATE base_user_account SET admin_level = ${value} WHERE login_name = '${loginName}'`,
-  );
-}
-
 test.describe('任务 02 B 审查 R2 视觉补证', () => {
   test('管理员首页：一级 / 二级 × 中文 / 英文 × 三视口', async ({ browser }) => {
     test.setTimeout(300_000);
     const env = readBackendEnv();
     const workspace = readWorkspaceFingerprint();
-    const originals = ADMIN_CASES.map((item) => ({
-      level: readAdminLevel(item.loginName),
-      loginName: item.loginName,
-    }));
+    const adminLevels = createVisualAdminLevelRegistry(env);
 
     mkdirSync(VISUAL_DIR, { recursive: true });
 
@@ -377,7 +346,7 @@ test.describe('任务 02 B 审查 R2 视觉补证', () => {
     await runWithCleanup(
       async () => {
         for (const item of ADMIN_CASES) {
-          writeAdminLevel(env, item.loginName, item.level);
+          adminLevels.assign(item.loginName, item.level);
         }
 
         for (const item of ADMIN_CASES) {
@@ -435,12 +404,9 @@ test.describe('任务 02 B 审查 R2 视觉补证', () => {
           }
         }
       },
-      ...originals.map((original) => ({
-        label: `管理员 ${original.loginName} 等级恢复`,
-        run: () => {
-          writeAdminLevel(env, original.loginName, original.level);
-          expect(readAdminLevel(original.loginName)).toBe(original.level);
-        },
+      ...ADMIN_CASES.map(({ loginName }) => ({
+        label: `管理员 ${loginName} 等级恢复`,
+        run: () => adminLevels.restore(loginName),
       })),
       {
         label: '管理员首页量测保存',
@@ -464,7 +430,7 @@ test.describe('任务 02 B 审查 R2 视觉补证', () => {
     preflightDedicatedAccountCleanup();
     await assertApiSqlSameDatabase(env);
 
-    const fixtureLevel = readAdminLevel('mock_super_admin');
+    const adminLevels = createVisualAdminLevelRegistry(env);
     const dedicatedLoginName = `e2e-pw-${Date.now()}`;
     const INITIAL_PASSWORD = 'E2eVisual#2026Init';
     const FIRST_PASSWORD = 'E2eVisual#2026First';
@@ -473,7 +439,6 @@ test.describe('任务 02 B 审查 R2 视觉补证', () => {
     const WEAK_PASSWORD = 'weakpass';
     const DEDICATED_NICKNAME = 'E2E 视觉补证账号';
     const registry: RegisteredDedicatedAccount[] = [];
-    let restoreFixtureLevel: (() => void) | null = null;
 
     const workspace = readWorkspaceFingerprint();
     const passwordStart = measurements.length;
@@ -484,14 +449,7 @@ test.describe('任务 02 B 审查 R2 视觉补证', () => {
       async () => {
         const organizationId = readActingOrganizationId('mock_super_admin');
 
-        if (fixtureLevel !== '1') {
-          // 写入可能已经生效但调用仍抛错，恢复动作必须在写入之前登记。
-          restoreFixtureLevel = () => {
-            writeAdminLevel(env, 'mock_super_admin', fixtureLevel);
-            expect(readAdminLevel('mock_super_admin')).toBe(fixtureLevel);
-          };
-          writeAdminLevel(env, 'mock_super_admin', '1');
-        }
+        adminLevels.assign('mock_super_admin', '1');
 
         const created = await realGraphqlCall(
           env,
@@ -628,9 +586,7 @@ test.describe('任务 02 B 审查 R2 视觉补证', () => {
       },
       {
         label: '夹具管理员等级恢复',
-        run: () => {
-          restoreFixtureLevel?.();
-        },
+        run: () => adminLevels.restore('mock_super_admin'),
       },
     );
 
