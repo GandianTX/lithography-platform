@@ -1,8 +1,6 @@
 // src/usecases/admin-document-database/admin-organization-scope.ts
 
 import type { UsecaseSession } from '@app-types/auth/session.types';
-import { IdentityTypeEnum } from '@app-types/models/account.types';
-import { DomainError, PERMISSION_ERROR } from '@core/common/errors/domain-error';
 import {
   resolveAdminOrganizationScopeFromFacts,
   type AdminOrganizationScope,
@@ -38,29 +36,11 @@ export async function resolveAdminOrganizationScope(params: {
     params.session.accountId,
   );
 
-  if (adminLevel === 1) {
-    return { adminLevel: 1, organizationId: null };
-  }
-  if (adminLevel !== 2) {
-    // null 或非法值统一由 core policy 失败关闭，不静默降级为全局
-    return resolveAdminOrganizationScopeFromFacts({
-      adminLevel,
-      trustedOrganizationId: null,
-    });
-  }
-
-  const membership = await params.trustedOrganizationContext.resolveForAccount({
-    accountId: params.session.accountId,
-  });
-  if (membership.memberRole !== String(IdentityTypeEnum.SUPER_ADMIN)) {
-    // 关系存在但角色不符：账号等级不能单独授予公司范围
-    throw new DomainError(
-      PERMISSION_ERROR.INSUFFICIENT_PERMISSIONS,
-      '二级管理员缺少有效的公司管理员成员关系',
-    );
-  }
-  return resolveAdminOrganizationScopeFromFacts({
-    adminLevel: 2,
-    trustedOrganizationId: membership.organizationId,
-  });
+  const trustedMembership =
+    adminLevel === 2
+      ? await params.trustedOrganizationContext.resolveForAccount({
+          accountId: params.session.accountId,
+        })
+      : null;
+  return resolveAdminOrganizationScopeFromFacts({ adminLevel, trustedMembership });
 }

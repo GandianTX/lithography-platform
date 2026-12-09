@@ -49,7 +49,10 @@ const makeQueryService = () => ({
 
 const makeOrganizationContextService = () => ({
   tryResolveForAccount: jest.fn().mockResolvedValue({ organizationId: 910001 }),
-  resolveForAccount: jest.fn().mockResolvedValue({ organizationId: 910001 }),
+  resolveForAccount: jest.fn().mockResolvedValue({
+    organizationId: 910001,
+    memberRole: 'SUPER_ADMIN',
+  }),
 });
 
 const makeAccountQueryService = () => ({
@@ -165,6 +168,7 @@ describe('DownloadStoredFileUsecase', () => {
     const organizationContextService = makeOrganizationContextService();
     organizationContextService.resolveForAccount.mockResolvedValueOnce({
       organizationId: 700002,
+      memberRole: 'SUPER_ADMIN',
     });
     const queryService = makeQueryService();
     queryService.findAuthorizedDownload.mockResolvedValueOnce(null);
@@ -186,6 +190,7 @@ describe('DownloadStoredFileUsecase', () => {
     const organizationContextService = makeOrganizationContextService();
     organizationContextService.resolveForAccount.mockResolvedValueOnce({
       organizationId: 700002,
+      memberRole: 'SUPER_ADMIN',
     });
     const queryService = makeQueryService();
     queryService.findAuthorizedDownload.mockResolvedValueOnce(null);
@@ -231,6 +236,32 @@ describe('DownloadStoredFileUsecase', () => {
     expect(queryService.findAuthorizedDownload).not.toHaveBeenCalled();
     expect(storage.open).not.toHaveBeenCalled();
   });
+
+  it.each(['ENGINEER', 'CUSTOMER'])(
+    '二级管理员的组织成员角色为 %s 时拒绝读原件',
+    async (memberRole) => {
+      const accountQueryService = makeAccountQueryService();
+      accountQueryService.findAdminLevelByAccountId.mockResolvedValueOnce(2);
+      const organizationContextService = makeOrganizationContextService();
+      organizationContextService.resolveForAccount.mockResolvedValueOnce({
+        organizationId: 700002,
+        memberRole,
+      });
+      const { usecase, queryService, storage } = makeUsecase({
+        accountQueryService,
+        organizationContextService,
+      });
+
+      await expect(
+        usecase.execute({ session: admin, fileId, uploadContextId: null }),
+      ).rejects.toMatchObject({
+        code: STORED_FILE_ERROR.NOT_FOUND,
+        message: '原件不存在或无权访问',
+      });
+      expect(queryService.findAuthorizedDownload).not.toHaveBeenCalled();
+      expect(storage.open).not.toHaveBeenCalled();
+    },
+  );
 
   it('管理员账号行缺失：失败关闭 NOT_FOUND，不查询也不打开存储', async () => {
     const accountQueryService = makeAccountQueryService();
@@ -557,7 +588,10 @@ describe('DownloadStoredFileUsecase 真实 QueryService 归属判断', () => {
     const accountQueryService = makeAccountQueryService();
     accountQueryService.findAdminLevelByAccountId.mockResolvedValue(2);
     const organizationContextService = makeOrganizationContextService();
-    organizationContextService.resolveForAccount.mockResolvedValue({ organizationId: 700002 });
+    organizationContextService.resolveForAccount.mockResolvedValue({
+      organizationId: 700002,
+      memberRole: 'SUPER_ADMIN',
+    });
     const storage = makeStorage();
     const usecase = new DownloadStoredFileUsecase(
       queryService,

@@ -43,7 +43,10 @@ const makeQueryService = () => ({
 
 const makeOrganizationContextService = () => ({
   tryResolveForAccount: jest.fn().mockResolvedValue({ organizationId: 910001 }),
-  resolveForAccount: jest.fn().mockResolvedValue({ organizationId: 910001 }),
+  resolveForAccount: jest.fn().mockResolvedValue({
+    organizationId: 910001,
+    memberRole: 'SUPER_ADMIN',
+  }),
 });
 
 const makeAccountQueryService = () => ({
@@ -160,6 +163,7 @@ describe('GetStoredFileMetadataUsecase', () => {
     const organizationContextService = makeOrganizationContextService();
     organizationContextService.resolveForAccount.mockResolvedValueOnce({
       organizationId: 700002,
+      memberRole: 'SUPER_ADMIN',
     });
     const { usecase, queryService } = makeUsecase({
       accountQueryService,
@@ -211,6 +215,31 @@ describe('GetStoredFileMetadataUsecase', () => {
     expect(organizationContextService.resolveForAccount).not.toHaveBeenCalled();
     expect(queryService.findAuthorizedMetadata).not.toHaveBeenCalled();
   });
+
+  it.each(['ENGINEER', 'CUSTOMER'])(
+    '二级管理员的组织成员角色为 %s 时拒绝读原件',
+    async (memberRole) => {
+      const accountQueryService = makeAccountQueryService();
+      accountQueryService.findAdminLevelByAccountId.mockResolvedValueOnce(2);
+      const organizationContextService = makeOrganizationContextService();
+      organizationContextService.resolveForAccount.mockResolvedValueOnce({
+        organizationId: 700002,
+        memberRole,
+      });
+      const { usecase, queryService } = makeUsecase({
+        accountQueryService,
+        organizationContextService,
+      });
+
+      await expect(
+        usecase.execute({ session: admin, fileId, uploadContextId: null }),
+      ).rejects.toMatchObject({
+        code: STORED_FILE_ERROR.NOT_FOUND,
+        message: '原件不存在或无权访问',
+      });
+      expect(queryService.findAuthorizedMetadata).not.toHaveBeenCalled();
+    },
+  );
 
   it('管理员账号行缺失：受控 NOT_FOUND，不访问查询服务', async () => {
     const accountQueryService = makeAccountQueryService();
