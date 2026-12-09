@@ -1346,6 +1346,38 @@ describe('自有夹具登记与受保护清理（失败路径回归）', () => {
       expect(harness.calls).toContain('ROLLBACK');
     });
 
+    it.each([
+      ['错误声明为同 ID 的账号', 'base_user_account', /解环被引用表不匹配/],
+      ['正确声明工单但未登记', 'repair_request', /解环被引用行未在账本登记/],
+    ] as const)('实际工单不在账本、同 ID 账号在账本：%s，零写入', async (_, table, error) => {
+      const [request, intake] = ringRows(RING_REQUEST_ID);
+      const loginName = 'p4-ring-same-id';
+      const harness = createFakeDataSource({
+        rows: [
+          // 工单不反向引用此 intake，避免由另一条入向外键提前拦截。
+          { ...request, values: { ...request.values, intake_id: null } },
+          intake,
+          { table: 'base_user_account', values: { id: RING_REQUEST_ID, login_name: loginName } },
+        ],
+        inboundForeignKeys: RING_FOREIGN_KEYS,
+      });
+      await expect(
+        runOwnedFixtureCleanup({
+          dataSource: harness.dataSource,
+          rows: [
+            ringLedgerRows(RING_REQUEST_ID)[1],
+            singleRow('base_user_account', RING_REQUEST_ID, { login_name: loginName }),
+          ],
+          ringUnbinds: [
+            { ...ringUnbindPlan, referencedRow: { table, key: { id: RING_REQUEST_ID } } },
+          ],
+        }),
+      ).rejects.toThrow(error);
+      expect(harness.calls.filter((sql) => /^(UPDATE|DELETE)\b/.test(sql))).toEqual([]);
+      expect(harness.calls).toContain('ROLLBACK');
+      expect(harness.calls).not.toContain('COMMIT');
+    });
+
     it('解环目标行不在账本内：拒绝，零写入', async () => {
       const harness = createFakeDataSource({
         rows: ringRows(RING_REQUEST_ID),

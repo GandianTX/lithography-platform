@@ -68,7 +68,7 @@ export type ControlledFixtureTable = keyof typeof FIXTURE_TABLE_PRIMARY_KEYS;
  * 附件行以 RESTRICT 外键引用它，它又以 RESTRICT 外键指向公司行。
  * `repair_request_intake` 位于 `repair_request` 之后：intake 以 RESTRICT 外键
  * 指向工单（`converted_request_id`），工单也以 RESTRICT 外键指向 intake
- * （`intake_id`）形成双向引用环；受控解环（见 `RING_UNBIND_COLUMNS`）把
+ * （`intake_id`）形成双向引用环；受控解环（见 `RING_UNBIND_RELATIONS`）把
  * `converted_request_id` 置 NULL 后，剩余引用方向要求工单先于 intake 删除。
  */
 export const FIXTURE_TABLE_DELETE_ORDER = [
@@ -112,7 +112,7 @@ export const FIXTURE_TABLE_OWNERSHIP_FACTS = {
   },
   /**
    * `repair_request_intake`（报修原始输入）：归属锚点为创建输入的全部非空业务列。
-   * `converted_request_id` 是**待解环引用列**（见 `RING_UNBIND_COLUMNS`），不是
+   * `converted_request_id` 是**待解环引用列**（见 `RING_UNBIND_RELATIONS`），不是
    * 归属锚点——它指向的工单行由解环计划单独核验，登记事实中仍可携带并按
    * 字段核验比对（创建时即指向哪条工单是创建输入的一部分）。
    */
@@ -1163,7 +1163,7 @@ const assertNoBusinessReferences = async (
 };
 
 /**
- * 受控解环列白名单：唯一允许被解环 UPDATE 置 NULL 的「表.列」。
+ * 受控解环关系白名单：同时固定允许置 NULL 的引用列与其外键目标。
  *
  * 背景：`repair_request.intake_id` 与 `repair_request_intake.converted_request_id`
  * 互相以 RESTRICT 外键指向对方（迁移 1775501200000 两步建立），构成真实数据库层
@@ -1173,15 +1173,21 @@ const assertNoBusinessReferences = async (
  * 回填工单」的持久化状态业务上不可达——解环只开放 intake 侧的转换回填列，
  * 工单侧的 `intake_id` 不在白名单内。
  */
-const RING_UNBIND_COLUMNS: ReadonlyMap<string, ReadonlySet<string>> = new Map([
-  ['repair_request_intake', new Set(['converted_request_id'])],
+const RING_UNBIND_RELATIONS: ReadonlyMap<
+  ControlledFixtureTable,
+  ReadonlyMap<string, { readonly table: ControlledFixtureTable; readonly column: string }>
+> = new Map([
+  [
+    'repair_request_intake',
+    new Map([['converted_request_id', { table: 'repair_request', column: 'id' }]]),
+  ],
 ]);
 
 /**
  * 受控引用环解除计划：把账本内某登记行的白名单引用列置 NULL。
  *
  * 全部前置条件在解环 UPDATE 之前核验，任一不符即失败关闭（零 UPDATE 零 DELETE）：
- * - 引用列必须在 `RING_UNBIND_COLUMNS` 白名单内，不接受任意表/列/SQL/回调；
+ * - 引用列及其目标表/主键必须符合 `RING_UNBIND_RELATIONS`，不接受任意表/列/SQL/回调；
  * - 目标行与被引用行都必须已在本轮账本登记（创建事实与归属锚点已核验）；
  * - 行在 `verifyRegisteredRows` 中已按全部登记事实 FOR UPDATE 锁定并比对；
  * - 当前引用值必须精确指向计划声明的被引用行主键（漂移即拒绝）。
@@ -1209,11 +1215,6 @@ const matchLedgerRow = (
       primaryKeyOf(table).every((column) => sameIdentifierValue(row.key[column], key[column])),
   );
 
-/**
- * 事务内解环：先于入向引用预检执行（解环后剩余引用方向与受控删除顺序一致），
- * 与后续 DELETE 处于同一事务，任一失败整批回滚，原引用与原数据保持不变。
- * 全条件 WHERE（主键 + 当前引用值）+ affectedRows 必须为 1，行数不符即失败关闭。
- */
 /** 预检通过的解环目标：行已锁定、引用值已与计划精确比对。 */
 interface ResolvedRingUnbind {
   readonly plan: FixtureRingUnbindPlan;
@@ -1227,7 +1228,7 @@ interface ResolvedRingUnbind {
  * 核验内容：
  * - 同一目标行 + 同一引用列只允许一个计划：完全相同视为重复，指向不同被引用行
  *   视为冲突，均拒绝；
- * - 引用列必须在 `RING_UNBIND_COLUMNS` 白名单内，不接受任意表/列/SQL/回调；
+ * - 引用列及其目标表/主键必须符合 `RING_UNBIND_RELATIONS`；
  * - 目标行与被引用行都必须已在本轮账本登记（创建事实与归属锚点已核验）；
  * - 目标行已在 `verifyRegisteredRows` 中按全部登记事实 FOR UPDATE 锁定并比对；
  * - 锁定行当前引用值必须精确指向计划声明的被引用行主键（漂移即拒绝）。
@@ -1259,21 +1260,21 @@ const resolveRingUnbindTargets = (
   }
 
   return plans.map((plan) => {
-    const allowedColumns = RING_UNBIND_COLUMNS.get(plan.table);
-    if (allowedColumns === undefined || !allowedColumns.has(plan.column)) {
+    const relation = RING_UNBIND_RELATIONS.get(plan.table)?.get(plan.column);
+    if (!relation) {
       throw new Error(`解环列不在受控白名单：${plan.table}.${plan.column}，拒绝执行解环 UPDATE`);
     }
-    const referencedPrimaryKey = primaryKeyOf(plan.referencedRow.table);
-    if (referencedPrimaryKey.length !== 1) {
+    if (plan.referencedRow.table !== relation.table) {
       throw new Error(
-        `解环被引用表必须单列主键：${plan.referencedRow.table}（${referencedPrimaryKey.join(', ')}）`,
+        `解环被引用表不匹配：${plan.table}.${plan.column} 必须引用 ${relation.table}.${relation.column}，` +
+          `计划声明 ${plan.referencedRow.table}`,
       );
     }
     const target = matchLedgerRow(rows, plan.table, plan.key);
     if (!target) {
       throw new Error(`解环目标行未在账本登记：${displayOf(plan.table, plan.key)}`);
     }
-    const referenced = matchLedgerRow(rows, plan.referencedRow.table, plan.referencedRow.key);
+    const referenced = matchLedgerRow(rows, relation.table, plan.referencedRow.key);
     if (!referenced) {
       throw new Error(
         `解环被引用行未在账本登记：${displayOf(plan.referencedRow.table, plan.referencedRow.key)}`,
@@ -1286,7 +1287,7 @@ const resolveRingUnbindTargets = (
       );
     }
     const current = locked.values[plan.column];
-    const expectedCurrent = plan.referencedRow.key[referencedPrimaryKey[0]];
+    const expectedCurrent = referenced.key[relation.column];
     if (!sameIdentifierValue(current, expectedCurrent)) {
       throw new Error(
         `解环前置事实不符：${displayOf(plan.table, target.key)}.${plan.column} ` +
