@@ -1225,6 +1225,8 @@
 | `saved_at`            | timestamp(3) | 非空           | 持久保存事件时间        | CREATE TABLE | 后续执行器 + 清理入口 | S2 定向 SQL/e2e | S2 结构已实现（待实库验证） |
 | `completed_at`        | timestamp(3) | 可空           | 实际完成时间            | CREATE TABLE | 后续执行器 + 清理入口 | S2 定向 SQL/e2e | S2 结构已实现（待实库验证） |
 
+R039-01 前向追加：`export_state_history` 为可空 `longtext`，保存仅含 `version/state` 的 JSON 数组；不保存正文、失败原因或令牌。旧行保留 NULL。字段与分析状态在同一次条件更新提交，并通过现有 `ai_message_analysis` 公司备份范围保存。
+
 #### 4.5 `maintenance_report_fault`
 
 > **P0 修正（2026-11-09）**：本节“结构已实现”只指 DDL/Entity 已创建。经 F1 审计：原始八字段与 `phase_code` 未落列；`status/source` 与面板原始字段同名异义，原始数据与处理生命周期混行；`panel_snapshot` 无 JSON 校验与版本；`(report_id, step_code)` 唯一缺失。判定见 [S5 审计](https://github.com/GandianTX/lithography-platform/blob/de742a59700450b42a951b64f0a41cddb12d294c/backend/plans/database-v13-deploy/S5-pre-merge-blocker-audit-20261109.md)。

@@ -470,6 +470,7 @@ export class AiConversationQueryService {
       questionMessageId: entity.questionMessageId,
       answerMessageId: entity.answerMessageId,
       status: parseAiMessageAnalysisStatus(entity.status),
+      exportStateHistory: entity.exportStateHistory ?? null,
       failureReason: entity.failureReason,
       contentVersion: entity.contentVersion,
       savedAt: entity.savedAt,

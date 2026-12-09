@@ -26,8 +26,8 @@ const V13_TIMESTAMPS = [
   1775501000000, 1775501100000, 1775501200000, 1775501300000, 1775501400000, 1775501500000,
   1775501600000, 1775501700000, 1775501800000, 1775501900000, 1775502000000, 1775502100000,
   1775502200000, 1775502300000, 1775502400000, 1775502500000, 1775502600000, 1775502700000,
-  1775502800000, 1775502900000, 1775503000000, 1775503200000, 1775503300000,
-  1775503400000,
+  1775502800000, 1775502900000, 1775503000000, 1775503200000, 1775503300000, 1775503400000,
+  1775503500000,
 ];
 
 const V13_TABLES = [
@@ -137,8 +137,7 @@ describe('V13 结构契约（不连接实库）', () => {
     expect(tableRequirement?.since).toBe(1775503400000);
     // 范围唯一性由唯一索引承载 ⇒ 与恢复建立冻结、业务写入共用同一把"安装×公司"行锁
     const scopeIndex = requirements.find(
-      (item) =>
-        item.kind === 'index' && item.name === 'uk_local_write_scope_lock_scope',
+      (item) => item.kind === 'index' && item.name === 'uk_local_write_scope_lock_scope',
     );
     expect(scopeIndex && scopeIndex.kind === 'index' ? scopeIndex.columns : undefined).toEqual([
       'installation_id',

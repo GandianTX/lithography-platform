@@ -30,8 +30,7 @@ const ENGINEER_NICKNAME_FALLBACK = '工程师';
  * 所有「按内容版本读取会话内容」的能力（导出、评价范围契约）共用本服务：
  * - 读取权边界单一真源：工程师（本人／本公司工单）、管理员（一级跨公司、二级本公司）；
  * - 固定内容版本：只取 `contentVersion ≤ 选定版本` 的消息，导出期间新消息不混入；
- * - 不重算模型；轮次状态只按「本版本保存了什么」标注（有回答＝成功，无回答＝本版未收录回答），
- *   不读取会随失败/重试原地变化的当前分析状态；
+ * - 不重算模型；只用固定版本的回答和已保存的状态事实，不读取当前分析状态；
  * - 会话不存在与无权访问同口径（不暴露会话是否存在）。
  */
 @Injectable()
@@ -118,6 +117,11 @@ export class AiConversationSnapshotService {
       requestNo: string;
       contentVersion: number;
       createdAt: Date;
+      analyses: ReadonlyArray<{
+        questionMessageId: number;
+        exportStateHistory?: string | null;
+      }>;
+      messageTurnNos: ReadonlyMap<number, number | null>;
       messages: ReadonlyArray<{
         id: number;
         messageSeq: number;
@@ -145,8 +149,6 @@ export class AiConversationSnapshotService {
       );
     }
     const selectedVersion = contentVersion;
-    // P2-2：轮次状态由「本版本范围内保存了什么」推出（策略层负责），
-    // 不读取会随失败/重试原地变化的当前 analysis.status，保证同一版本产物稳定。
     const messages = selectAiExportMessages({
       messages: detail.messages.map((message) => ({
         messageId: message.id,
@@ -158,6 +160,12 @@ export class AiConversationSnapshotService {
         createdAt: message.createdAt.toISOString(),
       })),
       contentVersion: selectedVersion,
+      turnHistories: detail.analyses.flatMap((analysis) => {
+        const turnNo = detail.messageTurnNos.get(analysis.questionMessageId);
+        return turnNo === undefined || turnNo === null
+          ? []
+          : [{ turnNo, history: analysis.exportStateHistory ?? null }];
+      }),
     });
     return {
       conversationId: detail.id,

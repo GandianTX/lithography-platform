@@ -481,6 +481,7 @@ export const REQUIRED_COLUMNS: ReadonlyArray<{
   { table: 'ai_message_analysis', column: 'content_version', notNull: true },
   { table: 'ai_message_analysis', column: 'conversation_id', notNull: true },
   { table: 'ai_message_analysis', column: 'failure_reason' },
+  { table: 'ai_message_analysis', column: 'export_state_history' },
   { table: 'ai_message_analysis', column: 'question_message_id', notNull: true },
   { table: 'ai_message_analysis', column: 'saved_at', notNull: true },
   { table: 'backup_asset', column: 'attempt_count', notNull: true },
@@ -1054,6 +1055,7 @@ export const DELIVERY_NEW_TABLE_COLUMNS: Readonly<Record<string, ReadonlyArray<s
 
 /** 本期既有表中新增或调整的字段。 */
 export const DELIVERY_EXISTING_TABLE_COLUMNS: ReadonlyArray<string> = [
+  'ai_message_analysis.export_state_history',
   'ai_conversation.content_version',
   'ai_conversation.owner_organization_id',
   'ai_conversation.request_id',
@@ -2871,6 +2873,7 @@ export const COLUMN_CREATED_BY: Readonly<Record<string, number>> = {
   'ai_message_analysis.content_version': 1775501200000,
   'ai_message_analysis.conversation_id': 1775501200000,
   'ai_message_analysis.failure_reason': 1775501200000,
+  'ai_message_analysis.export_state_history': 1775503500000,
   'ai_message_analysis.question_message_id': 1775501200000,
   'ai_message_analysis.saved_at': 1775501200000,
   'backup_asset.attempt_count': 1775501500000,
@@ -5080,6 +5083,12 @@ export const COLUMN_DEFINITIONS: Readonly<Record<string, ColumnDefinition>> = {
     since: 1775501200000,
     columnType: 'int',
     nullable: false,
+    defaultValue: null,
+  },
+  'ai_message_analysis.export_state_history': {
+    since: 1775503500000,
+    columnType: 'longtext',
+    nullable: true,
     defaultValue: null,
   },
   'ai_message_analysis.failure_reason': {

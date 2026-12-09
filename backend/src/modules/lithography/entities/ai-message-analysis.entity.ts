@@ -42,6 +42,14 @@ export class AiMessageAnalysisEntity {
   @Column({ name: 'failure_reason', type: 'text', nullable: true, comment: '真实失败原因' })
   failureReason!: string | null;
 
+  @Column({
+    name: 'export_state_history',
+    type: 'longtext',
+    nullable: true,
+    comment: '按会话版本追加的导出状态事实',
+  })
+  exportStateHistory!: string | null;
+
   @Column({ name: 'content_version', type: 'int', unsigned: true, comment: '已保存内容版本' })
   contentVersion!: number;
 

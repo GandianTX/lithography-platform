@@ -44,6 +44,10 @@ import { AiMessageEntity } from './entities/ai-message.entity';
 /** 候选批量读取上限：防御调用方传入过大值导致单次查询过重 */
 const AI_PENDING_CANDIDATE_MAX_LIMIT = 500;
 
+// MySQL 原子追加；与同一条条件 UPDATE 一起提交，旧记录首次追加时不补造历史。
+const APPEND_EXPORT_STATE =
+  "JSON_ARRAY_APPEND(COALESCE(export_state_history, JSON_ARRAY()), '$', JSON_OBJECT('version', :exportVersion, 'state', :exportState))";
+
 @Injectable()
 export class AiConversationService {
   constructor(
@@ -63,7 +67,10 @@ export class AiConversationService {
   ): Promise<AiConversationSnapshot> {
     // 恢复期冻结守卫：`ai_conversation` 已纳入受保护备份范围（会话按工单归属）。
     if (data.requestId !== null && data.requestId !== undefined) {
-      await this.restoreScopeWriteGuardService.assertRequestScopeWritable(data.requestId, transactionContext);
+      await this.restoreScopeWriteGuardService.assertRequestScopeWritable(
+        data.requestId,
+        transactionContext,
+      );
     } else {
       await this.restoreScopeWriteGuardService.assertOrganizationScopeWritable(
         data.ownerOrganizationId ?? null,
@@ -173,7 +180,10 @@ export class AiConversationService {
     transactionContext: PersistenceTransactionContext,
   ): Promise<AiQuestionMessageSnapshot> {
     // 恢复期冻结守卫：`ai_message`／`ai_message_analysis` 已纳入受保护备份范围。
-    await this.restoreScopeWriteGuardService.assertConversationScopeWritable(data.conversationId, transactionContext);
+    await this.restoreScopeWriteGuardService.assertConversationScopeWritable(
+      data.conversationId,
+      transactionContext,
+    );
     const repository = this.getMessageRepository(transactionContext);
     try {
       const saved = await repository.save(
@@ -213,7 +223,10 @@ export class AiConversationService {
     transactionContext: PersistenceTransactionContext,
   ): Promise<AiMessageAnalysisSnapshot> {
     // 恢复期冻结守卫：`ai_message`／`ai_message_analysis` 已纳入受保护备份范围。
-    await this.restoreScopeWriteGuardService.assertConversationScopeWritable(data.conversationId, transactionContext);
+    await this.restoreScopeWriteGuardService.assertConversationScopeWritable(
+      data.conversationId,
+      transactionContext,
+    );
     const repository = this.getAnalysisRepository(transactionContext);
     try {
       const saved = await repository.save(
@@ -223,6 +236,7 @@ export class AiConversationService {
           questionMessageId: data.questionMessageId,
           answerMessageId: null,
           status: AiMessageAnalysisStatus.PENDING,
+          exportStateHistory: JSON.stringify([{ version: data.contentVersion, state: 'PENDING' }]),
           failureReason: null,
           contentVersion: data.contentVersion,
           completedAt: null,
@@ -253,7 +267,10 @@ export class AiConversationService {
     transactionContext: PersistenceTransactionContext,
   ): Promise<AiQuestionMessageSnapshot> {
     // 恢复期冻结守卫：`ai_message`／`ai_message_analysis` 已纳入受保护备份范围。
-    await this.restoreScopeWriteGuardService.assertConversationScopeWritable(data.conversationId, transactionContext);
+    await this.restoreScopeWriteGuardService.assertConversationScopeWritable(
+      data.conversationId,
+      transactionContext,
+    );
     const repository = this.getMessageRepository(transactionContext);
     try {
       const saved = await repository.save(
@@ -289,7 +306,10 @@ export class AiConversationService {
     transactionContext: PersistenceTransactionContext,
   ): Promise<boolean> {
     // 恢复期冻结守卫：`ai_message_analysis` 已纳入受保护备份范围。
-    await this.restoreScopeWriteGuardService.assertAnalysisScopeWritable(data.questionUuid, transactionContext);
+    await this.restoreScopeWriteGuardService.assertAnalysisScopeWritable(
+      data.questionUuid,
+      transactionContext,
+    );
     const repository = this.getAnalysisRepository(transactionContext);
     const result = await repository
       .createQueryBuilder()
@@ -311,22 +331,36 @@ export class AiConversationService {
 
   /** 分析失败（条件更新）：仅 PENDING 时生效，保证不覆盖已完成结果 */
   async markAnalysisFailed(
-    input: { readonly questionUuid: string; readonly reason: string },
+    input: {
+      readonly questionUuid: string;
+      readonly reason: string;
+      readonly contentVersion: number;
+    },
     transactionContext: PersistenceTransactionContext,
   ): Promise<boolean> {
     // 恢复期冻结守卫：`ai_message_analysis` 已纳入受保护备份范围。
-    await this.restoreScopeWriteGuardService.assertAnalysisScopeWritable(input.questionUuid, transactionContext);
+    await this.restoreScopeWriteGuardService.assertAnalysisScopeWritable(
+      input.questionUuid,
+      transactionContext,
+    );
     const repository = this.getAnalysisRepository(transactionContext);
     const result = await repository
       .createQueryBuilder()
       .update(AiMessageAnalysisEntity)
       .set({
         status: AiMessageAnalysisStatus.FAILED,
+        contentVersion: input.contentVersion,
+        exportStateHistory: () => APPEND_EXPORT_STATE,
         failureReason: input.reason.slice(0, 255),
         completedAt: new Date(),
       })
       .where('question_uuid = :questionUuid', { questionUuid: input.questionUuid })
       .andWhere('status = :status', { status: AiMessageAnalysisStatus.PENDING })
+      .andWhere('answer_message_id IS NULL')
+      .setParameters({
+        exportVersion: input.contentVersion,
+        exportState: AiMessageAnalysisStatus.FAILED,
+      })
       .execute();
 
     return (result.affected ?? 0) > 0;
@@ -334,23 +368,32 @@ export class AiConversationService {
 
   /** 重试前重置：仅 FAILED 且无回答时回到 PENDING（沿用同一问题 UUID） */
   async resetAnalysisForRetry(
-    input: { readonly questionUuid: string },
+    input: { readonly questionUuid: string; readonly contentVersion: number },
     transactionContext: PersistenceTransactionContext,
   ): Promise<boolean> {
     // 恢复期冻结守卫：`ai_message_analysis` 已纳入受保护备份范围。
-    await this.restoreScopeWriteGuardService.assertAnalysisScopeWritable(input.questionUuid, transactionContext);
+    await this.restoreScopeWriteGuardService.assertAnalysisScopeWritable(
+      input.questionUuid,
+      transactionContext,
+    );
     const repository = this.getAnalysisRepository(transactionContext);
     const result = await repository
       .createQueryBuilder()
       .update(AiMessageAnalysisEntity)
       .set({
         status: AiMessageAnalysisStatus.PENDING,
+        contentVersion: input.contentVersion,
+        exportStateHistory: () => APPEND_EXPORT_STATE,
         failureReason: null,
         completedAt: null,
       })
       .where('question_uuid = :questionUuid', { questionUuid: input.questionUuid })
       .andWhere('status = :status', { status: AiMessageAnalysisStatus.FAILED })
       .andWhere('answer_message_id IS NULL')
+      .setParameters({
+        exportVersion: input.contentVersion,
+        exportState: AiMessageAnalysisStatus.PENDING,
+      })
       .execute();
 
     return (result.affected ?? 0) > 0;
@@ -451,7 +494,10 @@ export class AiConversationService {
     transactionContext: PersistenceTransactionContext,
   ): Promise<number> {
     // 恢复期冻结守卫：`ai_conversation` 已纳入受保护备份范围。
-    await this.restoreScopeWriteGuardService.assertConversationScopeWritable(conversationId, transactionContext);
+    await this.restoreScopeWriteGuardService.assertConversationScopeWritable(
+      conversationId,
+      transactionContext,
+    );
     const repository = this.getConversationRepository(transactionContext);
     await repository.increment({ id: conversationId }, 'contentVersion', 1);
     const entity = await repository.findOne({

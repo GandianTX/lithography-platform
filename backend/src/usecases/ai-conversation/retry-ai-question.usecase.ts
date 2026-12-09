@@ -41,7 +41,7 @@ export interface RetryAiQuestionCommand {
  * - 仅允许对**失败且无回答**的轮次重试；进行中/成功/已达上限一律拒绝，避免重复调用模型；
  * - 沿用同一问题 UUID（`requestId` 不变），只启动新的执行；
  * - 重置分析为 PENDING 与派发在同一提交序列内完成：重置失败（并发重试）即拒绝；
- * - 不新增用户问题、不推进内容版本。
+ * - 不新增用户问题；仅为已受理重试的状态推进版本。
  */
 @Injectable()
 export class RetryAiQuestionUsecase {
@@ -143,8 +143,9 @@ export class RetryAiQuestionUsecase {
       );
     }
 
+    const contentVersion = conversation.contentVersion + 1;
     const reset = await this.aiConversationService.resetAnalysisForRetry(
-      { questionUuid },
+      { questionUuid, contentVersion },
       transactionContext,
     );
     if (!reset) {
@@ -154,6 +155,8 @@ export class RetryAiQuestionUsecase {
         { conversationId: command.conversationId, questionUuid },
       );
     }
+
+    await this.aiConversationService.bumpContentVersion(command.conversationId, transactionContext);
 
     // F04／B1：新执行与「重置为 PENDING」同一事务。
     // 上一执行尚未收尾时 createContext 返回 EXISTING_ACTIVE：此时不能把它当成
@@ -166,7 +169,7 @@ export class RetryAiQuestionUsecase {
         questionText: question.contentText,
         turnNo: question.turnNo ?? 0,
         messageSeq: question.messageSeq,
-        contentVersion: analysis.contentVersion,
+        contentVersion,
         stage,
       },
       transactionContext,
@@ -187,7 +190,7 @@ export class RetryAiQuestionUsecase {
         status: AiMessageAnalysisStatus.PENDING,
         turnNo: question.turnNo ?? 0,
         messageSeq: question.messageSeq,
-        contentVersion: analysis.contentVersion,
+        contentVersion,
         replayed: false,
         dispatchStatus: AiConversationDispatchStatus.DEFERRED,
       },
