@@ -145,15 +145,36 @@ export class LocalRestoreExecutionService {
     now?: Date;
   }): Promise<LocalRestoreExecutionOutcome> {
     const now = input.now ?? new Date();
+    const allowedOrganizationId = input.allowedOrganizationId ?? null;
+    // 二级管理员只接受有效的服务端公司范围，缺失时不得按全局读取。
+    if (
+      input.actorAdminLevel === 2 &&
+      (allowedOrganizationId === null ||
+        !Number.isSafeInteger(allowedOrganizationId) ||
+        allowedOrganizationId <= 0)
+    ) {
+      return this.failed(
+        input.restoreId,
+        LOCAL_RESTORE_EXECUTION_REASON_CODES.RUN_NOT_FOUND,
+        '恢复运行不存在',
+        false,
+      );
+    }
     // ───────────────────────────────────────────────────────────────
     // ⓪ 锁前**快路径**核对：只为少占一次执行权，**不是权威判定**。
     //    这里的读**可能已过期**（另一个执行者可能刚刚跑完），
     //    权威判定在取得执行权之后（见 ⓪′）。
     // ───────────────────────────────────────────────────────────────
     const run = await this.restoreRunRepository.findOne({
-      where: { restoreId: input.restoreId },
+      where: {
+        restoreId: input.restoreId,
+        ...(allowedOrganizationId === null ? {} : { organizationId: allowedOrganizationId }),
+      },
     });
-    if (run === null) {
+    if (
+      run === null ||
+      (allowedOrganizationId !== null && run.organizationId !== allowedOrganizationId)
+    ) {
       return this.failed(
         input.restoreId,
         LOCAL_RESTORE_EXECUTION_REASON_CODES.RUN_NOT_FOUND,
@@ -261,7 +282,7 @@ export class LocalRestoreExecutionService {
         actorAccountId: input.actorAccountId,
         actorAdminLevel: input.actorAdminLevel,
         installationId: installation.installationId,
-        allowedOrganizationId: input.allowedOrganizationId ?? null,
+        allowedOrganizationId,
         now,
       });
       if (!claim.ok) {
@@ -496,10 +517,20 @@ export class LocalRestoreExecutionService {
       const repository = manager.getRepository(BackupRestoreRunEntity);
       // ① 锁定读：最新已提交事实 + 排他行锁（当前读，不受事务快照回退影响）
       const fresh = await repository.findOne({
-        where: { restoreId: input.restoreId },
+        where: {
+          restoreId: input.restoreId,
+          ...(input.allowedOrganizationId === null
+            ? {}
+            : { organizationId: input.allowedOrganizationId }),
+        },
         lock: { mode: 'pessimistic_write' },
       });
-      if (fresh === null) {
+      // 先确认归属再使用状态；拒绝时不向后续逻辑透露组织，也不查询其冻结状态。
+      if (
+        fresh === null ||
+        (input.allowedOrganizationId !== null &&
+          fresh.organizationId !== input.allowedOrganizationId)
+      ) {
         return {
           ok: false,
           reasonCode: LOCAL_RESTORE_EXECUTION_REASON_CODES.RUN_NOT_FOUND,
@@ -539,18 +570,6 @@ export class LocalRestoreExecutionService {
           ok: false,
           reasonCode: LOCAL_RESTORE_EXECUTION_REASON_CODES.NOT_ACCEPTED,
           reason: '恢复未受理',
-          organizationId,
-        };
-      }
-      if (
-        input.allowedOrganizationId !== null &&
-        fresh.organizationId !== input.allowedOrganizationId
-      ) {
-        // 跨公司执行 ⇒ 受控拒绝（执行人无权操作该公司数据区）
-        return {
-          ok: false,
-          reasonCode: LOCAL_RESTORE_EXECUTION_REASON_CODES.ORGANIZATION_NOT_ALLOWED,
-          reason: '无权执行该公司的恢复',
           organizationId,
         };
       }
