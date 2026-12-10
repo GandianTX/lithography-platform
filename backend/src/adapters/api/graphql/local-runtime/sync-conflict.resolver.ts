@@ -63,10 +63,13 @@ export class SyncConflictResolver {
     statusOnlyPending?: boolean,
     @Args('page', { nullable: true, type: () => Int, defaultValue: 1 }) page?: number,
     @Args('pageSize', { nullable: true, type: () => Int, defaultValue: 20 }) pageSize?: number,
+    @Args('sourceRepairRequestId', { nullable: true, type: () => Int })
+    sourceRepairRequestId?: number,
   ): Promise<SyncConflictPageDTO> {
     const result = await this.listSyncConflictsUsecase.execute({
       session: this.toSession(user),
       statusOnlyPending,
+      sourceRepairRequestId: sourceRepairRequestId ?? undefined,
       pagination: { page: page ?? 1, pageSize: pageSize ?? 20, withTotal: true },
     });
     return toSyncConflictPageDTO(result);
