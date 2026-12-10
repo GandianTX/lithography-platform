@@ -746,6 +746,7 @@ function EditorBody({
 
       <ReportSubmitConfirmation
         target={submitTarget}
+        onObsolete={onReload}
         onConfirmed={() => {
           onFlash(t('maintenanceReport.submitSuccess'));
           onReload();
@@ -764,7 +765,7 @@ function EditorBody({
           onChange={session.setForm}
           onConfirmDiscardBranch={confirmDiscardBranch}
           onSubmitFormal={loaded.canEdit && !pendingSubmit ? handleFormalSubmit : undefined}
-          onSaveDraft={handleSaveDraft}
+          onSaveDraft={pendingSubmit ? undefined : handleSaveDraft}
           submitting={session.saving}
         />
       </div>

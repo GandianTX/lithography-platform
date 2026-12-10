@@ -25,6 +25,7 @@ import {
 } from '../model/report-form';
 
 import {
+  hasPendingReportSubmit,
   ReportSubmitScopeContext,
   submitReportWithConfirmation,
 } from './report-submit-confirmation';
@@ -105,7 +106,13 @@ export function useMaintenanceReportEditor(params: {
     async (options?: {
       attachment?: StagedAttachmentPayload | null;
     }): Promise<ReportSaveOutcome> => {
-      if (savingRef.current) {
+      if (
+        savingRef.current ||
+        hasPendingReportSubmit(
+          { reportId, sourceType: params.sourceType, repairRequestId: params.repairRequestId },
+          submitScope,
+        )
+      ) {
         return { kind: 'blocked', issues: [] };
       }
       const blockingIssues = collectReportFormIssues(form);
@@ -142,7 +149,14 @@ export function useMaintenanceReportEditor(params: {
         setSaving(false);
       }
     },
-    [form, params.fallbackSaveError, params.repairRequestId, params.sourceType, reportId],
+    [
+      form,
+      params.fallbackSaveError,
+      params.repairRequestId,
+      params.sourceType,
+      reportId,
+      submitScope,
+    ],
   );
 
   /**

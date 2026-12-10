@@ -6,6 +6,7 @@ import { GraphQLIngressError } from '@/shared/graphql';
 
 import {
   hasPendingReportSubmit,
+  ObsoleteReportSubmitError,
   retryPendingReportSubmit,
   submitReportWithConfirmation,
 } from './report-submit-confirmation';
@@ -72,3 +73,52 @@ describe('R051 未确认提交', () => {
     expect(hasPendingReportSubmit(original, scope)).toBe(false);
   });
 });
+
+it.each(['verified', 'generic', 'forbidden', 'timeout'] as const)(
+  '重试 %s 时只消费已证明失效的原请求',
+  async (kind) => {
+    const draft = { ...original, reportId: 5, expectedVersionNo: 1 };
+    submit.mockRejectedValueOnce(new Error('response dropped'));
+    await expect(submitReportWithConfirmation(draft, scope)).rejects.toThrow();
+    const error =
+      kind === 'timeout'
+        ? new Error('timeout')
+        : new GraphQLIngressError({
+            type: 'graphql',
+            message: 'not confirmed',
+            graphqlErrors: [
+              {
+                message: 'not confirmed',
+                extensions: {
+                  code: kind === 'forbidden' ? 'FORBIDDEN' : 'BAD_USER_INPUT',
+                  errorCode:
+                    kind === 'forbidden'
+                      ? 'FORBIDDEN'
+                      : 'MAINTENANCE_REPORT_SUBMISSION_VERSION_CONFLICT',
+                  ...(kind === 'verified'
+                    ? { details: { submissionRecovery: ['STALE_VERSION_NO_RECEIPT'] } }
+                    : {}),
+                },
+              },
+            ],
+          });
+    submit.mockRejectedValueOnce(error);
+    if (kind === 'verified') {
+      await expect(retryPendingReportSubmit(draft, scope)).rejects.toBeInstanceOf(
+        ObsoleteReportSubmitError,
+      );
+      expect(hasPendingReportSubmit(draft, scope)).toBe(false);
+      submit.mockResolvedValueOnce({ reportId: 5 });
+      await expect(
+        submitReportWithConfirmation(
+          { ...draft, expectedVersionNo: 2, submissionRequestId: 'fresh-after-refresh' },
+          scope,
+        ),
+      ).resolves.toEqual({ reportId: 5 });
+    } else {
+      await expect(retryPendingReportSubmit(draft, scope)).rejects.toBe(error);
+      expect(hasPendingReportSubmit(draft, scope)).toBe(true);
+    }
+    expect(submit).toHaveBeenNthCalledWith(2, draft);
+  },
+);

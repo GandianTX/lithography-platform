@@ -1142,35 +1142,61 @@ describe('SubmitMaintenanceReportFormalUsecase 已有草稿提交', () => {
     );
   });
 
-  it('展示版本不符：拒绝并提示刷新', async () => {
-    const report = makeReport({
-      sourceType: 'WORK_ORDER_SUMMARY',
-      repairRequestId: REPAIR_REQUEST_ID,
-      currentVersionNo: 3,
-    });
-    const writeService = {
-      ...makeWriteService(),
-      lockReportForWrite: jest.fn().mockResolvedValue(report),
-      readRepairRequestWriteContext: jest.fn().mockResolvedValue(closedWorkOrderContext),
-    };
-    const { usecase } = makeUsecase({
-      writeService,
-      queryService: makeQueryService(makeSummaryDetail()),
-    });
-
-    await expect(
-      usecase.execute({
-        session: engineerSession,
+  it.each([1, 4])(
+    '展示版本 %s 不符：只有已经被超过的版本才能解除待确认',
+    async (expectedVersionNo) => {
+      const report = makeReport({
         sourceType: 'WORK_ORDER_SUMMARY',
         repairRequestId: REPAIR_REQUEST_ID,
-        reportId: REPORT_ID,
-        expectedVersionNo: 0,
-        submissionRequestId: REQUEST_ID,
-        draft: {},
-      }),
-    ).rejects.toMatchObject({ code: MAINTENANCE_REPORT_ERROR.SUBMISSION_VERSION_CONFLICT });
-    expect(writeService.insertVersion).not.toHaveBeenCalled();
-  });
+        currentVersionNo: 3,
+      });
+      const writeService = {
+        ...makeWriteService(),
+        lockReportForWrite: jest.fn().mockResolvedValue(report),
+        readRepairRequestWriteContext: jest.fn().mockResolvedValue(closedWorkOrderContext),
+      };
+      const { usecase } = makeUsecase({
+        writeService,
+        queryService: makeQueryService(makeSummaryDetail()),
+      });
+
+      await expect(
+        usecase.execute({
+          session: engineerSession,
+          sourceType: 'WORK_ORDER_SUMMARY',
+          repairRequestId: REPAIR_REQUEST_ID,
+          reportId: REPORT_ID,
+          expectedVersionNo,
+          submissionRequestId: REQUEST_ID,
+          draft: {},
+        }),
+      ).rejects.toMatchObject({
+        code: MAINTENANCE_REPORT_ERROR.SUBMISSION_VERSION_CONFLICT,
+        details: {
+          reportId: REPORT_ID,
+          expectedVersionNo,
+          ...(expectedVersionNo < 3 ? { submissionRecovery: ['STALE_VERSION_NO_RECEIPT'] } : {}),
+        },
+      });
+      // 未达到的未来版本并未证明不能提交，不能发终态标记。
+      if (expectedVersionNo > 3) {
+        try {
+          await usecase.execute({
+            session: engineerSession,
+            sourceType: 'WORK_ORDER_SUMMARY',
+            repairRequestId: REPAIR_REQUEST_ID,
+            reportId: REPORT_ID,
+            expectedVersionNo,
+            submissionRequestId: REQUEST_ID,
+            draft: {},
+          });
+        } catch (error) {
+          expect(error).not.toHaveProperty('details.submissionRecovery');
+        }
+      }
+      expect(writeService.insertVersion).not.toHaveBeenCalled();
+    },
+  );
 
   it('工单总结：库内草稿与派生内容不一致（工单已修订）时拒绝提交并要求重新保存', async () => {
     const report = makeReport({

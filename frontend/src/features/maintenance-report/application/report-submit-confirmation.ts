@@ -58,6 +58,7 @@ export function hasPendingReportSubmit(
 }
 
 export class UnconfirmedReportSubmitError extends Error {}
+export class ObsoleteReportSubmitError extends Error {}
 
 const rejectedWithoutCommit = new Set([
   'BAD_USER_INPUT',
@@ -72,10 +73,13 @@ function send(key: string, entry: JournalEntry, first: boolean, scope: ReportSub
   if (active) return active;
   const removeIfOwned = () => {
     try {
-      if (read(key, scope)?.input.submissionRequestId === entry.input.submissionRequestId)
-        sessionStorage.removeItem(key);
+      if (read(key, scope)?.input.submissionRequestId !== entry.input.submissionRequestId)
+        return false;
+      sessionStorage.removeItem(key);
+      return sessionStorage.getItem(key) === null;
     } catch {
       // A stale journal remains safe: a retry still uses the same ID.
+      return false;
     }
   };
   const promise = (async () => {
@@ -84,8 +88,19 @@ function send(key: string, entry: JournalEntry, first: boolean, scope: ReportSub
       removeIfOwned();
       return result;
     } catch (error) {
-      const code = readGraphQLErrorDetail(error)?.code;
-      if (first && code && rejectedWithoutCommit.has(code)) removeIfOwned();
+      const detail = readGraphQLErrorDetail(error);
+      const recovery = detail?.details?.['submissionRecovery'];
+      if (
+        detail?.errorCode === 'MAINTENANCE_REPORT_SUBMISSION_VERSION_CONFLICT' &&
+        entry.input.reportId !== null &&
+        entry.input.expectedVersionNo != null &&
+        Array.isArray(recovery) &&
+        recovery.includes('STALE_VERSION_NO_RECEIPT') &&
+        removeIfOwned()
+      ) {
+        throw new ObsoleteReportSubmitError(detail.errorMessage ?? undefined);
+      }
+      if (first && detail?.code && rejectedWithoutCommit.has(detail.code)) removeIfOwned();
       throw error;
     }
   })().finally(() => flights.delete(key));

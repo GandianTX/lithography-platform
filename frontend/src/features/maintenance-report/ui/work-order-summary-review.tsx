@@ -541,6 +541,7 @@ function SummaryReviewBody({
 
       <ReportSubmitConfirmation
         target={submitTarget}
+        onObsolete={onReload}
         onConfirmed={() => {
           onFlash(t('maintenanceReport.submitSuccess'));
           onReload();

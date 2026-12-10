@@ -90,7 +90,7 @@ export type MaintenanceReportFormViewProps = {
   attachmentActions?: ReactNode;
   form: MaintenanceReportForm;
   onChange: (next: MaintenanceReportForm) => void;
-  onSaveDraft: () => void;
+  onSaveDraft?: () => void;
   saving: boolean;
   canEdit: boolean;
   issues: ReportFormIssue[];
@@ -191,7 +191,7 @@ export function MaintenanceReportFormView({
     <div className="maintenance-report-actions">
       <Space wrap>
         {canEdit ? (
-          <Button loading={saving} onClick={onSaveDraft}>
+          <Button disabled={!onSaveDraft} loading={saving} onClick={onSaveDraft}>
             {saving ? t('maintenanceReport.saving') : t('maintenanceReport.saveDraft')}
           </Button>
         ) : null}

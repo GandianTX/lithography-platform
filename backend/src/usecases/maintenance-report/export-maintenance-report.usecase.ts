@@ -461,7 +461,8 @@ export class ExportMaintenanceReportUsecase {
         report.report.maintenanceEngineerAccountId !== session.accountId ||
         report.report.ownerOrganizationId !== organizationId ||
         report.report.sourceType !== MaintenanceReportSourceType.HISTORICAL_CASE ||
-        report.report.status !== MaintenanceReportStatus.DRAFT
+        (report.report.status !== MaintenanceReportStatus.DRAFT &&
+          report.report.status !== MaintenanceReportStatus.RETURNED)
       ) {
         throw notFound(target.reportId);
       }

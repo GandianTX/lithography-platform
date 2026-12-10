@@ -1,12 +1,13 @@
 // src/features/maintenance-report/ui/report-submit-confirmation.tsx
 
 import { useContext, useState } from 'react';
-import { Alert, Button, Space } from 'antd';
+import { Alert, Button, message, Space } from 'antd';
 
 import { useI18n } from '@/shared/i18n';
 
 import {
   hasPendingReportSubmit,
+  ObsoleteReportSubmitError,
   ReportSubmitScopeContext,
   retryPendingReportSubmit,
 } from '../application/report-submit-confirmation';
@@ -14,9 +15,11 @@ import {
 export function ReportSubmitConfirmation({
   target,
   onConfirmed,
+  onObsolete,
 }: {
   target: Parameters<typeof retryPendingReportSubmit>[0];
   onConfirmed: () => void;
+  onObsolete: () => void;
 }) {
   const { t } = useI18n();
   const scope = useContext(ReportSubmitScopeContext);
@@ -45,7 +48,14 @@ export function ReportSubmitConfirmation({
               setFailed(false);
               void retryPendingReportSubmit(target, scope)
                 .then(onConfirmed)
-                .catch(() => setFailed(true))
+                .catch((error: unknown) => {
+                  if (error instanceof ObsoleteReportSubmitError) {
+                    onObsolete();
+                    void message.warning(t('maintenanceReport.confirmation.obsolete'));
+                  } else {
+                    setFailed(true);
+                  }
+                })
                 .finally(() => setBusy(false));
             }}
           >

@@ -345,7 +345,17 @@ export class SubmitMaintenanceReportFormalUsecase {
       throw new DomainError(
         MAINTENANCE_REPORT_ERROR.SUBMISSION_VERSION_CONFLICT,
         '报告已在其他会话更新，请刷新草稿后重试',
-        { reportId, expectedVersionNo: command.expectedVersionNo },
+        {
+          reportId,
+          expectedVersionNo: command.expectedVersionNo,
+          // 持有报告锁，且已排除原请求的正式回执。只有版本已单向推进，
+          // 并且此报告仍可重新编辑时，才证明原载荷不会在稍后提交。
+          ...(report.currentVersionNo > command.expectedVersionNo &&
+          (report.status === MaintenanceReportStatus.DRAFT ||
+            report.status === MaintenanceReportStatus.RETURNED)
+            ? { submissionRecovery: ['STALE_VERSION_NO_RECEIPT'] }
+            : {}),
+        },
       );
     }
     // 2026-11-21 需求：确认无适用会话才不强制评分——真正要冻结时在事务内裁决；
