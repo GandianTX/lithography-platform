@@ -304,7 +304,7 @@ export class MaintenanceReportSubmitResultDTO {
   referenceDocumentId!: number | null;
 }
 
-@ObjectType({ description: '无草稿工单总结首提确认结果' })
+@ObjectType({ description: '无草稿维修报告首提确认结果' })
 export class WorkOrderSummaryFirstSubmissionConfirmationDTO {
   @Field(() => String, { description: '与原请求一致的提交标识' })
   submissionRequestId!: string;

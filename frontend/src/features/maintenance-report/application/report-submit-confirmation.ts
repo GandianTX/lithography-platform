@@ -5,6 +5,7 @@ import { createContext } from 'react';
 import { readGraphQLErrorDetail } from '@/shared/graphql';
 
 import {
+  confirmFirstHistoricalReportSubmission,
   confirmFirstWorkOrderSummarySubmission,
   submitMaintenanceReport,
 } from '../infrastructure/maintenance-report-adapter';
@@ -61,7 +62,14 @@ export function hasPendingReportSubmit(
 }
 
 export class UnconfirmedReportSubmitError extends Error {}
-export class ObsoleteReportSubmitError extends Error {}
+export class ObsoleteReportSubmitError extends Error {
+  constructor(
+    message?: string,
+    readonly expiredAttachmentFileId?: string,
+  ) {
+    super(message);
+  }
+}
 
 const rejectedWithoutCommit = new Set([
   'BAD_USER_INPUT',
@@ -87,20 +95,31 @@ function send(key: string, entry: JournalEntry, first: boolean, scope: ReportSub
   };
   const promise = (async () => {
     try {
-      if (
-        !first &&
-        entry.input.sourceType === 'WORK_ORDER_SUMMARY' &&
-        entry.input.repairRequestId != null &&
-        entry.input.reportId == null &&
-        entry.input.expectedVersionNo == null &&
-        typeof entry.input.sourceConfirmation === 'string'
-      ) {
-        const outcome = await confirmFirstWorkOrderSummarySubmission(entry.input);
+      const input = entry.input;
+      const canConfirmFirst = !first && input.reportId == null;
+      const historicalFileId =
+        input.sourceType === 'HISTORICAL_CASE' &&
+        input.repairRequestId == null &&
+        (input.expectedVersionNo == null || input.expectedVersionNo === 0)
+          ? input.attachment?.fileId
+          : undefined;
+      const confirmation = !canConfirmFirst
+        ? null
+        : historicalFileId
+          ? confirmFirstHistoricalReportSubmission
+          : input.sourceType === 'WORK_ORDER_SUMMARY' &&
+              input.expectedVersionNo == null &&
+              input.repairRequestId != null &&
+              typeof input.sourceConfirmation === 'string'
+            ? confirmFirstWorkOrderSummarySubmission
+            : null;
+      if (confirmation !== null) {
+        const outcome = await confirmation(input);
         if (outcome.submissionRequestId !== entry.input.submissionRequestId) {
           throw new UnconfirmedReportSubmitError();
         }
         if (outcome.retired === true && outcome.submission === null) {
-          if (removeIfOwned()) throw new ObsoleteReportSubmitError();
+          if (removeIfOwned()) throw new ObsoleteReportSubmitError(undefined, historicalFileId);
           throw new UnconfirmedReportSubmitError();
         }
         if (

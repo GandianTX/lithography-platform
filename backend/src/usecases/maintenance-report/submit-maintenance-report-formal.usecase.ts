@@ -25,6 +25,11 @@ import {
   MaintenanceReportSourceType,
   MaintenanceReportStatus,
 } from '@app-types/models/maintenance-report.types';
+import {
+  StoredFileBindingStatus,
+  StoredFileBusinessType,
+  StoredFileStatus,
+} from '@app-types/models/stored-file.types';
 import { DomainError, MAINTENANCE_REPORT_ERROR } from '@core/common/errors/domain-error';
 import { Inject, Injectable } from '@nestjs/common';
 import { AccountQueryService } from '@src/modules/account/queries/account.query.service';
@@ -159,6 +164,79 @@ export class SubmitMaintenanceReportFormalUsecase {
     }
     const result = await this.runSubmission(command, true);
     return result === RETIRED_WORK_ORDER_SUBMISSION ? null : result;
+  }
+
+  /** 无草稿历史报告带暂存原件的首提确认。null 只代表原文件已永久失效。 */
+  async confirmFirstHistoricalReport(
+    command: SubmitMaintenanceReportFormalCommand,
+  ): Promise<MaintenanceReportFormalSubmitResult | null> {
+    assertMaintenanceReportAuthorRole(command.session);
+    const sourceType = normalizeSourceType(command.sourceType);
+    const attachment = normalizeStagedAttachment(command.attachment);
+    if (
+      sourceType !== MaintenanceReportSourceType.HISTORICAL_CASE ||
+      command.repairRequestId != null ||
+      command.reportId != null ||
+      (command.expectedVersionNo != null && command.expectedVersionNo !== 0) ||
+      command.sourceConfirmation != null ||
+      attachment === null
+    ) {
+      throw new DomainError(
+        MAINTENANCE_REPORT_ERROR.INVALID_PARAMS,
+        '仅支持确认带暂存原件的历史报告首提',
+      );
+    }
+    const submissionRequestId = assertValidSubmissionRequestId(command.submissionRequestId);
+    const digest = computeSubmissionPayloadHash({
+      sourceType,
+      repairRequestId: null,
+      draft: normalizeMaintenanceReportDraft(command.draft, command.session.accountId),
+      attachmentFileId: attachment.fileId,
+    });
+    const outcome = await this.transactionRunner.run(async (transactionContext) => {
+      // 原件行锁与绑定、回收互斥；先锁再建立普通读快照，避免漏掉等待期间提交的回执。
+      const file = await this.storedFileService.lockForBinding(
+        attachment.fileId,
+        transactionContext,
+      );
+      const accountId = command.session.accountId;
+      const organizationId = await this.resolveOrganizationId(accountId, transactionContext);
+      const existing = await this.maintenanceReportQueryService.findBySubmissionKey(
+        { createdByAccountId: accountId, ownerOrganizationId: organizationId, submissionRequestId },
+        transactionContext,
+      );
+      if (existing !== null) {
+        this.assertReportMatchesSubmission(existing, sourceType, null);
+        if (
+          existing.status !== MaintenanceReportStatus.SUBMITTED ||
+          existing.submissionPayloadHash !== digest
+        ) {
+          throw new DomainError(
+            MAINTENANCE_REPORT_ERROR.SUBMISSION_REQUEST_CONFLICT,
+            '原提交标识或内容不匹配',
+          );
+        }
+        return this.readExistingFormalResult(existing, submissionRequestId, transactionContext);
+      }
+      // 回收保留元数据并原子标记 FAILED；正常上传用新 UUID，原行不能回到可绑定态。
+      // 不把查无原件、未完成校验、他人原件或普通附件错误当作永久失效。
+      if (
+        file?.status === StoredFileStatus.FAILED &&
+        (file.businessType as StoredFileBusinessType) ===
+          StoredFileBusinessType.MAINTENANCE_REPORT &&
+        file.uploadContextId === attachment.uploadContextId &&
+        file.ownerOrganizationId === organizationId &&
+        file.uploadedByAccountId === accountId &&
+        (file.bindingStatus as StoredFileBindingStatus) === StoredFileBindingStatus.TEMPORARY &&
+        file.businessId === null
+      ) {
+        return null;
+      }
+      return undefined;
+    });
+
+    // 尚可重放或仍未确认时交回原提交路径；不在已持原件锁时反向申请报告写锁。
+    return outcome === undefined ? this.execute(command) : outcome;
   }
 
   private async runSubmission(

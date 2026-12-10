@@ -1769,6 +1769,8 @@ export const ZH_CN_MESSAGES = {
     '仅按上次的内容和编号重试；若已入库，返回原结果，不提交本页改动。',
   'maintenanceReport.confirmation.obsolete':
     '原提交未保存且已失效。请在重新加载后核对最新内容，再重新提交。',
+  'maintenanceReport.confirmation.attachmentExpired':
+    '原提交未保存，暂存原件已失效。请重新上传原件后再提交。',
   'maintenanceReport.confirmation.retry': '重试上次提交',
   'maintenanceReport.confirmation.failed': '上次结果仍未确认，请稍后再核对。',
   'maintenanceReport.historical.title': '历史维修记录',

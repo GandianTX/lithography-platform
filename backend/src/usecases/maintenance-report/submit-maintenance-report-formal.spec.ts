@@ -2138,6 +2138,80 @@ describe('SubmitMaintenanceReportFormalUsecase 工单总结 AI 评价（任务 0
   });
 });
 
+describe('历史报告首提暂存原件恢复', () => {
+  const originalCommand = {
+    session: engineerSession,
+    sourceType: 'HISTORICAL_CASE',
+    submissionRequestId: REQUEST_ID,
+    draft: formalDraftInput(),
+    expectedVersionNo: 0,
+    attachment: { fileId: FILE_ID, uploadContextId: UPLOAD_CONTEXT_ID },
+  };
+  const failedRow = {
+    fileId: FILE_ID,
+    uploadedByAccountId: ACCOUNT_ID,
+    ownerOrganizationId: ORGANIZATION_ID,
+    uploadContextId: UPLOAD_CONTEXT_ID,
+    businessType: 'MAINTENANCE_REPORT',
+    status: 'FAILED',
+    bindingStatus: 'TEMPORARY',
+    businessId: null,
+  };
+
+  it('未落库且本人旧原件已回收：不给报告或资料写入机会', async () => {
+    const { usecase, writeService, referenceDocumentService, storedFileService, queryService } =
+      makeUsecase({ storedFileService: makeStoredFileService(failedRow) });
+    await expect(usecase.confirmFirstHistoricalReport(originalCommand)).resolves.toBeNull();
+    expect(storedFileService.lockForBinding.mock.invocationCallOrder[0]).toBeLessThan(
+      queryService.findBySubmissionKey.mock.invocationCallOrder[0],
+    );
+    expect(writeService.insertReport).not.toHaveBeenCalled();
+    expect(referenceDocumentService.insertDocument).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    null,
+    { ...failedRow, status: 'STAGING' },
+    { ...failedRow, uploadContextId: 'another-upload-context' },
+    { ...failedRow, uploadedByAccountId: ACCOUNT_ID + 1 },
+    { ...failedRow, ownerOrganizationId: ORGANIZATION_ID + 1 },
+    { ...failedRow, bindingStatus: 'BOUND', businessId: '50' },
+  ])('尚无永久失效证明则不解除待确认：%j', async (file) => {
+    const { usecase, referenceDocumentService } = makeUsecase({
+      storedFileService: makeStoredFileService(file),
+    });
+    await expect(usecase.confirmFirstHistoricalReport(originalCommand)).rejects.toBeInstanceOf(
+      Error,
+    );
+    expect(referenceDocumentService.insertDocument).not.toHaveBeenCalled();
+  });
+
+  it('已落库时优先使用原回执，禁止重复创建报告', async () => {
+    const accepted = makeUsecase();
+    const first = await accepted.usecase.execute(originalCommand);
+    const submissionPayloadHash =
+      accepted.writeService.insertReport.mock.calls[0][0].submissionPayloadHash;
+    const retry = makeUsecase({
+      storedFileService: makeStoredFileService(failedRow),
+      queryService: {
+        ...makeQueryService(),
+        findBySubmissionKey: jest.fn().mockResolvedValue(
+          makeReport({
+            status: 'SUBMITTED',
+            currentVersionNo: first.versionNo,
+            submissionRequestId: REQUEST_ID,
+            submissionPayloadHash,
+          }),
+        ),
+      },
+    });
+    await expect(retry.usecase.confirmFirstHistoricalReport(originalCommand)).resolves.toEqual(
+      first,
+    );
+    expect(retry.writeService.insertReport).not.toHaveBeenCalled();
+  });
+});
+
 describe('SubmitMaintenanceReportFormalUsecase 工单总结幂等与 AI 评价裁决（2026-11-21 需求）', () => {
   /** 直接提交的公共输入（无预建草稿、无附件） */
   const directSubmitCommand = async (overrides: Record<string, unknown> = {}) => ({

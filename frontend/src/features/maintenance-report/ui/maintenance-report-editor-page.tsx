@@ -746,7 +746,20 @@ function EditorBody({
 
       <ReportSubmitConfirmation
         target={submitTarget}
-        onObsolete={onReload}
+        onObsolete={(error) => {
+          if (error.expiredAttachmentFileId === undefined) {
+            onReload();
+            return;
+          }
+          // 只清掉已证实失效的旧文件，保留已填表单和用户可能已经上传的新文件。
+          submissionKeyRef.current = null;
+          setPendingAttachment((current) =>
+            current?.fileId === error.expiredAttachmentFileId ? null : current,
+          );
+          setSubmitError(null);
+          setSaveError(null);
+          setAttachmentError(t('maintenanceReport.confirmation.attachmentExpired'));
+        }}
         onConfirmed={() => {
           onFlash(t('maintenanceReport.submitSuccess'));
           onReload();

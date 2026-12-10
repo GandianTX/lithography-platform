@@ -235,6 +235,26 @@ export class MaintenanceReportResolver {
     };
   }
 
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(IdentityTypeEnum.ENGINEER)
+  @Mutation(() => WorkOrderSummaryFirstSubmissionConfirmationDTO, {
+    description: '按原请求确认带暂存原件的历史报告首提回执或永久失效状态',
+  })
+  @ValidateInput()
+  async confirmFirstHistoricalReportSubmission(
+    @Args('input') input: SubmitMaintenanceReportInput,
+    @currentUser() user: JwtPayload,
+  ): Promise<WorkOrderSummaryFirstSubmissionConfirmationDTO> {
+    const result = await this.submitMaintenanceReportFormalUsecase.confirmFirstHistoricalReport(
+      this.formalSubmissionCommand(input, user),
+    );
+    return {
+      submissionRequestId: input.submissionRequestId,
+      retired: result === null,
+      submission: result === null ? null : this.formalSubmissionResult(result),
+    };
+  }
+
   private formalSubmissionCommand(input: SubmitMaintenanceReportInput, user: JwtPayload) {
     return {
       session: mapJwtToUsecaseSession(user),

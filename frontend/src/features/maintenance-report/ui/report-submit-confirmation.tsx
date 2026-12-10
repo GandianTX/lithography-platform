@@ -19,7 +19,7 @@ export function ReportSubmitConfirmation({
 }: {
   target: Parameters<typeof retryPendingReportSubmit>[0];
   onConfirmed: () => void;
-  onObsolete: () => void;
+  onObsolete: (error: ObsoleteReportSubmitError) => void;
 }) {
   const { t } = useI18n();
   const scope = useContext(ReportSubmitScopeContext);
@@ -50,8 +50,14 @@ export function ReportSubmitConfirmation({
                 .then(onConfirmed)
                 .catch((error: unknown) => {
                   if (error instanceof ObsoleteReportSubmitError) {
-                    onObsolete();
-                    void message.warning(t('maintenanceReport.confirmation.obsolete'));
+                    onObsolete(error);
+                    void message.warning(
+                      t(
+                        error.expiredAttachmentFileId
+                          ? 'maintenanceReport.confirmation.attachmentExpired'
+                          : 'maintenanceReport.confirmation.obsolete',
+                      ),
+                    );
                   } else {
                     setFailed(true);
                   }

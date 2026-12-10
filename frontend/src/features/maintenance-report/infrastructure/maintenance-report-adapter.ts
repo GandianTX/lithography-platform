@@ -118,6 +118,16 @@ const CONFIRM_FIRST_WORK_ORDER_SUMMARY_MUTATION = `
   }
 `;
 
+const CONFIRM_FIRST_HISTORICAL_REPORT_MUTATION = `
+  mutation ConfirmFirstHistoricalReportSubmission($input: SubmitMaintenanceReportInput!) {
+    confirmFirstHistoricalReportSubmission(input: $input) {
+      submissionRequestId
+      retired
+      submission { ${SUBMIT_RESULT_FIELDS} }
+    }
+  }
+`;
+
 const CREATE_DRAFT_MUTATION = `
   mutation CreateMaintenanceReportDraft($input: CreateMaintenanceReportDraftInput!) {
     createMaintenanceReportDraft(input: $input) { ${DRAFT_RESULT_FIELDS} }
@@ -408,6 +418,22 @@ export async function confirmFirstWorkOrderSummarySubmission(
     { input: Record<string, unknown> }
   >(CONFIRM_FIRST_WORK_ORDER_SUMMARY_MUTATION, { input: toReportSubmissionInput(params) });
   return data.confirmFirstWorkOrderSummarySubmission;
+}
+
+export async function confirmFirstHistoricalReportSubmission(
+  params: SubmitMaintenanceReportParams,
+) {
+  const data = await executeGraphQL<
+    {
+      confirmFirstHistoricalReportSubmission: {
+        submissionRequestId: string;
+        retired: boolean;
+        submission: MaintenanceReportSubmitResult | null;
+      };
+    },
+    { input: Record<string, unknown> }
+  >(CONFIRM_FIRST_HISTORICAL_REPORT_MUTATION, { input: toReportSubmissionInput(params) });
+  return data.confirmFirstHistoricalReportSubmission;
 }
 
 export async function fetchMyMaintenanceReport(reportId: number): Promise<MaintenanceReportDetail> {
