@@ -12,12 +12,19 @@ import { SyncConflictDetailPanel } from './sync-conflict-detail-panel';
 export function SourceSyncConflictAction({
   conflictId,
   repairRequestId,
+  onConfirmed,
 }: {
   conflictId?: string;
   repairRequestId?: number;
+  onConfirmed?: () => void;
 }) {
   const { t } = useI18n();
-  const [detected, setDetected] = useState<{ requestId: number; conflictId: string } | null>(null);
+  const [detected, setDetected] = useState<{
+    requestId: number;
+    generation: number;
+    conflictId: string | null;
+  } | null>(null);
+  const [generation, setGeneration] = useState(0);
   const [opened, setOpened] = useState<string | null>(null);
   useEffect(() => {
     if (conflictId || repairRequestId === undefined) return;
@@ -28,31 +35,51 @@ export function SourceSyncConflictAction({
       pageSize: 2,
       sourceRepairRequestId: repairRequestId,
     })
-      .then(({ items, total }) => {
-        if (current && total === 1 && items.length === 1 && items[0]?.status === 'PENDING') {
-          setDetected({ requestId: repairRequestId, conflictId: items[0].conflictId });
-        }
+      .then(({ items, total, truncated }) => {
+        if (!current) return;
+        const only = items[0];
+        setDetected({
+          requestId: repairRequestId,
+          generation,
+          conflictId:
+            truncated === false && total === 1 && items.length === 1 && only?.status === 'PENDING'
+              ? only.conflictId
+              : null,
+        });
       })
       .catch(() => undefined);
     return () => {
       current = false;
     };
-  }, [conflictId, repairRequestId]);
+  }, [conflictId, repairRequestId, generation]);
   const available =
-    conflictId ?? (detected?.requestId === repairRequestId ? detected?.conflictId : undefined);
-  if (!available) return null;
+    conflictId ??
+    (detected?.requestId === repairRequestId && detected?.generation === generation
+      ? detected.conflictId
+      : null);
+
+  const handleConfirmed = () => {
+    setOpened(null);
+    setGeneration((previous) => previous + 1);
+    onConfirmed?.();
+  };
+  if (!available && opened === null) return null;
   return (
     <>
-      <Button size="small" onClick={() => setOpened(available)}>
-        {t('myRecords.sync.conflictAction')}
-      </Button>
+      {available ? (
+        <Button size="small" onClick={() => setOpened(available)}>
+          {t('myRecords.sync.conflictAction')}
+        </Button>
+      ) : null}
       <Drawer
         open={opened !== null}
         onClose={() => setOpened(null)}
         title={t('syncConflict.detail.title')}
         size={720}
       >
-        {opened === null ? null : <SyncConflictDetailPanel conflictId={opened} key={opened} />}
+        {opened === null ? null : (
+          <SyncConflictDetailPanel conflictId={opened} key={opened} onConfirmed={handleConfirmed} />
+        )}
       </Drawer>
     </>
   );

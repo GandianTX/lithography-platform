@@ -51,7 +51,9 @@ export function MyRecordsPage() {
         title={t('myRecords.title')}
       />
       <MyRecordsList
-        onOpenConflict={(id) => <SourceSyncConflictAction conflictId={id} />}
+        onOpenConflict={(id, reload) => (
+          <SourceSyncConflictAction conflictId={id} onConfirmed={reload} />
+        )}
         activeRole={session?.role}
         renderExportAction={(record) => (
           <Button onClick={() => setExportRecordId(record.id)} size="small" type="link">

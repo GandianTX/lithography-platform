@@ -23,7 +23,9 @@ export function MyRecordDetailPage() {
         title={t('myRecords.detail.title')}
       />
       <MyRecordDetailPanel
-        renderConflictAction={(id) => <SourceSyncConflictAction conflictId={id} />}
+        renderConflictAction={(id, reload) => (
+          <SourceSyncConflictAction conflictId={id} onConfirmed={reload} />
+        )}
         activeRole={session?.role}
         recordId={parseMyRecordIdParam(recordId)}
       />

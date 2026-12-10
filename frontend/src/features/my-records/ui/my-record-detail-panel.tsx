@@ -45,7 +45,7 @@ export function MyRecordDetailPanel({
 }: {
   recordId: number | null;
   activeRole?: string;
-  renderConflictAction?: (id: string) => React.ReactNode;
+  renderConflictAction?: (id: string, reload: () => void) => React.ReactNode;
 }) {
   const { t } = useI18n();
   const navigate = useNavigate();
@@ -217,7 +217,7 @@ export function MyRecordDetailPanel({
         view={detail.syncStatus}
         conflictAction={
           detail.syncStatus?.conflictId
-            ? renderConflictAction?.(detail.syncStatus.conflictId)
+            ? renderConflictAction?.(detail.syncStatus.conflictId, reload)
             : undefined
         }
       />

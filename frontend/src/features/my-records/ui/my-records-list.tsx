@@ -73,7 +73,7 @@ export function MyRecordsList({
   onOpenConflict,
 }: {
   activeRole?: string;
-  onOpenConflict?: (conflictId: string) => ReactNode;
+  onOpenConflict?: (conflictId: string, reload: () => void) => ReactNode;
   /**
    * 来源页导出入口（任务 09 S3 补丁 P1）。
    *
@@ -166,7 +166,7 @@ export function MyRecordsList({
           view={record.syncStatus}
           conflictAction={
             record.syncStatus?.conflictId
-              ? onOpenConflict?.(record.syncStatus.conflictId)
+              ? onOpenConflict?.(record.syncStatus.conflictId, reload)
               : undefined
           }
         />
