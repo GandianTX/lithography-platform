@@ -536,7 +536,18 @@ function BackupRecordsSection({
       key: 'local',
       title: t('local-backup.field.localPackage'),
       render: (_, record) => (
-        <StatusPill tone={localStatusTone(record)}>{record.localStatus}</StatusPill>
+        <div className="flex min-w-0 flex-col items-start gap-1">
+          <StatusPill tone={record.localPackageRetained ? 'ok' : 'neutral'}>
+            {t(
+              record.localPackageRetained
+                ? 'local-backup.local.retained'
+                : 'local-backup.local.notRetained',
+            )}
+          </StatusPill>
+          <span className="text-xs text-text-secondary">
+            {t(getLocalCleanupLabel(record.localStatus))}
+          </span>
+        </div>
       ),
     },
     {
@@ -604,14 +615,19 @@ function BackupRecordsSection({
   );
 }
 
-function localStatusTone(record: LocalBackupRecord): StatusPillTone {
-  if (record.localStatus === 'CLEANED') {
-    return 'neutral';
+function getLocalCleanupLabel(status: LocalBackupRecord['localStatus']) {
+  switch (status) {
+    case 'PENDING':
+      return 'local-backup.cleanup.pending';
+    case 'CLEANING':
+      return 'local-backup.cleanup.running';
+    case 'CLEANED':
+      return 'local-backup.cleanup.done';
+    case 'FAILED':
+      return 'local-backup.cleanup.failed';
+    default:
+      return 'local-backup.value.unknown';
   }
-  if (record.localStatus === 'FAILED') {
-    return 'critical';
-  }
-  return record.localStatus === 'CLEANING' ? 'warn' : 'ok';
 }
 
 function cloudStatusTone(status: LocalBackupRecord['cloudStatus']): StatusPillTone {

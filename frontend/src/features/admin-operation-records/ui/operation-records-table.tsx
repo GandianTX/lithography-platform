@@ -122,7 +122,9 @@ export function OperationRecordsTable({ items }: { items: OperationRecordItem[] 
       dataIndex: 'occurredAt',
       key: 'occurredAt',
       render: (value: OperationRecordItem['occurredAt']) => (
-        <span className="whitespace-nowrap text-xs">{formatDateTimeText(value)}</span>
+        <span className="block max-w-full whitespace-normal break-words text-xs">
+          {formatDateTimeText(value)}
+        </span>
       ),
       title: t('operationRecords.column.time'),
       width: '14%',
