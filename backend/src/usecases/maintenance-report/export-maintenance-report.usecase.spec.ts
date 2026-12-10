@@ -141,6 +141,7 @@ const makeAccountQueryService = () => ({
 });
 
 const makeQueryService = () => ({
+  readDraftDetail: jest.fn(),
   readReportOwnership: jest.fn().mockResolvedValue({
     reportId: REPORT_ID,
     maintenanceEngineerAccountId: ACCOUNT_ID,
@@ -263,6 +264,7 @@ const makeUsecase = (
       listFaultPanels: jest.Mock;
     });
   const equipmentModelQueryService = makeEquipmentModelQueryService();
+  const storedFileQuery = { findAuthorizedDownload: jest.fn() };
   const usecase = new ExportMaintenanceReportUsecase(
     queryService as unknown as MaintenanceReportQueryService,
     writeService as unknown as MaintenanceReportService,
@@ -275,11 +277,13 @@ const makeUsecase = (
     equipmentModelQueryService as never,
     storage,
     renderer,
+    storedFileQuery as never,
   );
   return {
     usecase,
     queryService,
     writeService,
+    storedFileQuery,
     storage,
     renderer,
     organizationContextService,
@@ -316,6 +320,130 @@ describe('ExportMaintenanceReportUsecase 当前表单导出', () => {
     expect(writeService.insertReport).not.toHaveBeenCalled();
     expect(writeService.insertVersion).not.toHaveBeenCalled();
     expect(writeService.replaceSteps).not.toHaveBeenCalled();
+  });
+
+  it.each(['DOCX', 'PDF'])('当前表单 %s 附上已核验的暂存原件', async (format) => {
+    const { usecase, storedFileQuery, renderer, storage, writeService } = makeUsecase();
+    storedFileQuery.findAuthorizedDownload.mockResolvedValue({
+      fileId: 'staged',
+      originalFilename: '记录.txt',
+      mimeType: 'text/plain',
+      byteSize: 25,
+      checksumSha256: 'checksum',
+      storageReference: 'storage-ref',
+    });
+    const input = currentFormInput();
+    await usecase.execute({
+      session: engineerSession,
+      format,
+      currentForm: {
+        ...input.currentForm,
+        attachment: { fileId: 'staged', uploadContextId: 'context-1' },
+      },
+    });
+    expect(storedFileQuery.findAuthorizedDownload).toHaveBeenCalledWith(
+      expect.objectContaining({
+        fileId: 'staged',
+        uploadContextId: 'context-1',
+        temporaryOnly: true,
+      }),
+    );
+    expect(storage.verifyIntegrity).toHaveBeenCalledWith('storage-ref', 'checksum', 25);
+    expect(renderer.render).toHaveBeenCalledWith(
+      expect.objectContaining({
+        attachments: [expect.objectContaining({ filename: '记录.txt' })],
+      }),
+      format,
+    );
+    expect(writeService.insertReport).not.toHaveBeenCalled();
+  });
+
+  it.each(['DRAFT', 'RETURNED'])('本人 %s 历史报告可导出当前表单及绑定原件', async (status) => {
+    const queryService = makeQueryService();
+    queryService.readDraftDetail.mockResolvedValue({
+      report: {
+        ownerOrganizationId: ORGANIZATION_ID,
+        maintenanceEngineerAccountId: ACCOUNT_ID,
+        sourceType: 'HISTORICAL_CASE',
+        status,
+      },
+      attachments: [
+        {
+          id: 88,
+          originalFilename: 'retained.txt',
+          mimeType: 'text/plain',
+          byteSize: 18,
+          checksumSha256: 'checksum',
+          storageBackend: 'LOCAL',
+          storageReference: 'stored-reference',
+          uploadedByAccountId: ACCOUNT_ID,
+        },
+      ],
+    });
+    const { usecase, renderer, storage } = makeUsecase({ queryService });
+    const input = currentFormInput();
+    await usecase.execute({
+      session: engineerSession,
+      ...input,
+      currentForm: { ...input.currentForm, reportId: REPORT_ID },
+    });
+    expect(queryService.readDraftDetail).toHaveBeenCalledWith(REPORT_ID, undefined, {
+      ownerOrganizationId: ORGANIZATION_ID,
+      maintenanceEngineerAccountId: ACCOUNT_ID,
+    });
+    expect(storage.verifyIntegrity).toHaveBeenCalledWith('stored-reference', 'checksum', 18);
+    expect(renderer.render).toHaveBeenCalledWith(
+      expect.objectContaining({
+        attachments: [expect.objectContaining({ filename: 'retained.txt' })],
+      }),
+      'DOCX',
+    );
+  });
+
+  it.each([{ maintenanceEngineerAccountId: -1 }, { ownerOrganizationId: -1 }])(
+    '退回报告导出继续保护归属 %o',
+    async (scope) => {
+      const queryService = makeQueryService();
+      queryService.readDraftDetail.mockResolvedValue({
+        report: {
+          ownerOrganizationId: ORGANIZATION_ID,
+          maintenanceEngineerAccountId: ACCOUNT_ID,
+          sourceType: 'HISTORICAL_CASE',
+          status: 'RETURNED',
+          ...scope,
+        },
+        attachments: [],
+      });
+      const { usecase, renderer } = makeUsecase({ queryService });
+      const input = currentFormInput();
+      await expect(
+        usecase.execute({
+          session: engineerSession,
+          ...input,
+          currentForm: { ...input.currentForm, reportId: REPORT_ID },
+        }),
+      ).rejects.toMatchObject({
+        code: MAINTENANCE_REPORT_ERROR.NOT_FOUND,
+      });
+      expect(renderer.render).not.toHaveBeenCalled();
+    },
+  );
+
+  it('不可授权的暂存原件不得静默丢弃并导出成功', async () => {
+    const { usecase, storedFileQuery, renderer } = makeUsecase();
+    storedFileQuery.findAuthorizedDownload.mockResolvedValue(null);
+    const input = currentFormInput();
+    await expect(
+      usecase.execute({
+        session: engineerSession,
+        ...input,
+        currentForm: {
+          ...input.currentForm,
+          attachment: { fileId: 'unavailable', uploadContextId: 'context-1' },
+        },
+      }),
+    ).rejects.toMatchObject({ code: MAINTENANCE_REPORT_ERROR.ATTACHMENT_UNAVAILABLE });
+    expect(renderer.render).not.toHaveBeenCalled();
   });
 
   it('失效分支不进入导出内容：步骤结果非新故障时其故障面板被剔除', async () => {

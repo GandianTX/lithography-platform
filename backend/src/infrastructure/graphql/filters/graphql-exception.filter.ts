@@ -553,6 +553,9 @@ const PRODUCTION_DETAIL_PROJECTION: Record<string, Readonly<Record<string, reado
   [REPAIR_REQUEST_ERROR.MAINTENANCE_FACTS_INCOMPLETE]: {
     missingFields: Object.values(MAINTENANCE_FACT_FIELD),
   },
+  [MAINTENANCE_REPORT_ERROR.SUBMISSION_VERSION_CONFLICT]: {
+    submissionRecovery: ['STALE_VERSION_NO_RECEIPT'],
+  },
 };
 
 /**

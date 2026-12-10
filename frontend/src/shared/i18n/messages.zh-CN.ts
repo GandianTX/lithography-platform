@@ -1764,6 +1764,15 @@ export const ZH_CN_MESSAGES = {
   'engineer.quick.recordsDescription': '独立记录历史故障现象与处理经验',
   'engineer.quick.summary': '工单维修总结',
   'engineer.quick.summaryDescription': '为本人已结单的工单填写维修总结',
+  'maintenanceReport.confirmation.title': '上次提交待确认',
+  'maintenanceReport.confirmation.description':
+    '仅按上次的内容和编号重试；若已入库，返回原结果，不提交本页改动。',
+  'maintenanceReport.confirmation.obsolete':
+    '原提交未保存且已失效。请在重新加载后核对最新内容，再重新提交。',
+  'maintenanceReport.confirmation.attachmentExpired':
+    '原提交未保存，暂存原件已失效。请重新上传原件后再提交。',
+  'maintenanceReport.confirmation.retry': '重试上次提交',
+  'maintenanceReport.confirmation.failed': '上次结果仍未确认，请稍后再核对。',
   'maintenanceReport.historical.title': '历史维修记录',
   'maintenanceReport.historical.subtitle':
     '独立记录历史故障经验：不关联工单，可随时保存草稿，不影响任何工单状态。',

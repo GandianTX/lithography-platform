@@ -25,6 +25,11 @@ import {
   MaintenanceReportSourceType,
   MaintenanceReportStatus,
 } from '@app-types/models/maintenance-report.types';
+import {
+  StoredFileBindingStatus,
+  StoredFileBusinessType,
+  StoredFileStatus,
+} from '@app-types/models/stored-file.types';
 import { DomainError, MAINTENANCE_REPORT_ERROR } from '@core/common/errors/domain-error';
 import { Inject, Injectable } from '@nestjs/common';
 import { AccountQueryService } from '@src/modules/account/queries/account.query.service';
@@ -100,6 +105,10 @@ import {
 /** 负责人姓名快照缺失时的安全回落（与建稿用例口径一致） */
 const ENGINEER_NAME_FALLBACK = '工程师';
 
+// 内部事务结果；只有事务已提交，才可向调用方确认失效。
+const RETIRED_SUBMISSION = Symbol('retired work order submission');
+type SubmissionOutcome = MaintenanceReportFormalSubmitResult | typeof RETIRED_SUBMISSION;
+
 /** 本期阶段流程版本固定为 1（稳定编码 PHASE_01—PHASE_10） */
 const CURRENT_PHASE_FLOW_VERSION = 1;
 
@@ -127,6 +136,121 @@ export class SubmitMaintenanceReportFormalUsecase {
   async execute(
     command: SubmitMaintenanceReportFormalCommand,
   ): Promise<MaintenanceReportFormalSubmitResult> {
+    const result = await this.runSubmission(command, false);
+    if (result === RETIRED_SUBMISSION) {
+      throw new DomainError(
+        MAINTENANCE_REPORT_ERROR.SUBMISSION_VERSION_CONFLICT,
+        '原提交已失效，请刷新并重新核对来源后再提交',
+      );
+    }
+    return result;
+  }
+
+  /** 工单总结原请求确认；null 表示无回执且已永久封存。 */
+  async confirmWorkOrderSummary(
+    command: SubmitMaintenanceReportFormalCommand,
+  ): Promise<MaintenanceReportFormalSubmitResult | null> {
+    if (
+      normalizeSourceType(command.sourceType) !== MaintenanceReportSourceType.WORK_ORDER_SUMMARY ||
+      (command.reportId == null && command.expectedVersionNo != null) ||
+      typeof command.sourceConfirmation !== 'string'
+    ) {
+      throw new DomainError(MAINTENANCE_REPORT_ERROR.INVALID_PARAMS, '仅支持确认原工单总结提交');
+    }
+    const result = await this.runSubmission(command, true);
+    return result === RETIRED_SUBMISSION ? null : result;
+  }
+
+  /** 历史报告带暂存原件的提交确认；null 表示无回执且原件已永久失效。 */
+  async confirmHistoricalReport(
+    command: SubmitMaintenanceReportFormalCommand,
+  ): Promise<MaintenanceReportFormalSubmitResult | null> {
+    assertMaintenanceReportAuthorRole(command.session);
+    const sourceType = normalizeSourceType(command.sourceType);
+    const attachment = normalizeStagedAttachment(command.attachment);
+    if (
+      sourceType !== MaintenanceReportSourceType.HISTORICAL_CASE ||
+      command.repairRequestId != null ||
+      (command.reportId == null &&
+        command.expectedVersionNo != null &&
+        command.expectedVersionNo !== 0) ||
+      command.sourceConfirmation != null ||
+      attachment === null
+    ) {
+      throw new DomainError(
+        MAINTENANCE_REPORT_ERROR.INVALID_PARAMS,
+        '仅支持确认带暂存原件的历史报告提交',
+      );
+    }
+    if (command.reportId != null) {
+      const result = await this.runSubmission(command, true);
+      return result === RETIRED_SUBMISSION ? null : result;
+    }
+    const submissionRequestId = assertValidSubmissionRequestId(command.submissionRequestId);
+    const digest = computeSubmissionPayloadHash({
+      sourceType,
+      repairRequestId: null,
+      draft: normalizeMaintenanceReportDraft(command.draft, command.session.accountId),
+      attachmentFileId: attachment.fileId,
+    });
+    const outcome = await this.transactionRunner.run(async (transactionContext) => {
+      // 原件行锁与绑定、回收互斥；先锁再建立普通读快照，避免漏掉等待期间提交的回执。
+      const file = await this.storedFileService.lockForBinding(
+        attachment.fileId,
+        transactionContext,
+      );
+      const accountId = command.session.accountId;
+      const organizationId = await this.resolveOrganizationId(accountId, transactionContext);
+      const existing = await this.maintenanceReportQueryService.findBySubmissionKey(
+        { createdByAccountId: accountId, ownerOrganizationId: organizationId, submissionRequestId },
+        transactionContext,
+      );
+      if (existing !== null) {
+        this.assertReportMatchesSubmission(existing, sourceType, null);
+        if (
+          existing.status !== MaintenanceReportStatus.SUBMITTED ||
+          existing.submissionPayloadHash !== digest
+        ) {
+          throw new DomainError(
+            MAINTENANCE_REPORT_ERROR.SUBMISSION_REQUEST_CONFLICT,
+            '原提交标识或内容不匹配',
+          );
+        }
+        return this.readExistingFormalResult(existing, submissionRequestId, transactionContext);
+      }
+      // 回收保留元数据并原子标记 FAILED；正常上传用新 UUID，原行不能回到可绑定态。
+      // 不把查无原件、未完成校验、他人原件或普通附件错误当作永久失效。
+      if (this.isRetiredReportAttachment(file, attachment, accountId, organizationId)) {
+        return null;
+      }
+      return undefined;
+    });
+
+    // 尚可重放或仍未确认时交回原提交路径；不在已持原件锁时反向申请报告写锁。
+    return outcome === undefined ? this.execute(command) : outcome;
+  }
+
+  private isRetiredReportAttachment(
+    file: Awaited<ReturnType<StoredFileService['lockForBinding']>>,
+    attachment: NonNullable<NormalizedStagedAttachment>,
+    accountId: number,
+    organizationId: number,
+  ): boolean {
+    return (
+      file?.status === StoredFileStatus.FAILED &&
+      (file.businessType as StoredFileBusinessType) === StoredFileBusinessType.MAINTENANCE_REPORT &&
+      file.uploadContextId === attachment.uploadContextId &&
+      file.ownerOrganizationId === organizationId &&
+      file.uploadedByAccountId === accountId &&
+      (file.bindingStatus as StoredFileBindingStatus) === StoredFileBindingStatus.TEMPORARY &&
+      file.businessId === null
+    );
+  }
+
+  private async runSubmission(
+    command: SubmitMaintenanceReportFormalCommand,
+    confirmOriginalSubmission: boolean,
+  ): Promise<SubmissionOutcome> {
     assertMaintenanceReportAuthorRole(command.session);
     const sourceType = normalizeSourceType(command.sourceType);
     const repairRequestId = normalizeFormalRepairRequestId(sourceType, command.repairRequestId);
@@ -168,6 +292,7 @@ export class SubmitMaintenanceReportFormalUsecase {
         draft,
         attachment,
         transactionContext,
+        confirmOriginalSubmission,
       ),
     );
   }
@@ -180,7 +305,8 @@ export class SubmitMaintenanceReportFormalUsecase {
     draft: ReturnType<typeof normalizeMaintenanceReportDraft> | null,
     attachment: NormalizedStagedAttachment,
     transactionContext: PersistenceTransactionContext,
-  ): Promise<MaintenanceReportFormalSubmitResult> {
+    confirmOriginalSubmission: boolean,
+  ): Promise<SubmissionOutcome> {
     if (command.reportId !== null && command.reportId !== undefined) {
       assertMaintenanceReportId(command.reportId);
       return this.submitExistingDraft(
@@ -191,6 +317,7 @@ export class SubmitMaintenanceReportFormalUsecase {
         draft,
         attachment,
         transactionContext,
+        confirmOriginalSubmission,
       );
     }
     return this.submitWithoutReport(
@@ -201,6 +328,7 @@ export class SubmitMaintenanceReportFormalUsecase {
       draft,
       attachment,
       transactionContext,
+      confirmOriginalSubmission,
     );
   }
 
@@ -213,7 +341,8 @@ export class SubmitMaintenanceReportFormalUsecase {
     draft: ReturnType<typeof normalizeMaintenanceReportDraft> | null,
     attachment: NormalizedStagedAttachment,
     transactionContext: PersistenceTransactionContext,
-  ): Promise<MaintenanceReportFormalSubmitResult> {
+    confirmOriginalSubmission: boolean,
+  ): Promise<SubmissionOutcome> {
     const reportId = command.reportId as number;
     const report = await this.maintenanceReportService.lockReportForWrite(
       reportId,
@@ -293,18 +422,51 @@ export class SubmitMaintenanceReportFormalUsecase {
       );
     }
 
+    this.assertExistingSubmissionVersion(report, command.expectedVersionNo);
+    const mayRetire = confirmOriginalSubmission && this.isEditableSubmissionDraft(report);
+    if (
+      mayRetire &&
+      sourceType === MaintenanceReportSourceType.HISTORICAL_CASE &&
+      attachment !== null &&
+      (await this.isExpiredReplacementForDraft(
+        attachment,
+        command.session.accountId,
+        organizationId,
+        transactionContext,
+      ))
+    ) {
+      return RETIRED_SUBMISSION;
+    }
+
     // 工单总结：重新核验本人接单/已结单/组织，并以锁定工单后的服务端事实派生内容；
     // 派生内容与库内草稿不一致 → 来源工单在草稿保存后被修订，要求重新核对后再提交
     let effectiveDraft: ReturnType<typeof normalizeMaintenanceReportDraft>;
     let digest: string;
     let sourceFacts: WorkOrderSummarySourceFacts | null = null;
     if (sourceType === MaintenanceReportSourceType.WORK_ORDER_SUMMARY) {
+      const workOrder = await this.readExistingSummaryOrder(
+        repairRequestId,
+        command.session.accountId,
+        organizationId,
+        transactionContext,
+      );
+      const checkedSource = await this.checkSummarySubmissionSource({
+        workOrder,
+        organizationId,
+        submissionRequestId,
+        command,
+        confirmOriginalSubmission: mayRetire,
+        transactionContext,
+      });
+      if (checkedSource === RETIRED_SUBMISSION) return checkedSource;
       const derived = await this.deriveWorkOrderSummaryForSubmit({
         report,
         accountId: command.session.accountId,
         organizationId,
         aiPatch: command.draft,
         transactionContext,
+        sourceFacts: checkedSource,
+        workOrder,
       });
       this.assertSourceConfirmation(command, derived.facts);
       if (
@@ -336,17 +498,6 @@ export class SubmitMaintenanceReportFormalUsecase {
         draft: effectiveDraft,
         attachmentFileId: attachment?.fileId ?? null,
       });
-    }
-    if (
-      command.expectedVersionNo !== null &&
-      command.expectedVersionNo !== undefined &&
-      report.currentVersionNo !== command.expectedVersionNo
-    ) {
-      throw new DomainError(
-        MAINTENANCE_REPORT_ERROR.SUBMISSION_VERSION_CONFLICT,
-        '报告已在其他会话更新，请刷新草稿后重试',
-        { reportId, expectedVersionNo: command.expectedVersionNo },
-      );
     }
     // 2026-11-21 需求：确认无适用会话才不强制评分——真正要冻结时在事务内裁决；
     // 幂等重试（上方已按同标识返回原结果）不重复裁决
@@ -381,6 +532,74 @@ export class SubmitMaintenanceReportFormalUsecase {
     );
   }
 
+  private isEditableSubmissionDraft(report: MaintenanceReportSnapshot): boolean {
+    return (
+      report.status === MaintenanceReportStatus.DRAFT ||
+      report.status === MaintenanceReportStatus.RETURNED
+    );
+  }
+
+  private assertExistingSubmissionVersion(
+    report: MaintenanceReportSnapshot,
+    expectedVersionNo: number | null | undefined,
+  ): void {
+    if (
+      expectedVersionNo !== null &&
+      expectedVersionNo !== undefined &&
+      report.currentVersionNo !== expectedVersionNo
+    ) {
+      throw new DomainError(
+        MAINTENANCE_REPORT_ERROR.SUBMISSION_VERSION_CONFLICT,
+        '报告已在其他会话更新，请刷新草稿后重试',
+        {
+          reportId: report.id,
+          expectedVersionNo: expectedVersionNo,
+          // 持有报告锁，且已排除原请求的正式回执。只有版本已单向推进，
+          // 并且此报告仍可重新编辑时，才证明原载荷不会在稍后提交。
+          ...(report.currentVersionNo > expectedVersionNo && this.isEditableSubmissionDraft(report)
+            ? { submissionRecovery: ['STALE_VERSION_NO_RECEIPT'] }
+            : {}),
+        },
+      );
+    }
+  }
+
+  /** Called after the draft lock and receipt check; recovery itself must not modify either attachment. */
+  private async isExpiredReplacementForDraft(
+    attachment: NonNullable<NormalizedStagedAttachment>,
+    accountId: number,
+    organizationId: number,
+    transactionContext: PersistenceTransactionContext,
+  ): Promise<boolean> {
+    const file = await this.storedFileService.lockForBinding(attachment.fileId, transactionContext);
+    return this.isRetiredReportAttachment(file, attachment, accountId, organizationId);
+  }
+
+  private async readExistingSummaryOrder(
+    repairRequestId: number | null,
+    accountId: number,
+    organizationId: number,
+    transactionContext: PersistenceTransactionContext,
+  ): Promise<RepairRequestWriteContext> {
+    if (repairRequestId === null) {
+      throw new DomainError(MAINTENANCE_REPORT_ERROR.DATA_INCONSISTENT, '工单总结缺少关联工单');
+    }
+    const workOrder = await this.maintenanceReportService.readRepairRequestWriteContext(
+      repairRequestId,
+      transactionContext,
+    );
+    assertWorkOrderSummaryPreconditions({
+      request: workOrder,
+      repairRequestId,
+      accountId,
+      organizationId,
+    });
+    if (workOrder === null) {
+      throw new DomainError(MAINTENANCE_REPORT_ERROR.NOT_FOUND, '工单不存在或已撤回');
+    }
+    return workOrder;
+  }
+
   /** 直接提交路径：无 report_id 时以提交标识定位既有结果，或创建唯一报告根 */
   private async submitWithoutReport(
     command: SubmitMaintenanceReportFormalCommand,
@@ -390,7 +609,17 @@ export class SubmitMaintenanceReportFormalUsecase {
     draft: ReturnType<typeof normalizeMaintenanceReportDraft> | null,
     attachment: NormalizedStagedAttachment,
     transactionContext: PersistenceTransactionContext,
-  ): Promise<MaintenanceReportFormalSubmitResult> {
+    confirmOriginalSubmission: boolean,
+  ): Promise<SubmissionOutcome> {
+    // 工单锁必须在第一次普通读前取得：等待并发首提提交后，回执、冻结版本、
+    // 失效标识及来源事实都应来自同一份新快照，而不是锁等待前的快照。
+    const workOrder =
+      repairRequestId === null
+        ? null
+        : await this.maintenanceReportService.readRepairRequestWriteContext(
+            repairRequestId,
+            transactionContext,
+          );
     const organizationId = await this.resolveOrganizationId(
       command.session.accountId,
       transactionContext,
@@ -408,10 +637,6 @@ export class SubmitMaintenanceReportFormalUsecase {
     );
 
     if (repairRequestId !== null) {
-      const workOrder = await this.maintenanceReportService.readRepairRequestWriteContext(
-        repairRequestId,
-        transactionContext,
-      );
       assertWorkOrderSummaryPreconditions({
         request: workOrder,
         repairRequestId,
@@ -424,6 +649,7 @@ export class SubmitMaintenanceReportFormalUsecase {
     // 既有结果核对，不得被「已存在总结」等前置拦截挡住；
     // 冻结重试按冻结快照核对原请求，不依赖修订后的当前工单重新派生
     if (existing !== null) {
+      this.assertReportMatchesSubmission(existing, sourceType, repairRequestId);
       if (existing.status === MaintenanceReportStatus.SUBMITTED) {
         if (sourceType === MaintenanceReportSourceType.WORK_ORDER_SUMMARY) {
           await this.assertWorkOrderSummaryRetryRequestMatchesFrozen({
@@ -453,7 +679,20 @@ export class SubmitMaintenanceReportFormalUsecase {
       );
     }
 
-    // 全新提交路径：先挡「已存在总结」，再派生当前事实并复核来源与 AI 评价要求
+    const checkedSource =
+      workOrder === null
+        ? undefined
+        : await this.checkSummarySubmissionSource({
+            workOrder,
+            organizationId,
+            submissionRequestId,
+            command,
+            confirmOriginalSubmission,
+            transactionContext,
+          });
+    if (checkedSource === RETIRED_SUBMISSION) return checkedSource;
+
+    // 全新提交路径：派生已核对事实，写入前仍须检查唯一总结及 AI 评价要求。
     let effectiveDraft: ReturnType<typeof normalizeMaintenanceReportDraft>;
     let digest: string;
     let sourceFacts: WorkOrderSummarySourceFacts | null = null;
@@ -463,6 +702,7 @@ export class SubmitMaintenanceReportFormalUsecase {
         accountId: command.session.accountId,
         organizationId,
         aiPatch: command.draft,
+        sourceFacts: checkedSource,
         transactionContext,
       });
       // 全新提交路径：与已有草稿路径同口径，必须含 INITIAL 初始故障
@@ -499,8 +739,7 @@ export class SubmitMaintenanceReportFormalUsecase {
       }
     }
     if (sourceType === MaintenanceReportSourceType.WORK_ORDER_SUMMARY) {
-      // 2026-11-21 需求：直接提交同样在事务内复核来源——预览后工单内容或原件
-      // 新增/移除/更换都会使指纹失配；纯修订号变化不参与指纹，不拦截
+      // 来源工单或原件变化（不含空修订）仍拒绝普通提交。
       this.assertSourceConfirmation(command, sourceFacts as WorkOrderSummarySourceFacts);
       // 确认无适用会话才不强制评分；枚举失败向上抛出，不按无会话提交
       if (effectiveDraft.aiUsage !== MaintenanceAiUsage.USED) {
@@ -575,6 +814,49 @@ export class SubmitMaintenanceReportFormalUsecase {
   }
 
   /**
+   * 同工单首提已在同一行锁内核对回执；只有显式确认可持久封存无回执的过期标识。
+   * 普通来源冲突或一次查无回执不能用于解除客户端的待确认状态。
+   */
+  private async checkSummarySubmissionSource(params: {
+    workOrder: RepairRequestWriteContext;
+    organizationId: number;
+    submissionRequestId: string;
+    command: SubmitMaintenanceReportFormalCommand;
+    confirmOriginalSubmission: boolean;
+    transactionContext: PersistenceTransactionContext;
+  }): Promise<WorkOrderSummarySourceFacts | typeof RETIRED_SUBMISSION | undefined> {
+    const key = {
+      repairRequestId: params.workOrder.id,
+      organizationId: params.organizationId,
+      accountId: params.command.session.accountId,
+      submissionRequestId: params.submissionRequestId,
+    };
+    if (
+      await this.maintenanceReportService.isFirstSummarySubmissionRetired(
+        key,
+        params.transactionContext,
+      )
+    ) {
+      return RETIRED_SUBMISSION;
+    }
+    if (!params.confirmOriginalSubmission) return undefined;
+    const facts = await readWorkOrderSummarySourceFacts({
+      request: params.workOrder,
+      maintenanceQueryService: this.maintenanceQueryService,
+      organizationQueryService: this.organizationQueryService,
+      transactionContext: params.transactionContext,
+    });
+    if (params.command.sourceConfirmation !== fingerprintWorkOrderSummarySource(facts)) {
+      await this.maintenanceReportService.retireFirstSummarySubmission(
+        key,
+        params.transactionContext,
+      );
+      return RETIRED_SUBMISSION;
+    }
+    return facts;
+  }
+
+  /**
    * 工单总结派生（提交事务内，工单行已锁定）：
    * - 带 reportId：读取库内草稿用于「工单修订后内容比对」；
    * - 直接提交：只派生当前事实。
@@ -602,6 +884,8 @@ export class SubmitMaintenanceReportFormalUsecase {
     organizationId: number;
     /** 客户端显式携带的 AI 评价字段（内容字段已被拒绝） */
     aiPatch: MaintenanceReportDraftInput;
+    sourceFacts?: WorkOrderSummarySourceFacts;
+    workOrder?: RepairRequestWriteContext;
     transactionContext: PersistenceTransactionContext;
   }): Promise<{
     draft: ReturnType<typeof normalizeMaintenanceReportDraft>;
@@ -613,10 +897,12 @@ export class SubmitMaintenanceReportFormalUsecase {
     if (repairRequestId === null) {
       throw new DomainError(MAINTENANCE_REPORT_ERROR.DATA_INCONSISTENT, '工单总结缺少关联工单');
     }
-    const workOrder = await this.maintenanceReportService.readRepairRequestWriteContext(
-      repairRequestId,
-      params.transactionContext,
-    );
+    const workOrder =
+      params.workOrder ??
+      (await this.maintenanceReportService.readRepairRequestWriteContext(
+        repairRequestId,
+        params.transactionContext,
+      ));
     assertWorkOrderSummaryPreconditions({
       request: workOrder,
       repairRequestId,
@@ -634,12 +920,14 @@ export class SubmitMaintenanceReportFormalUsecase {
         reportId: report.id,
       });
     }
-    const facts = await readWorkOrderSummarySourceFacts({
-      request: workOrder as RepairRequestWriteContext,
-      maintenanceQueryService: this.maintenanceQueryService,
-      organizationQueryService: this.organizationQueryService,
-      transactionContext: params.transactionContext,
-    });
+    const facts =
+      params.sourceFacts ??
+      (await readWorkOrderSummarySourceFacts({
+        request: workOrder as RepairRequestWriteContext,
+        maintenanceQueryService: this.maintenanceQueryService,
+        organizationQueryService: this.organizationQueryService,
+        transactionContext: params.transactionContext,
+      }));
     const input = buildWorkOrderSummaryDraftInput(facts);
     const ai = resolveWorkOrderSummaryAiEvaluationInput(
       params.aiPatch,

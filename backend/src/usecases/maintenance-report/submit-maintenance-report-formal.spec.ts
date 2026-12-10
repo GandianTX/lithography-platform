@@ -326,6 +326,8 @@ const makeWriteService = () => ({
   insertVersionAttachments: jest.fn().mockResolvedValue(undefined),
   markSubmitted: jest.fn().mockResolvedValue(undefined),
   readRepairRequestWriteContext: jest.fn().mockResolvedValue(null),
+  isFirstSummarySubmissionRetired: jest.fn().mockResolvedValue(false),
+  retireFirstSummarySubmission: jest.fn().mockResolvedValue(undefined),
 });
 
 const makeQueryService = (detail = makeDetail()) => ({
@@ -1142,35 +1144,61 @@ describe('SubmitMaintenanceReportFormalUsecase 已有草稿提交', () => {
     );
   });
 
-  it('展示版本不符：拒绝并提示刷新', async () => {
-    const report = makeReport({
-      sourceType: 'WORK_ORDER_SUMMARY',
-      repairRequestId: REPAIR_REQUEST_ID,
-      currentVersionNo: 3,
-    });
-    const writeService = {
-      ...makeWriteService(),
-      lockReportForWrite: jest.fn().mockResolvedValue(report),
-      readRepairRequestWriteContext: jest.fn().mockResolvedValue(closedWorkOrderContext),
-    };
-    const { usecase } = makeUsecase({
-      writeService,
-      queryService: makeQueryService(makeSummaryDetail()),
-    });
-
-    await expect(
-      usecase.execute({
-        session: engineerSession,
+  it.each([1, 4])(
+    '展示版本 %s 不符：只有已经被超过的版本才能解除待确认',
+    async (expectedVersionNo) => {
+      const report = makeReport({
         sourceType: 'WORK_ORDER_SUMMARY',
         repairRequestId: REPAIR_REQUEST_ID,
-        reportId: REPORT_ID,
-        expectedVersionNo: 0,
-        submissionRequestId: REQUEST_ID,
-        draft: {},
-      }),
-    ).rejects.toMatchObject({ code: MAINTENANCE_REPORT_ERROR.SUBMISSION_VERSION_CONFLICT });
-    expect(writeService.insertVersion).not.toHaveBeenCalled();
-  });
+        currentVersionNo: 3,
+      });
+      const writeService = {
+        ...makeWriteService(),
+        lockReportForWrite: jest.fn().mockResolvedValue(report),
+        readRepairRequestWriteContext: jest.fn().mockResolvedValue(closedWorkOrderContext),
+      };
+      const { usecase } = makeUsecase({
+        writeService,
+        queryService: makeQueryService(makeSummaryDetail()),
+      });
+
+      await expect(
+        usecase.execute({
+          session: engineerSession,
+          sourceType: 'WORK_ORDER_SUMMARY',
+          repairRequestId: REPAIR_REQUEST_ID,
+          reportId: REPORT_ID,
+          expectedVersionNo,
+          submissionRequestId: REQUEST_ID,
+          draft: {},
+        }),
+      ).rejects.toMatchObject({
+        code: MAINTENANCE_REPORT_ERROR.SUBMISSION_VERSION_CONFLICT,
+        details: {
+          reportId: REPORT_ID,
+          expectedVersionNo,
+          ...(expectedVersionNo < 3 ? { submissionRecovery: ['STALE_VERSION_NO_RECEIPT'] } : {}),
+        },
+      });
+      // 未达到的未来版本并未证明不能提交，不能发终态标记。
+      if (expectedVersionNo > 3) {
+        try {
+          await usecase.execute({
+            session: engineerSession,
+            sourceType: 'WORK_ORDER_SUMMARY',
+            repairRequestId: REPAIR_REQUEST_ID,
+            reportId: REPORT_ID,
+            expectedVersionNo,
+            submissionRequestId: REQUEST_ID,
+            draft: {},
+          });
+        } catch (error) {
+          expect(error).not.toHaveProperty('details.submissionRecovery');
+        }
+      }
+      expect(writeService.insertVersion).not.toHaveBeenCalled();
+    },
+  );
 
   it('工单总结：库内草稿与派生内容不一致（工单已修订）时拒绝提交并要求重新保存', async () => {
     const report = makeReport({
@@ -2110,6 +2138,140 @@ describe('SubmitMaintenanceReportFormalUsecase 工单总结 AI 评价（任务 0
   });
 });
 
+describe('历史报告首提暂存原件恢复', () => {
+  const originalCommand = {
+    session: engineerSession,
+    sourceType: 'HISTORICAL_CASE',
+    submissionRequestId: REQUEST_ID,
+    draft: formalDraftInput(),
+    expectedVersionNo: 0,
+    attachment: { fileId: FILE_ID, uploadContextId: UPLOAD_CONTEXT_ID },
+  };
+  const failedRow = {
+    fileId: FILE_ID,
+    uploadedByAccountId: ACCOUNT_ID,
+    ownerOrganizationId: ORGANIZATION_ID,
+    uploadContextId: UPLOAD_CONTEXT_ID,
+    businessType: 'MAINTENANCE_REPORT',
+    status: 'FAILED',
+    bindingStatus: 'TEMPORARY',
+    businessId: null,
+  };
+
+  it('未落库且本人旧原件已回收：不给报告或资料写入机会', async () => {
+    const { usecase, writeService, referenceDocumentService, storedFileService, queryService } =
+      makeUsecase({ storedFileService: makeStoredFileService(failedRow) });
+    await expect(usecase.confirmHistoricalReport(originalCommand)).resolves.toBeNull();
+    expect(storedFileService.lockForBinding.mock.invocationCallOrder[0]).toBeLessThan(
+      queryService.findBySubmissionKey.mock.invocationCallOrder[0],
+    );
+    expect(writeService.insertReport).not.toHaveBeenCalled();
+    expect(referenceDocumentService.insertDocument).not.toHaveBeenCalled();
+  });
+
+  it('已有草稿的替换件失效后只解除原请求，不改原绑定、草稿或版本', async () => {
+    const storedFileService = {
+      ...makeStoredFileService(failedRow),
+      unbindIfBoundTo: jest.fn(),
+    };
+    const writeService = {
+      ...makeWriteService(),
+      retireAttachment: jest.fn(),
+    };
+    const { usecase, referenceDocumentService } = makeUsecase({ storedFileService, writeService });
+    await expect(
+      usecase.confirmHistoricalReport({
+        ...originalCommand,
+        reportId: REPORT_ID,
+      }),
+    ).resolves.toBeNull();
+    expect(writeService.lockReportForWrite.mock.invocationCallOrder[0]).toBeLessThan(
+      storedFileService.lockForBinding.mock.invocationCallOrder[0],
+    );
+    expect(writeService.updateDraft).not.toHaveBeenCalled();
+    expect(writeService.retireAttachment).not.toHaveBeenCalled();
+    expect(storedFileService.unbindIfBoundTo).not.toHaveBeenCalled();
+    expect(storedFileService.bindIfTemporary).not.toHaveBeenCalled();
+    expect(writeService.insertVersion).not.toHaveBeenCalled();
+    expect(referenceDocumentService.insertDocument).not.toHaveBeenCalled();
+  });
+
+  it('已有草稿的本人回执优先，非作者不能用原件失效解除', async () => {
+    const writeService = makeWriteService();
+    const storedFileService = makeStoredFileService(failedRow);
+    const { usecase } = makeUsecase({ writeService, storedFileService });
+    const command = { ...originalCommand, reportId: REPORT_ID };
+    writeService.lockReportForWrite.mockResolvedValueOnce(
+      makeReport({
+        maintenanceEngineerAccountId: ACCOUNT_ID + 1,
+      }),
+    );
+    await expect(usecase.confirmHistoricalReport(command)).rejects.toMatchObject({
+      code: MAINTENANCE_REPORT_ERROR.NOT_FOUND,
+    });
+    expect(storedFileService.lockForBinding).not.toHaveBeenCalled();
+
+    writeService.lockReportForWrite.mockResolvedValueOnce(
+      makeReport({
+        status: 'SUBMITTED',
+        currentVersionNo: 1,
+        submissionRequestId: REQUEST_ID,
+        submissionPayloadHash: digestOf(
+          command.draft,
+          MaintenanceReportSourceType.HISTORICAL_CASE,
+          null,
+          FILE_ID,
+        ),
+      }),
+    );
+    await expect(usecase.confirmHistoricalReport(command)).resolves.toMatchObject({
+      reportId: REPORT_ID,
+      versionId: VERSION_ID,
+      referenceDocumentId: DOCUMENT_ID,
+    });
+    expect(storedFileService.lockForBinding).not.toHaveBeenCalled();
+    expect(writeService.insertVersion).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    null,
+    { ...failedRow, status: 'STAGING' },
+    { ...failedRow, uploadContextId: 'another-upload-context' },
+    { ...failedRow, uploadedByAccountId: ACCOUNT_ID + 1 },
+    { ...failedRow, ownerOrganizationId: ORGANIZATION_ID + 1 },
+    { ...failedRow, bindingStatus: 'BOUND', businessId: '50' },
+  ])('尚无永久失效证明则不解除待确认：%j', async (file) => {
+    const { usecase, referenceDocumentService } = makeUsecase({
+      storedFileService: makeStoredFileService(file),
+    });
+    await expect(usecase.confirmHistoricalReport(originalCommand)).rejects.toBeInstanceOf(Error);
+    expect(referenceDocumentService.insertDocument).not.toHaveBeenCalled();
+  });
+
+  it('已落库时优先使用原回执，禁止重复创建报告', async () => {
+    const accepted = makeUsecase();
+    const first = await accepted.usecase.execute(originalCommand);
+    const submissionPayloadHash =
+      accepted.writeService.insertReport.mock.calls[0][0].submissionPayloadHash;
+    const retry = makeUsecase({
+      storedFileService: makeStoredFileService(failedRow),
+      queryService: {
+        ...makeQueryService(),
+        findBySubmissionKey: jest.fn().mockResolvedValue(
+          makeReport({
+            status: 'SUBMITTED',
+            currentVersionNo: first.versionNo,
+            submissionRequestId: REQUEST_ID,
+            submissionPayloadHash,
+          }),
+        ),
+      },
+    });
+    await expect(retry.usecase.confirmHistoricalReport(originalCommand)).resolves.toEqual(first);
+    expect(retry.writeService.insertReport).not.toHaveBeenCalled();
+  });
+});
+
 describe('SubmitMaintenanceReportFormalUsecase 工单总结幂等与 AI 评价裁决（2026-11-21 需求）', () => {
   /** 直接提交的公共输入（无预建草稿、无附件） */
   const directSubmitCommand = async (overrides: Record<string, unknown> = {}) => ({
@@ -2120,6 +2282,112 @@ describe('SubmitMaintenanceReportFormalUsecase 工单总结幂等与 AI 评价�
     sourceConfirmation: await confirmationOf(),
     draft: {},
     ...overrides,
+  });
+
+  it('来源变化时仅显式确认可封存原首提，来源回滚后旧标识也不能写入', async () => {
+    const changed = makeMaintenanceQueryService();
+    changed.findRecord.mockResolvedValue({
+      maintenanceDate: '2026-10-02',
+      resetResult: 'NORMAL',
+      supplementaryNote: '更新后的工单事实',
+      attachment: null,
+    });
+    const { usecase, writeService, referenceDocumentService } = makeUsecase({
+      maintenanceQueryService: changed,
+    });
+    writeService.readRepairRequestWriteContext.mockResolvedValue(closedWorkOrderContext);
+    const command = await directSubmitCommand();
+    await expect(usecase.execute(command)).rejects.toMatchObject({
+      code: MAINTENANCE_REPORT_ERROR.SUBMISSION_VERSION_CONFLICT,
+    });
+    expect(writeService.retireFirstSummarySubmission).not.toHaveBeenCalled();
+
+    const retired = new Set<string>();
+    writeService.isFirstSummarySubmissionRetired.mockImplementation(
+      (key: { submissionRequestId: string }) =>
+        Promise.resolve(retired.has(key.submissionRequestId)),
+    );
+    writeService.retireFirstSummarySubmission.mockImplementation(
+      (key: { submissionRequestId: string }) => {
+        retired.add(key.submissionRequestId);
+        return Promise.resolve();
+      },
+    );
+    await expect(usecase.confirmWorkOrderSummary(command)).resolves.toBeNull();
+    expect(writeService.retireFirstSummarySubmission).toHaveBeenCalledWith(
+      {
+        repairRequestId: REPAIR_REQUEST_ID,
+        accountId: ACCOUNT_ID,
+        organizationId: ORGANIZATION_ID,
+        submissionRequestId: REQUEST_ID,
+      },
+      transactionContext,
+    );
+    expect(writeService.insertReport).not.toHaveBeenCalled();
+    expect(referenceDocumentService.insertDocument).not.toHaveBeenCalled();
+
+    changed.findRecord.mockImplementation(makeMaintenanceQueryService().findRecord);
+    await expect(usecase.execute(command)).rejects.toMatchObject({
+      code: MAINTENANCE_REPORT_ERROR.SUBMISSION_VERSION_CONFLICT,
+    });
+    await expect(usecase.confirmWorkOrderSummary(command)).resolves.toBeNull();
+    expect(writeService.retireFirstSummarySubmission).toHaveBeenCalledTimes(1);
+    expect(writeService.insertReport).not.toHaveBeenCalled();
+
+    await expect(
+      usecase.execute({
+        ...command,
+        submissionRequestId: 'fresh-summary-request',
+      }),
+    ).resolves.toMatchObject({ status: 'SUBMITTED' });
+    expect(writeService.insertReport).toHaveBeenCalledTimes(1);
+    expect(referenceDocumentService.insertDocument).toHaveBeenCalledTimes(1);
+  });
+
+  it('已有工单总结草稿版本没变也可封存旧来源；回滚来源不恢复旧标识', async () => {
+    const maintenanceQueryService = makeMaintenanceQueryService();
+    const baseRecord = await maintenanceQueryService.findRecord();
+    maintenanceQueryService.findRecord.mockResolvedValue({
+      ...baseRecord,
+      supplementaryNote: '变更后',
+    });
+    const { usecase, writeService } = makeUsecase({
+      maintenanceQueryService,
+      queryService: makeQueryService(makeSummaryDetail()),
+    });
+    writeService.readRepairRequestWriteContext.mockResolvedValue(closedWorkOrderContext);
+    writeService.lockReportForWrite.mockResolvedValue(
+      makeReport({
+        sourceType: 'WORK_ORDER_SUMMARY',
+        repairRequestId: REPAIR_REQUEST_ID,
+        currentVersionNo: 0,
+      }),
+    );
+    const original = await directSubmitCommand({ reportId: REPORT_ID, expectedVersionNo: 0 });
+    await expect(usecase.confirmWorkOrderSummary(original)).resolves.toBeNull();
+    expect(writeService.retireFirstSummarySubmission).toHaveBeenCalledTimes(1);
+    expect(writeService.updateDraft).not.toHaveBeenCalled();
+    expect(writeService.insertVersion).not.toHaveBeenCalled();
+    maintenanceQueryService.findRecord.mockResolvedValue(baseRecord);
+    writeService.isFirstSummarySubmissionRetired.mockResolvedValue(true);
+    await expect(usecase.execute(original)).rejects.toMatchObject({
+      code: MAINTENANCE_REPORT_ERROR.SUBMISSION_VERSION_CONFLICT,
+    });
+    expect(writeService.insertVersion).not.toHaveBeenCalled();
+  });
+
+  it('封存失败就不返回可清除凭据', async () => {
+    const { usecase, writeService } = makeUsecase();
+    writeService.readRepairRequestWriteContext.mockResolvedValue(closedWorkOrderContext);
+    writeService.retireFirstSummarySubmission.mockRejectedValueOnce(
+      new Error('write did not commit'),
+    );
+    await expect(
+      usecase.confirmWorkOrderSummary(
+        await directSubmitCommand({ sourceConfirmation: 'f'.repeat(64) }),
+      ),
+    ).rejects.toThrow('write did not commit');
+    expect(writeService.insertReport).not.toHaveBeenCalled();
   });
 
   it('首提响应丢失后同标识重试：返回原冻结结果，不被「已存在总结」挡住', async () => {
@@ -2206,7 +2474,7 @@ describe('SubmitMaintenanceReportFormalUsecase 工单总结幂等与 AI 评价�
     });
     retry.writeService.readRepairRequestWriteContext.mockResolvedValue(closedWorkOrderContext);
 
-    const result = await retry.usecase.execute(await directSubmitCommand());
+    const result = await retry.usecase.confirmWorkOrderSummary(await directSubmitCommand());
 
     expect(result).toMatchObject({
       reportId: REPORT_ID,

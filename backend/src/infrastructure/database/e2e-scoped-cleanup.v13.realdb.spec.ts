@@ -206,7 +206,7 @@ const EXPECTED_SERVER_UUID = TARGET?.serverUuid ?? '';
 /**
  * 仓库终态迁移条数，实库历史与仓库清单共用；新增迁移时同步验证末条身份。
  */
-export const EXPECTED_REPOSITORY_MIGRATION_COUNT = 56;
+export const EXPECTED_REPOSITORY_MIGRATION_COUNT = 57;
 
 const describeRealDb = ENABLED ? describe : describe.skip;
 
@@ -4545,7 +4545,7 @@ const readRepositoryMigrationsFromDisk = (): RepositoryMigrationEntry[] => {
 };
 
 describe('S4-E 迁移终态计数与旧态拒绝（离线）', () => {
-  it('仓库迁移条数等于终态常量，名称/时间戳唯一且递增，末条为第 56 条', () => {
+  it('仓库迁移条数等于终态常量，名称/时间戳唯一且递增，末条为第 57 条', () => {
     const entries = readRepositoryMigrationsFromDisk();
     expect(entries).toHaveLength(EXPECTED_REPOSITORY_MIGRATION_COUNT);
     expect(new Set(entries.map((entry) => entry.name)).size).toBe(entries.length);
@@ -4553,8 +4553,8 @@ describe('S4-E 迁移终态计数与旧态拒绝（离线）', () => {
     const timestamps = entries.map((entry) => entry.timestamp);
     expect(timestamps).toEqual([...timestamps].sort((left, right) => left - right));
     expect(entries[entries.length - 1]).toEqual({
-      name: 'AddAiExportStateHistory1775503500000',
-      timestamp: 1775503500000,
+      name: 'RetireObsoleteWorkOrderSummarySubmissions1775503600000',
+      timestamp: 1775503600000,
     });
   });
 
@@ -4565,7 +4565,7 @@ describe('S4-E 迁移终态计数与旧态拒绝（离线）', () => {
     expect(legacyHistory).not.toEqual(entries);
     expect(legacyHistory).toHaveLength(44);
     expect(legacyHistory.length).not.toBe(EXPECTED_REPOSITORY_MIGRATION_COUNT);
-    // 旧态缺的正是第 45–56 条：逐条比对会精确指出对应的迁移，而不是只报“长度不符”。
+    // 旧态缺的正是第 45–57 条：逐条比对会精确指出对应的迁移，而不是只报“长度不符”。
     expect(entries.slice(44).map((entry) => entry.name)).toEqual([
       'CreateAdminOrganizationProvisioningRequestForV131775502300000',
       'AddCredentialVersionForV131775502400000',
@@ -4579,6 +4579,7 @@ describe('S4-E 迁移终态计数与旧态拒绝（离线）', () => {
       'AddAccountUuidForCrossInstallationIdentityForV131775503300000',
       'AddLocalWriteScopeLockForV131775503400000',
       'AddAiExportStateHistory1775503500000',
+      'RetireObsoleteWorkOrderSummarySubmissions1775503600000',
     ]);
   });
 
