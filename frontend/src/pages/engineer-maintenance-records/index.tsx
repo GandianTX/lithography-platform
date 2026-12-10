@@ -21,6 +21,11 @@ export function EngineerMaintenanceRecordNewPage() {
   return (
     <MaintenanceReportEditorPage
       engineerName={session?.userInfo?.nickname ?? ''}
+      submissionScope={
+        session?.role === 'ENGINEER' && session.engineerOrganizationId != null
+          ? { accountId: session.accountId, organizationId: session.engineerOrganizationId }
+          : null
+      }
       mode="HISTORICAL_CASE"
     />
   );
@@ -39,6 +44,11 @@ export function EngineerMaintenanceRecordEditorPage() {
   return (
     <MaintenanceReportEditorPage
       engineerName={session?.userInfo?.nickname ?? ''}
+      submissionScope={
+        session?.role === 'ENGINEER' && session.engineerOrganizationId != null
+          ? { accountId: session.accountId, organizationId: session.engineerOrganizationId }
+          : null
+      }
       mode="HISTORICAL_CASE"
       reportId={parsed}
     />

@@ -3,7 +3,7 @@
 // 报告编辑会话：脏检查、草稿保存（首次创建 / 后续更新）、R051-01 正式提交、错误透传。
 // 打开页面、切换步骤、预览都不调用任何写接口——只有显式保存/提交才发请求。
 
-import { useCallback, useMemo, useRef, useState } from 'react';
+import { useCallback, useContext, useMemo, useRef, useState } from 'react';
 
 import { isGraphQLIngressError, readGraphQLErrorDetail } from '@/shared/graphql';
 
@@ -14,7 +14,6 @@ import type {
 import {
   createMaintenanceReportDraft,
   type StagedAttachmentPayload,
-  submitMaintenanceReport,
   updateMaintenanceReportDraft,
 } from '../infrastructure/maintenance-report-adapter';
 import {
@@ -24,6 +23,11 @@ import {
   serializeReportForm,
   toReportDraftInput,
 } from '../model/report-form';
+
+import {
+  ReportSubmitScopeContext,
+  submitReportWithConfirmation,
+} from './report-submit-confirmation';
 
 export type ReportSaveOutcome =
   | { kind: 'saved'; reportId: number; created: boolean }
@@ -75,6 +79,7 @@ export function useMaintenanceReportEditor(params: {
   fallbackSaveError: string;
   fallbackSubmitError: string;
 }): MaintenanceReportEditorSession {
+  const submitScope = useContext(ReportSubmitScopeContext);
   const [form, setForm] = useState<MaintenanceReportForm>(params.initialForm);
   const [baseline, setBaseline] = useState(() => serializeReportForm(params.initialForm));
   const [reportId, setReportId] = useState<number | null>(params.reportId);
@@ -157,16 +162,19 @@ export function useMaintenanceReportEditor(params: {
       savingRef.current = true;
       setSaving(true);
       try {
-        const result = await submitMaintenanceReport({
-          sourceType: params.sourceType,
-          repairRequestId: params.repairRequestId,
-          reportId,
-          expectedVersionNo: submitParams.expectedVersionNo,
-          submissionRequestId: submitParams.submissionRequestId,
-          draft: toReportDraftInput(form),
-          // R051-01/R062-01：未保存表单直接提交与已存草稿更换原件均随请求绑定（服务端 replace 裁决）
-          attachment: submitParams.attachment ?? null,
-        });
+        const result = await submitReportWithConfirmation(
+          {
+            sourceType: params.sourceType,
+            repairRequestId: params.repairRequestId,
+            reportId,
+            expectedVersionNo: submitParams.expectedVersionNo,
+            submissionRequestId: submitParams.submissionRequestId,
+            draft: toReportDraftInput(form),
+            // R051-01/R062-01：未保存表单直接提交与已存草稿更换原件均随请求绑定（服务端 replace 裁决）
+            attachment: submitParams.attachment ?? null,
+          },
+          submitScope,
+        );
         setBaseline(serializeReportForm(form));
         return { kind: 'submitted', result };
       } catch (error) {
@@ -176,7 +184,14 @@ export function useMaintenanceReportEditor(params: {
         setSaving(false);
       }
     },
-    [form, params.fallbackSubmitError, params.repairRequestId, params.sourceType, reportId],
+    [
+      form,
+      params.fallbackSubmitError,
+      params.repairRequestId,
+      params.sourceType,
+      reportId,
+      submitScope,
+    ],
   );
 
   return {

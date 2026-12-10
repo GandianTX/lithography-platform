@@ -1937,6 +1937,12 @@ export const EN_MESSAGES = {
   'engineer.quick.recordsDescription': 'Record past faults and fixes independently',
   'engineer.quick.summary': 'Work order summaries',
   'engineer.quick.summaryDescription': 'Write summaries for your closed work orders',
+  'maintenanceReport.confirmation.title': 'Previous submission not confirmed',
+  'maintenanceReport.confirmation.description':
+    'Retry the original request using its original input and identifier. Edits on this page will not be submitted.',
+  'maintenanceReport.confirmation.retry': 'Retry previous submission',
+  'maintenanceReport.confirmation.failed':
+    'The previous outcome is still unconfirmed. Try checking it again later.',
   'maintenanceReport.historical.title': 'Maintenance records',
   'maintenanceReport.historical.subtitle':
     'Independent fault-experience records: not linked to work orders, drafts can be saved at any time.',

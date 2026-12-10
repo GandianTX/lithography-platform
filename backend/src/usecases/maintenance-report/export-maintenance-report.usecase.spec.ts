@@ -263,6 +263,7 @@ const makeUsecase = (
       listFaultPanels: jest.Mock;
     });
   const equipmentModelQueryService = makeEquipmentModelQueryService();
+  const storedFileQuery = { findAuthorizedDownload: jest.fn() };
   const usecase = new ExportMaintenanceReportUsecase(
     queryService as unknown as MaintenanceReportQueryService,
     writeService as unknown as MaintenanceReportService,
@@ -275,11 +276,13 @@ const makeUsecase = (
     equipmentModelQueryService as never,
     storage,
     renderer,
+    storedFileQuery as never,
   );
   return {
     usecase,
     queryService,
     writeService,
+    storedFileQuery,
     storage,
     renderer,
     organizationContextService,
@@ -316,6 +319,59 @@ describe('ExportMaintenanceReportUsecase 当前表单导出', () => {
     expect(writeService.insertReport).not.toHaveBeenCalled();
     expect(writeService.insertVersion).not.toHaveBeenCalled();
     expect(writeService.replaceSteps).not.toHaveBeenCalled();
+  });
+
+  it.each(['DOCX', 'PDF'])('当前表单 %s 附上已核验的暂存原件', async (format) => {
+    const { usecase, storedFileQuery, renderer, storage, writeService } = makeUsecase();
+    storedFileQuery.findAuthorizedDownload.mockResolvedValue({
+      fileId: 'staged',
+      originalFilename: '记录.txt',
+      mimeType: 'text/plain',
+      byteSize: 25,
+      checksumSha256: 'checksum',
+      storageReference: 'storage-ref',
+    });
+    const input = currentFormInput();
+    await usecase.execute({
+      session: engineerSession,
+      format,
+      currentForm: {
+        ...input.currentForm,
+        attachment: { fileId: 'staged', uploadContextId: 'context-1' },
+      },
+    });
+    expect(storedFileQuery.findAuthorizedDownload).toHaveBeenCalledWith(
+      expect.objectContaining({
+        fileId: 'staged',
+        uploadContextId: 'context-1',
+        temporaryOnly: true,
+      }),
+    );
+    expect(storage.verifyIntegrity).toHaveBeenCalledWith('storage-ref', 'checksum', 25);
+    expect(renderer.render).toHaveBeenCalledWith(
+      expect.objectContaining({
+        attachments: [expect.objectContaining({ filename: '记录.txt' })],
+      }),
+      format,
+    );
+    expect(writeService.insertReport).not.toHaveBeenCalled();
+  });
+
+  it('不可授权的暂存原件不得静默丢弃并导出成功', async () => {
+    const { usecase, storedFileQuery, renderer } = makeUsecase();
+    storedFileQuery.findAuthorizedDownload.mockResolvedValue(null);
+    const input = currentFormInput();
+    await expect(
+      usecase.execute({
+        session: engineerSession,
+        ...input,
+        currentForm: {
+          ...input.currentForm,
+          attachment: { fileId: 'unavailable', uploadContextId: 'context-1' },
+        },
+      }),
+    ).rejects.toMatchObject({ code: MAINTENANCE_REPORT_ERROR.ATTACHMENT_UNAVAILABLE });
+    expect(renderer.render).not.toHaveBeenCalled();
   });
 
   it('失效分支不进入导出内容：步骤结果非新故障时其故障面板被剔除', async () => {

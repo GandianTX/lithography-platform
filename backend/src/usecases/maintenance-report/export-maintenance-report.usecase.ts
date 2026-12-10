@@ -34,6 +34,9 @@ import {
   MAINTENANCE_REPORT_SNAPSHOT_SCHEMA_VERSION,
 } from '@app-types/models/maintenance-report.types';
 import { IdentityTypeEnum } from '@app-types/models/account.types';
+import { StoredFileBusinessType } from '@app-types/models/stored-file.types';
+import { StoredFileQueryService } from '@src/modules/lithography/queries/stored-file.query.service';
+import { normalizeStagedAttachment } from './maintenance-report-attachment-binding.helpers';
 import { resolveAdminScope, type AdminScope } from '@core/account/policy/admin-scope.policy';
 import { DomainError, MAINTENANCE_REPORT_ERROR } from '@core/common/errors/domain-error';
 import { AccountQueryService } from '@src/modules/account/queries/account.query.service';
@@ -123,6 +126,7 @@ export class ExportMaintenanceReportUsecase {
     private readonly storedFileStorage: StoredFileStorage,
     @Inject(MAINTENANCE_REPORT_EXPORT_RENDERER)
     private readonly renderer: MaintenanceReportExportRenderer,
+    private readonly storedFileQueryService: StoredFileQueryService,
   ) {}
 
   async execute(command: ExportMaintenanceReportCommand): Promise<MaintenanceReportExportResult> {
@@ -164,6 +168,12 @@ export class ExportMaintenanceReportUsecase {
     const isWorkOrderSummary = sourceType === MaintenanceReportSourceType.WORK_ORDER_SUMMARY;
     if (isWorkOrderSummary) {
       assertNoWorkOrderSummaryClientContent(target.draft);
+      if (target.attachment != null || target.reportId != null) {
+        throw new DomainError(
+          MAINTENANCE_REPORT_ERROR.INVALID_PARAMS,
+          '工单总结导出原件由工单事实决定',
+        );
+      }
     }
     let workOrderContext = null;
     if (repairRequestId !== null) {
@@ -237,7 +247,9 @@ export class ExportMaintenanceReportUsecase {
         helpfulness: draft.aiHelpfulness,
         note: draft.aiNote,
       },
-      attachments: [],
+      attachments: isWorkOrderSummary
+        ? []
+        : await this.readCurrentFormAttachments(target, session, organizationId),
       sourceWorkOrderOriginal: sourceOriginal,
     });
     return this.renderToResult(document, format);
@@ -428,6 +440,81 @@ export class ExportMaintenanceReportUsecase {
       });
     }
     return lines;
+  }
+
+  private async readCurrentFormAttachments(
+    target: NonNullable<ExportMaintenanceReportCommand['currentForm']>,
+    session: UsecaseSession,
+    organizationId: number,
+  ): Promise<MaintenanceReportExportAttachmentLine[]> {
+    const staged = normalizeStagedAttachment(target.attachment);
+    let existing: readonly MaintenanceReportAttachmentSnapshot[] = [];
+    if (target.reportId != null) {
+      assertMaintenanceReportId(target.reportId);
+      const report = await this.maintenanceReportQueryService.readDraftDetail(
+        target.reportId,
+        undefined,
+        { ownerOrganizationId: organizationId, maintenanceEngineerAccountId: session.accountId },
+      );
+      if (
+        report === null ||
+        report.report.maintenanceEngineerAccountId !== session.accountId ||
+        report.report.ownerOrganizationId !== organizationId ||
+        report.report.sourceType !== MaintenanceReportSourceType.HISTORICAL_CASE ||
+        report.report.status !== MaintenanceReportStatus.DRAFT
+      ) {
+        throw notFound(target.reportId);
+      }
+      existing = report.attachments;
+    }
+    if (staged === null) {
+      await assertAttachmentsUsableAfterBinding({
+        attachments: existing,
+        authorAccountId: session.accountId,
+        storage: this.storedFileStorage,
+      });
+      return Promise.all(
+        existing.map(async (file) => ({
+          filename: file.originalFilename,
+          mimeType: file.mimeType,
+          byteSize: file.byteSize,
+          description: file.description,
+          embeddableImage: isEmbeddableImage(file.mimeType)
+            ? await this.readAttachmentImage(file.storageReference)
+            : null,
+        })),
+      );
+    }
+    const file = await this.storedFileQueryService.findAuthorizedDownload({
+      fileId: staged.fileId,
+      session,
+      viewerOrganizationId: organizationId,
+      uploadContextId: staged.uploadContextId,
+      expectedBusinessType: StoredFileBusinessType.MAINTENANCE_REPORT,
+      temporaryOnly: true,
+    });
+    if (
+      !file ||
+      !(await this.storedFileStorage
+        .verifyIntegrity(file.storageReference, file.checksumSha256, file.byteSize)
+        .catch(() => false))
+    ) {
+      throw new DomainError(
+        MAINTENANCE_REPORT_ERROR.ATTACHMENT_UNAVAILABLE,
+        '暂存原件不可用，请重新上传',
+      );
+    }
+    return [
+      {
+        filename: file.originalFilename,
+        mimeType: file.mimeType,
+        byteSize: file.byteSize,
+        description: staged.description,
+        embeddableImage: isEmbeddableImage(file.mimeType)
+          ? await this.readAttachmentImage(file.storageReference)
+          : null,
+      },
+    ];
   }
 
   private async readAttachmentImage(storageReference: string): Promise<Buffer> {

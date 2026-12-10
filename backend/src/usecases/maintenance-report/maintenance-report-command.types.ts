@@ -213,6 +213,8 @@ export type ListMaintenanceReportReviewQueueCommand = {
  */
 export type ExportMaintenanceReportCurrentFormTarget = {
   sourceType: string;
+  reportId?: number | null;
+  attachment?: MaintenanceReportStagedAttachmentInput | null;
   repairRequestId?: number | null;
   draft: MaintenanceReportDraftInput;
 };

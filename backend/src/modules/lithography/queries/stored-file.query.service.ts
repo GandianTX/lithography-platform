@@ -34,6 +34,8 @@ export type StoredFileAccessQuery = {
   /** 暂存读取必须携带并匹配；正式业务读取不使用 */
   uploadContextId: string | null;
   expectedBusinessType: string;
+  /** 当前表单导出只接受本次暂存原件，不回落到已绑定资源。 */
+  temporaryOnly?: boolean;
   /**
    * 管理员工单组织范围（仅 BOUND REPAIR_PROCESS 生效）：
    * `undefined` 表示非管理员，继续既有工程师口径；`null` 为一级全公司；
@@ -242,7 +244,7 @@ export class StoredFileQueryService {
       return this.canAccessTemporary(file, query) ? file : null;
     }
 
-    if (bindingStatus === StoredFileBindingStatus.BOUND) {
+    if (!query.temporaryOnly && bindingStatus === StoredFileBindingStatus.BOUND) {
       // 客户报修原件（任务 03 第三段）：仅本人原稿真实绑定的 REPAIR_REQUEST 原件
       if ((file.businessType as StoredFileBusinessType) === StoredFileBusinessType.REPAIR_REQUEST) {
         return (await this.canAccessBoundRepairRequestOriginal(file, query)) ? file : null;

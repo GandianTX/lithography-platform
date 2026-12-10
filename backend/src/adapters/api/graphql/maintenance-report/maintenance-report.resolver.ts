@@ -253,6 +253,8 @@ export class MaintenanceReportResolver {
             sourceType: input.currentForm.sourceType,
             repairRequestId: input.currentForm.repairRequestId ?? null,
             draft: toDraftUsecaseInput(input.currentForm.draft),
+            reportId: input.currentForm.reportId ?? null,
+            attachment: toStagedAttachmentUsecaseInput(input.currentForm.attachment),
           }
         : null,
       savedVersion: input.savedVersion

@@ -8,7 +8,7 @@
 // 打开页面只读服务端事实，不创建报告；只有「保存草稿」才写库。
 // 未保存离开时提示；切换故障分支前提示并保留原内容供切回。
 
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { DownOutlined } from '@ant-design/icons';
 import { Alert, Button, Dropdown, Modal, Space, Spin, Tag, Tooltip, Typography } from 'antd';
 import { useBlocker, useNavigate } from 'react-router';
@@ -17,6 +17,11 @@ import { isGraphQLIngressError, readGraphQLErrorDetail } from '@/shared/graphql'
 import { useI18n } from '@/shared/i18n';
 import { PageHeader } from '@/shared/ui/page-header';
 
+import {
+  hasPendingReportSubmit,
+  type ReportSubmitScope,
+  ReportSubmitScopeContext,
+} from '../application/report-submit-confirmation';
 import { useMaintenanceReportEditor } from '../application/use-maintenance-report-editor';
 import type {
   EquipmentModelOption,
@@ -46,6 +51,7 @@ import {
 import { downloadBlobAsFile } from './maintenance-report-download';
 import { downloadMaintenanceReportExport } from './maintenance-report-download';
 import { MaintenanceReportFormView } from './maintenance-report-form';
+import { ReportSubmitConfirmation } from './report-submit-confirmation';
 import {
   type WorkOrderSummaryFileDownloadResult,
   WorkOrderSummaryReviewPage,
@@ -82,7 +88,17 @@ export type WorkOrderSummarySourceProps = {
   downloadSourceFile: (fileId: string) => Promise<WorkOrderSummaryFileDownloadResult>;
 };
 
-export function MaintenanceReportEditorPage({
+export function MaintenanceReportEditorPage(
+  props: Parameters<typeof ReportEditorRoute>[0] & { submissionScope?: ReportSubmitScope | null },
+) {
+  return (
+    <ReportSubmitScopeContext.Provider value={props.submissionScope ?? null}>
+      <ReportEditorRoute {...props} />
+    </ReportSubmitScopeContext.Provider>
+  );
+}
+
+function ReportEditorRoute({
   mode,
   engineerName,
   reportId = null,
@@ -466,7 +482,7 @@ function EditorBody({
       const now = Date.now();
       const last = lastExportRequestRef.current;
       if (last?.format === format && now - last.at < 1000) return;
-      if (loaded.reportId === null && !loaded.canEdit) return;
+      if ((loaded.reportId === null && !loaded.canEdit) || attachmentBusy) return;
       setExportError(null);
       lastExportRequestRef.current = { format, at: now };
       exportingFormatRef.current = format;
@@ -481,6 +497,8 @@ function EditorBody({
                     sourceType,
                     repairRequestId,
                     draft: toReportDraftInput(session.form),
+                    reportId: loaded.reportId,
+                    attachment: pendingAttachment,
                   },
                 }
               : {
@@ -501,7 +519,16 @@ function EditorBody({
         }
       })();
     },
-    [loaded.canEdit, loaded.reportId, repairRequestId, session.form, sourceType, t],
+    [
+      attachmentBusy,
+      loaded.canEdit,
+      loaded.reportId,
+      pendingAttachment,
+      repairRequestId,
+      session.form,
+      sourceType,
+      t,
+    ],
   );
 
   const summary = useMemo(() => {
@@ -633,7 +660,11 @@ function EditorBody({
     </Space>
   );
 
-  const exportDisabled = exportingFormat !== null || (loaded.reportId === null && !loaded.canEdit);
+  const submitTarget = { sourceType, reportId: loaded.reportId, repairRequestId };
+  const scope = useContext(ReportSubmitScopeContext);
+  const pendingSubmit = hasPendingReportSubmit(submitTarget, scope);
+  const exportDisabled =
+    attachmentBusy || exportingFormat !== null || (loaded.reportId === null && !loaded.canEdit);
   const exportHint = loaded.canEdit
     ? t('maintenanceReport.export.currentFormHint')
     : t('maintenanceReport.export.frozenHint');
@@ -713,6 +744,13 @@ function EditorBody({
         <Alert type="warning" showIcon title={t('maintenanceReport.modelsUnavailable')} />
       ) : null}
 
+      <ReportSubmitConfirmation
+        target={submitTarget}
+        onConfirmed={() => {
+          onFlash(t('maintenanceReport.submitSuccess'));
+          onReload();
+        }}
+      />
       <div className="maintenance-report-form">
         <MaintenanceReportFormView
           attachmentActions={attachmentActions}
@@ -725,7 +763,7 @@ function EditorBody({
           saving={session.saving}
           onChange={session.setForm}
           onConfirmDiscardBranch={confirmDiscardBranch}
-          onSubmitFormal={loaded.canEdit ? handleFormalSubmit : undefined}
+          onSubmitFormal={loaded.canEdit && !pendingSubmit ? handleFormalSubmit : undefined}
           onSaveDraft={handleSaveDraft}
           submitting={session.saving}
         />

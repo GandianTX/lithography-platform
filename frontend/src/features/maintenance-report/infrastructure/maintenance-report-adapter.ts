@@ -464,6 +464,10 @@ export async function exportMaintenanceReport(
     input.currentForm = {
       sourceType: params.currentForm.sourceType,
       repairRequestId: params.currentForm.repairRequestId ?? undefined,
+      ...(params.currentForm.reportId != null ? { reportId: params.currentForm.reportId } : {}),
+      ...(params.currentForm.attachment
+        ? { attachment: toGraphQLAttachmentInput(params.currentForm.attachment) }
+        : {}),
       draft: toGraphQLDraftInput(params.currentForm.draft),
     };
   }
@@ -483,6 +487,8 @@ export async function exportMaintenanceReport(
 export type ExportMaintenanceReportParams = {
   format: MaintenanceReportExportFormat;
   currentForm?: {
+    reportId?: number | null;
+    attachment?: StagedAttachmentPayload | null;
     sourceType: MaintenanceReportSourceType;
     repairRequestId: number | null;
     draft: DraftPayload;
