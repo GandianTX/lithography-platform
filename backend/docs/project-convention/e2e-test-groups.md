@@ -30,6 +30,14 @@
 - 单文件参数使用仓库相对路径或绝对路径，不再自动补 `test/` 前缀。
 - `file` 模式与其他 E2E 一样，会在执行前做 MySQL 清理；执行结束后不会再次做 MySQL 清理。
 
+## 受保护的实库夹具
+
+接入 `runEntryFixtureTargetGate` 的实库规格（组织工单、local-runtime 并发、维修报告并发）只在获准的独立 MySQL 测试实例和专用测试库执行。这是额外的写前门禁，不替代规格原有的启用开关和清理许可。按各规格的入口运行，不要把这些 `integration.spec.ts` 当成上面的 `*.e2e-spec.ts` 传给 `test:e2e:file`。
+
+- `E2E_FIXTURE_ENV_FILE` 未设时读取 `env/.env.e2e`；隔离演练应明确指向本轮的专用配置文件。在文件中填写目标 `DB_NAME` 和已核实的 `E2E_FIXTURE_EXPECTED_SERVER_UUID`，不得用共享库的配置。
+- 为测试进程显式设置 `E2E_ALLOWED_DB_NAMES`，只填一个与目标 `DB_NAME` 一致的库名；不依赖默认白名单，不为通过门禁而添加第二个库。
+- 每条连接在写入前分别核对实际库名和实例 UUID；缺配置、白名单不匹配或连接指向不同实例时应停止并核对目标，不放宽门禁。资料不足时只做离线验证，并标明实库未验证。
+
 ## 选择规则（优先级）
 
 - 优先级顺序：
@@ -58,6 +66,7 @@
 - 逐文件执行器：`test/run-e2e-group.js`
 - 分组脚本入口：`package.json` 的 `test:e2e:*` 脚本
 - 基础设施检查：`test/global-setup-e2e.ts`
+- 受保护实库夹具的实例与库名门禁：[`test/utils/e2e-fixture-target.ts`](../../test/utils/e2e-fixture-target.ts)
 
 ## 日常建议
 

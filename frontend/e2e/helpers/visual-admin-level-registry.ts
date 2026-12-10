@@ -1,3 +1,5 @@
+// e2e/helpers/visual-admin-level-registry.ts
+
 // Test-only: track confirmed, temporary changes made by one visual capture.
 import { mysqlQuery, runGuardedFixtureWrite } from './real-backend';
 
