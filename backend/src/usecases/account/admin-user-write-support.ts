@@ -42,7 +42,7 @@ import { PinoLogger } from 'nestjs-pino';
  * `loadWritableAdminUserTarget()` 先取 `base_user_account` 的悲观行锁，各用例随后才写
  * `base_user_info`；依据是 `usecase-write-flow-boundaries.rules.md` 第 78-79 行「usecase 先开启
  * 事务，再显式调用 `lockByIdForUpdate(accountId, transactionContext)`」的表述，以及
- * `UpdateAccessGroupUsecase` 的既有同序实现。新增管理员写用例必须沿用本顺序，不得第三次分叉
+ * `UpdateVisibleUserInfoUsecase.lockTargetAccount` 在事务入口先锁目标账号行的现行实现。新增管理员写用例必须沿用本顺序，不得第三次分叉
  * （`UpdateVisibleUserInfoUsecase` 的既有现状例外见下方 R14 说明）。
  *
  * **R14 锁顺序说明（现状记录，非已完成收口）**：`UpdateVisibleUserInfoUsecase`（已发布的
