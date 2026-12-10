@@ -209,7 +209,10 @@ describe('S2 自检 · 业务同步派发链场景', () => {
       'REFERENCE_DOCUMENT',
       'REPAIR_REQUEST',
     ]);
-    expect(new Set(receipts.map((receipt) => receipt.recordUuid)).size).toBe(2);
+    expect(receipts.map((receipt) => receipt.recordUuid).sort()).toEqual([
+      ORDER.recordUuid,
+      DOCUMENT.recordUuid,
+    ]);
   });
 
   it('场景2｜重复：响应丢失后重试，回执键不变（幂等落点唯一）', async () => {

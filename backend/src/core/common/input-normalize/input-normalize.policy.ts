@@ -166,7 +166,8 @@ function resolveEmptyListResult(
   throw new DomainError(INPUT_NORMALIZE_ERROR.EMPTY_LIST_REJECTED, `${fieldName} 不能为空白`);
 }
 
-function dedupeKeepOrder(input: ReadonlyArray<string>): ReadonlyArray<string> {
+/** 按原值去重，保留首次出现顺序；不裁剪、不折叠大小写，也不丢弃空字符串。 */
+export function dedupeKeepOrder(input: ReadonlyArray<string>): ReadonlyArray<string> {
   const out: string[] = [];
   const seen = new Set<string>();
   for (const item of input) {

@@ -1324,7 +1324,7 @@ describe('记录包导入编排（S3.2）', () => {
           checksumSha256: 'f'.repeat(64),
         };
         harness.stage.mockResolvedValue(
-          count === 1 ? [file] : [file, { ...file, fileId: 'file-2' }],
+          count === 1 ? [file] : [file, { ...file, fileId: 'file-2' }, file],
         );
         harness.release.mockResolvedValue(affected);
         let caught: unknown;
@@ -1343,7 +1343,7 @@ describe('记录包导入编排（S3.2）', () => {
         expect(errors[0]).toMatchObject({ code: SYNC_ERROR.WRITE_HELD });
         expect(String(errors[1])).toContain(`预期释放 ${count}，实际释放 ${affected}`);
         expect(String(errors[1])).toContain('file-1');
-        if (count === 2) expect(String(errors[1])).toContain('file-2');
+        if (count === 2) expect(String(errors[1])).toContain('文件 ID：file-1, file-2');
         expect(harness.finalizeFrozenImport).not.toHaveBeenCalled();
         expect(harness.finalizeImport).not.toHaveBeenCalled();
         expect(harness.writeItemResult).not.toHaveBeenCalled();

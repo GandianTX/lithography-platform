@@ -120,9 +120,10 @@ describe('来源记录 → 业务同步待传任务（S2.1）', () => {
 
     const result = await usecase.execute({
       resourceType: 'MAINTENANCE_REPORT',
-      recordUuid: RECORD_UUID,
+      recordUuid: `  ${RECORD_UUID}\t`,
     });
 
+    expect(result.recordUuid).toBe(RECORD_UUID);
     expect(result.taskId).toBe(41);
     expect(result.created).toBe(true);
     expect(result.sourceVersion).toBe(3);
@@ -234,6 +235,9 @@ describe('来源记录 → 业务同步待传任务（S2.1）', () => {
     ).rejects.toMatchObject({ code: BUSINESS_SYNC_ERROR.INVALID_PARAMS });
     await expect(
       usecase.execute({ resourceType: 'MAINTENANCE_REPORT', recordUuid: 'not-a-uuid' }),
+    ).rejects.toMatchObject({ code: BUSINESS_SYNC_ERROR.INVALID_PARAMS });
+    await expect(
+      usecase.execute({ resourceType: 'MAINTENANCE_REPORT', recordUuid: '  \t' }),
     ).rejects.toMatchObject({ code: BUSINESS_SYNC_ERROR.INVALID_PARAMS });
   });
 });
