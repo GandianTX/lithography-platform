@@ -1,0 +1,90 @@
+{
+  "saved-historical-1440x900.png": {
+    "documentClientWidth": 1440,
+    "documentScrollWidth": 1440,
+    "innerHeight": 900,
+    "innerWidth": 1440,
+    "pageMode": null,
+    "scrollX": 0,
+    "scrollY": 0,
+    "fileName": "rq50-r4-saved-historical-viewport-1440x900-scale-M-role-engineer-zoom-100-20261210-1454.png",
+    "gitSha": "7f535ab7c5f04583026d9896fabd053fdb5f7313",
+    "viewport": {
+      "width": 1440,
+      "height": 900
+    },
+    "metrics": {
+      "oldAttachmentVisible": true,
+      "newTemporaryVisible": true,
+      "unsavedFormPreserved": true
+    },
+    "route": "/engineer/maintenance-records/2",
+    "sha256": "67e7d70f88869769acdf8b05f8f40aca7ad3110dc9247b4410d16ff2c4d3e4e5"
+  },
+  "saved-historical-390x844.png": {
+    "documentClientWidth": 390,
+    "documentScrollWidth": 390,
+    "innerHeight": 844,
+    "innerWidth": 390,
+    "pageMode": null,
+    "scrollX": 0,
+    "scrollY": 0,
+    "fileName": "rq50-r4-saved-historical-viewport-390x844-scale-M-role-engineer-zoom-100-20261210-1454.png",
+    "gitSha": "7f535ab7c5f04583026d9896fabd053fdb5f7313",
+    "viewport": {
+      "width": 390,
+      "height": 844
+    },
+    "metrics": {
+      "oldAttachmentVisible": true,
+      "newTemporaryVisible": true,
+      "unsavedFormPreserved": true
+    },
+    "route": "/engineer/maintenance-records/3",
+    "sha256": "061f973d03175359addb3a0dc1980afc8be5b08e54917218daf18344a83b4e21"
+  },
+  "saved-summary-1440x900.png": {
+    "documentClientWidth": 1440,
+    "documentScrollWidth": 1440,
+    "innerHeight": 900,
+    "innerWidth": 1440,
+    "pageMode": null,
+    "scrollX": 0,
+    "scrollY": 0,
+    "fileName": "rq50-r4-saved-summary-viewport-1440x900-scale-M-role-engineer-zoom-100-20261210-1454.png",
+    "gitSha": "7f535ab7c5f04583026d9896fabd053fdb5f7313",
+    "viewport": {
+      "width": 1440,
+      "height": 900
+    },
+    "metrics": {
+      "sameVersion": 0,
+      "refreshed": true,
+      "newSourceVisible": true
+    },
+    "route": "/engineer/work-order-summaries/939702",
+    "sha256": "4b7f82b33e395e1935df617756b5037b3c26cdcb879819fb2080bf383aa4a867"
+  },
+  "saved-summary-390x844.png": {
+    "documentClientWidth": 390,
+    "documentScrollWidth": 390,
+    "innerHeight": 844,
+    "innerWidth": 390,
+    "pageMode": null,
+    "scrollX": 0,
+    "scrollY": 0,
+    "fileName": "rq50-r4-saved-summary-viewport-390x844-scale-M-role-engineer-zoom-100-20261210-1454.png",
+    "gitSha": "7f535ab7c5f04583026d9896fabd053fdb5f7313",
+    "viewport": {
+      "width": 390,
+      "height": 844
+    },
+    "metrics": {
+      "sameVersion": 0,
+      "refreshed": true,
+      "newSourceVisible": true
+    },
+    "route": "/engineer/work-order-summaries/939703",
+    "sha256": "9ca60ed0840d185fb1f6bf41c3994505a46b69a6f0839418b7650cd01e56e36b"
+  }
+}
