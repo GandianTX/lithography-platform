@@ -13,13 +13,14 @@
  * - 来源页入口：取不到本机 ID 时不提供跳转。
  */
 
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { SyncConflictDetail } from '../infrastructure/sync-conflict.types';
 import * as syncConflictAdapter from '../infrastructure/sync-conflict-adapter';
 
+import { SourceSyncConflictAction } from './source-sync-conflict-action';
 import { SyncConflictDetailPanel } from './sync-conflict-detail-panel';
 
 vi.mock('../infrastructure/sync-conflict-adapter', async (importOriginal) => {
@@ -28,6 +29,7 @@ vi.mock('../infrastructure/sync-conflict-adapter', async (importOriginal) => {
   return {
     ...actual,
     fetchSyncConflictDetail: vi.fn(),
+    fetchSyncConflicts: vi.fn(),
     resolveSyncConflict: vi.fn(),
   };
 });
@@ -192,5 +194,100 @@ describe('冲突详情面板', () => {
     await waitFor(() => {
       expect(screen.getByText('快照内容无法解析，暂时不能比较差异。')).toBeTruthy();
     });
+  });
+});
+
+describe('来源页冲突入口（PR #51 RQ）', () => {
+  const list = vi.mocked(syncConflictAdapter.fetchSyncConflicts);
+  const action = () => screen.getByRole('button', { name: '处理冲突' });
+  const page = (truncated: boolean | null, items = [makeDetail()], total = items.length) => ({
+    items,
+    total,
+    truncated,
+    page: 1,
+    pageSize: 2,
+  });
+  const renderAction = (onConfirmed?: () => void, conflictId?: string) =>
+    render(
+      <MemoryRouter>
+        <SourceSyncConflictAction
+          conflictId={conflictId}
+          repairRequestId={880001}
+          onConfirmed={onConfirmed}
+        />
+      </MemoryRouter>,
+    );
+
+  async function decide(label: string) {
+    fireEvent.click(action());
+    fireEvent.click(await screen.findByRole('button', { name: label }));
+    const confirm = await waitFor(() => {
+      const node = document.querySelector<HTMLButtonElement>(
+        '.ant-popconfirm-buttons .ant-btn-primary',
+      );
+      expect(node).not.toBeNull();
+      return node!;
+    });
+    await act(async () => fireEvent.click(confirm));
+  }
+
+  beforeEach(() => {
+    list.mockReset();
+    fetchDetailMock.mockReset();
+    fetchDetailMock.mockResolvedValue(makeDetail());
+    resolveMock.mockReset();
+  });
+
+  it.each([true, null])('返回一条但截断状态 %s：不显示入口', async (truncated) => {
+    list.mockResolvedValue(page(truncated));
+    await act(async () => {
+      renderAction();
+    });
+    expect(list).toHaveBeenCalledTimes(1);
+    expect(screen.queryByRole('button', { name: '处理冲突' })).toBeNull();
+  });
+
+  it('确定未截断且唯一：裁决后重查工单并隐藏旧入口', async () => {
+    list.mockResolvedValueOnce(page(false)).mockResolvedValueOnce(page(false, []));
+    resolveMock.mockResolvedValue({
+      outcome: 'resolved',
+      conflict: makeDetail({ status: 'RESOLVED' }),
+    });
+    renderAction();
+    await screen.findByRole('button', { name: '处理冲突' });
+    await decide('使用云端');
+    await waitFor(() => expect(list).toHaveBeenCalledTimes(2));
+    expect(list).toHaveBeenLastCalledWith({
+      sourceRepairRequestId: 880001,
+      statusOnlyPending: true,
+      page: 1,
+      pageSize: 2,
+    });
+    await waitFor(() => expect(screen.queryByRole('button', { name: '处理冲突' })).toBeNull());
+  });
+
+  it('已有来源冲突 ID：正式裁决通知父页面重读', async () => {
+    const refresh = vi.fn();
+    resolveMock.mockResolvedValue({
+      outcome: 'existing',
+      conflict: makeDetail({ status: 'RESOLVED' }),
+    });
+    renderAction(refresh, 'conflict-1');
+    await decide('保留本地');
+    await waitFor(() => expect(refresh).toHaveBeenCalledExactlyOnceWith());
+    expect(list).not.toHaveBeenCalled();
+  });
+
+  it.each(['later', 'failed'] as const)('裁决 %s 不清入口、不通知来源', async (outcome) => {
+    const refresh = vi.fn();
+    if (outcome === 'later') resolveMock.mockResolvedValue({ outcome, conflict: makeDetail() });
+    else resolveMock.mockRejectedValue(new Error('decision failed'));
+    renderAction(refresh, 'conflict-1');
+    await decide(outcome === 'later' ? '稍后处理' : '使用云端');
+    await waitFor(() => expect(resolveMock).toHaveBeenCalledTimes(1));
+    expect(screen.getByRole('dialog')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Close' }));
+    await waitFor(() => expect(action()).toBeTruthy());
+    expect(refresh).not.toHaveBeenCalled();
   });
 });

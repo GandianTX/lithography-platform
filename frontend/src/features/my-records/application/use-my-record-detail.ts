@@ -1,6 +1,6 @@
 // src/features/my-records/application/use-my-record-detail.ts
 
-import { useCallback, useEffect, useReducer, useRef } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useReducer, useRef } from 'react';
 
 import { isGraphQLIngressError } from '@/shared/graphql';
 
@@ -68,6 +68,7 @@ export function useMyRecordDetail(recordId: number | null) {
     requestSeq: 0,
   } as MyRecordDetailState);
   const requestSeqRef = useRef(0);
+  const activeReloadRef = useRef<(() => void) | null>(null);
 
   const loadDetail = useCallback(async (targetId: number, requestSeq: number) => {
     dispatch({ type: 'load-start', requestSeq });
@@ -96,15 +97,27 @@ export function useMyRecordDetail(recordId: number | null) {
     void loadDetail(recordId, requestSeqRef.current);
   }, [recordId, loadDetail]);
 
-  const reload = useCallback(() => {
-    if (recordId === null) {
-      return;
-    }
+  const reload = useCallback(
+    function reloadCurrentRecord() {
+      // 裁决是异步的：旧页面的回执不能发起新查询、抢占当前来源的序号。
+      if (recordId === null || activeReloadRef.current !== reloadCurrentRecord) {
+        return;
+      }
 
-    requestSeqRef.current += 1;
+      requestSeqRef.current += 1;
 
-    void loadDetail(recordId, requestSeqRef.current);
-  }, [recordId, loadDetail]);
+      void loadDetail(recordId, requestSeqRef.current);
+    },
+    [recordId, loadDetail],
+  );
+
+  // 随已提交的来源绑定回调身份，同 ID 离开再进入也不接收上次回执。
+  useLayoutEffect(() => {
+    activeReloadRef.current = reload;
+    return () => {
+      activeReloadRef.current = null;
+    };
+  }, [reload]);
 
   return { state, reload };
 }

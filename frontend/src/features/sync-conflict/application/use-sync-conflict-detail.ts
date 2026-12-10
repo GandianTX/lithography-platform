@@ -88,13 +88,19 @@ export function useSyncConflictDetail(conflictId: string) {
       setResolvingCount();
       try {
         // 提交**用户实际看到**的云端版本：服务端据此复核"云端是否已变化"（R067）。
-        await resolveSyncConflict(
+        const result = await resolveSyncConflict(
           conflictId,
           action,
           state.status === 'ready' ? state.detail.cloudVersion : null,
         );
         await loadDetail();
-        return { ok: true as const };
+        return {
+          ok: true as const,
+          confirmed:
+            action !== 'LATER' &&
+            (result.outcome === 'resolved' || result.outcome === 'existing') &&
+            result.conflict.status === 'RESOLVED',
+        };
       } catch (error) {
         return { ok: false as const, message: toUserMessage(error) };
       } finally {
