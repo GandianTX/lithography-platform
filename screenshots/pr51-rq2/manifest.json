@@ -1,0 +1,94 @@
+{
+  "keeps-target-1440x900.png": {
+    "documentClientWidth": 1440,
+    "documentScrollWidth": 1440,
+    "innerHeight": 900,
+    "innerWidth": 1440,
+    "pageMode": null,
+    "scrollX": 0,
+    "scrollY": 0,
+    "fileName": "after-rq51-r2-keeps-target-viewport-1440x900-scale-M-role-engineer-zoom-100-20261210-1217.png",
+    "gitSha": "c4707b099d6e7fe0a5e3efa1155613eced80e457",
+    "viewport": {
+      "width": 1440,
+      "height": 900
+    },
+    "metrics": {
+      "sourceReads": [
+        960001,
+        960002
+      ]
+    },
+    "route": "/engineer/records/960002",
+    "sha256": "d0e54f90beefb4c792c44370c9cd9810756f7d8cef88e204f1f0ad6c4198cd7d"
+  },
+  "keeps-target-390x844.png": {
+    "documentClientWidth": 390,
+    "documentScrollWidth": 390,
+    "innerHeight": 844,
+    "innerWidth": 390,
+    "pageMode": null,
+    "scrollX": 0,
+    "scrollY": 0,
+    "fileName": "after-rq51-r2-keeps-target-viewport-390x844-scale-M-role-engineer-zoom-100-20261210-1217.png",
+    "gitSha": "c4707b099d6e7fe0a5e3efa1155613eced80e457",
+    "viewport": {
+      "width": 390,
+      "height": 844
+    },
+    "metrics": {
+      "sourceReads": [
+        960001,
+        960002
+      ]
+    },
+    "route": "/engineer/records/960002",
+    "sha256": "622c63d551ebc4939e5ec8bdef7375b9ce809e0861a43fd270c479f9edaab6fa"
+  },
+  "refreshes-current-1440x900.png": {
+    "documentClientWidth": 1440,
+    "documentScrollWidth": 1440,
+    "innerHeight": 900,
+    "innerWidth": 1440,
+    "pageMode": null,
+    "scrollX": 0,
+    "scrollY": 0,
+    "fileName": "after-rq51-r2-refreshes-current-viewport-1440x900-scale-M-role-engineer-zoom-100-20261210-1217.png",
+    "gitSha": "c4707b099d6e7fe0a5e3efa1155613eced80e457",
+    "viewport": {
+      "width": 1440,
+      "height": 900
+    },
+    "metrics": {
+      "sourceReads": [
+        960001,
+        960001
+      ]
+    },
+    "route": "/engineer/records/960001",
+    "sha256": "966f9f26b06c5808c13839b610c2539571d31cd3a2eca6a5d6630cc8ff87e327"
+  },
+  "refreshes-current-390x844.png": {
+    "documentClientWidth": 390,
+    "documentScrollWidth": 390,
+    "innerHeight": 844,
+    "innerWidth": 390,
+    "pageMode": null,
+    "scrollX": 0,
+    "scrollY": 0,
+    "fileName": "after-rq51-r2-refreshes-current-viewport-390x844-scale-M-role-engineer-zoom-100-20261210-1217.png",
+    "gitSha": "c4707b099d6e7fe0a5e3efa1155613eced80e457",
+    "viewport": {
+      "width": 390,
+      "height": 844
+    },
+    "metrics": {
+      "sourceReads": [
+        960001,
+        960001
+      ]
+    },
+    "route": "/engineer/records/960001",
+    "sha256": "fa3c422ea16af181c295575cd3f6af39a387c5e4327ccb93b5e553c3c75bd094"
+  }
+}
