@@ -322,10 +322,21 @@ export class AiConversationReplyWorkflowHandler implements AiWorkflowHandler {
       if (!current) {
         return false;
       }
-      return this.aiConversationService.markAnalysisFailed(
-        { questionUuid: input.questionUuid, reason: input.reason },
+      const changed = await this.aiConversationService.markAnalysisFailed(
+        {
+          questionUuid: input.questionUuid,
+          reason: input.reason,
+          contentVersion: conversation.contentVersion + 1,
+        },
         transactionContext,
       );
+      if (changed) {
+        await this.aiConversationService.bumpContentVersion(
+          input.conversationId,
+          transactionContext,
+        );
+      }
+      return changed;
     });
   }
 

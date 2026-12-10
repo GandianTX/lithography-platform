@@ -235,4 +235,50 @@ describe('AiConversationSnapshotService（F05 固定范围）', () => {
     // 版本内有已保存回答的轮次恒为成功；无回答的轮次恒为「本版未收录回答」
     expect(pending.states).toEqual(['SUCCEEDED', 'SUCCEEDED', 'UNKNOWN']);
   });
+
+  it('R039-01：失败版与重试版分别固定；实时状态和后续回答不改写之前的快照', async () => {
+    const at = (contentVersion: number) =>
+      service.resolveReadableSnapshot({ session: SESSION, conversationId: 7, contentVersion });
+    const history = [
+      { version: 3, state: 'PENDING' },
+      { version: 4, state: 'FAILED' },
+      { version: 5, state: 'PENDING' },
+    ];
+    for (const [index, live] of ['PENDING', 'FAILED', 'PENDING', 'SUCCEEDED'].entries()) {
+      const version = 3 + index;
+      queryService.findVisibleDetail.mockResolvedValue({
+        ...DETAIL,
+        contentVersion: version,
+        analyses: [
+          DETAIL.analyses[0],
+          {
+            ...DETAIL.analyses[1],
+            status: live,
+            exportStateHistory: JSON.stringify(history.filter((fact) => fact.version <= version)),
+          },
+        ],
+        messages:
+          index < 3
+            ? DETAIL.messages
+            : [
+                ...DETAIL.messages,
+                {
+                  ...DETAIL.messages[2],
+                  id: 4,
+                  messageSeq: 4,
+                  role: 'ASSISTANT',
+                  contentVersion: 6,
+                },
+              ],
+      });
+      const expected = ['PENDING', 'FAILED', 'PENDING', 'SUCCEEDED'];
+      for (let cutoff = 3; cutoff <= version; cutoff += 1) {
+        const snapshot = await at(cutoff);
+        expect(snapshot.messages.find((message) => message.messageId === 3)?.turnState).toBe(
+          expected[cutoff - 3],
+        );
+        expect(snapshot.lastMessageSeq).toBe(cutoff === 6 ? 4 : 3);
+      }
+    }
+  });
 });

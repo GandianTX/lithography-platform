@@ -75,6 +75,8 @@ export interface AiMessageAnalysisSnapshot {
   readonly conversationId: number;
   readonly questionMessageId: number;
   readonly answerMessageId: number | null;
+  /** 仅读取侧附带；旧备份或迁移前记录可无版本状态事实。 */
+  readonly exportStateHistory?: string | null;
   readonly status: AiMessageAnalysisStatus;
   readonly failureReason: string | null;
   readonly contentVersion: number;

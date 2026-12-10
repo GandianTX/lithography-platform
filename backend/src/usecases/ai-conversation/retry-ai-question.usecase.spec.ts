@@ -41,6 +41,7 @@ describe('RetryAiQuestionUsecase', () => {
       findAnalysisByQuestion: jest.fn(),
       findQuestionByUuid: jest.fn(),
       resetAnalysisForRetry: jest.fn().mockResolvedValue(true),
+      bumpContentVersion: jest.fn().mockResolvedValue(4),
     };
     organizationContextService = {
       resolveForAccount: jest.fn().mockResolvedValue({ organizationId: 2, memberRole: 'ENGINEER' }),
@@ -117,14 +118,15 @@ describe('RetryAiQuestionUsecase', () => {
       status: AiMessageAnalysisStatus.PENDING,
       turnNo: 3,
       messageSeq: 5,
-      contentVersion: 3,
+      contentVersion: 4,
       replayed: false,
       dispatchStatus: 'QUEUED',
     });
     expect(aiConversationService.resetAnalysisForRetry).toHaveBeenCalledWith(
-      { questionUuid: QUESTION_UUID },
+      { questionUuid: QUESTION_UUID, contentVersion: 4 },
       transactionContext,
     );
+    expect(aiConversationService.bumpContentVersion).toHaveBeenCalledWith(7, transactionContext);
     // B1：重置为 PENDING 与新执行事实同一事务，投递在提交之后
     expect(dispatchUsecase.prepareWithinTransaction).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -132,7 +134,7 @@ describe('RetryAiQuestionUsecase', () => {
         questionUuid: QUESTION_UUID,
         questionText: '对准偏差如何排查？',
         turnNo: 3,
-        contentVersion: 3,
+        contentVersion: 4,
         stage: 2,
       }),
       transactionContext,
@@ -192,6 +194,7 @@ describe('RetryAiQuestionUsecase', () => {
     await expect(usecase.execute(command())).rejects.toMatchObject({
       code: AI_CONVERSATION_ERROR.RETRY_NOT_ALLOWED,
     });
+    expect(aiConversationService.bumpContentVersion).not.toHaveBeenCalled();
     expect(dispatchUsecase.prepareWithinTransaction).not.toHaveBeenCalled();
   });
 

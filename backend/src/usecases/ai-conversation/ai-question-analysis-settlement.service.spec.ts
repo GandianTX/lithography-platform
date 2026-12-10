@@ -21,6 +21,7 @@ type ConversationServiceMock = {
   lockConversationForWrite: jest.Mock;
   findAnalysisByQuestion: jest.Mock;
   markAnalysisFailed: jest.Mock;
+  bumpContentVersion: jest.Mock;
 };
 
 const TRANSACTION_CONTEXT = { marker: 'tx' } as never;
@@ -49,9 +50,10 @@ describe('AiQuestionAnalysisSettlementService', () => {
     };
     conversations = {
       listPendingAnalysisCandidates: jest.fn().mockResolvedValue([]),
-      lockConversationForWrite: jest.fn().mockResolvedValue({ id: 10 }),
+      lockConversationForWrite: jest.fn().mockResolvedValue({ id: 10, contentVersion: 2 }),
       findAnalysisByQuestion: jest.fn().mockResolvedValue(analysisFixture()),
       markAnalysisFailed: jest.fn().mockResolvedValue(true),
+      bumpContentVersion: jest.fn().mockResolvedValue(3),
     };
     transactionRunner = {
       run: jest.fn(async (callback: (context: never) => Promise<unknown>) =>
@@ -87,14 +89,16 @@ describe('AiQuestionAnalysisSettlementService', () => {
       nextCursor: null,
       reachedEnd: true,
     });
+    expect(conversations.bumpContentVersion).toHaveBeenNthCalledWith(1, 10, TRANSACTION_CONTEXT);
+    expect(conversations.bumpContentVersion).toHaveBeenNthCalledWith(2, 11, TRANSACTION_CONTEXT);
     expect(conversations.markAnalysisFailed).toHaveBeenNthCalledWith(
       1,
-      { questionUuid: 'q-1', reason: 'workflow_failed' },
+      { questionUuid: 'q-1', reason: 'workflow_failed', contentVersion: 3 },
       TRANSACTION_CONTEXT,
     );
     expect(conversations.markAnalysisFailed).toHaveBeenNthCalledWith(
       2,
-      { questionUuid: 'q-2', reason: 'workflow_cancelled' },
+      { questionUuid: 'q-2', reason: 'workflow_cancelled', contentVersion: 3 },
       TRANSACTION_CONTEXT,
     );
   });
@@ -225,6 +229,7 @@ describe('AiQuestionAnalysisSettlementService', () => {
     const result = await service.sweep({ afterQuestionUuid: null });
 
     expect(result).toMatchObject({ settled: 0, skipped: 1 });
+    expect(conversations.bumpContentVersion).not.toHaveBeenCalled();
   });
 
   it('满批时保留末键作为下一批起点，到末尾时游标置空', async () => {

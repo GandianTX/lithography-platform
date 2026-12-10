@@ -24,14 +24,9 @@ export interface AiExportMessageSnapshot {
 }
 
 /**
- * 轮次状态（如实标记，不美化）。
- *
- * `SUCCEEDED` / `UNKNOWN` 是当前口径的产出：
- * - `SUCCEEDED`：本版本范围内已有该轮已保存的回答；
- * - `UNKNOWN`：本版本范围内没有该轮回答（PDF 显示「本版未收录回答」）。
- *
- * `FAILED` / `PENDING` / `RUNNING` 仅保留枚举兼容（旧 JSON 消费者与历史产物），
- * 固定版本快照不再根据当前 `analysis.status` 产出这三个值。
+ * 固定版本的轮次状态。成功由版本内回答证明；失败和待执行由已持久化的版本事实证明。
+ * 无可证实的事实一律 UNKNOWN（例如升级前无历史的未回答版本）。
+ * RUNNING 保留兼容：当前执行链不会为瞬时运行态写单独的内容版本。
  */
 export type AiExportTurnState = 'SUCCEEDED' | 'FAILED' | 'PENDING' | 'RUNNING' | 'UNKNOWN';
 
@@ -53,12 +48,7 @@ export interface AiExportSnapshot {
 /**
  * 选择导出范围内消息：仅保留版本号 ≤ 选定版本的消息。
  *
- * P2-2 口径：轮次状态只由「本版本范围内保存了什么」推出，不读取当前 `analysis.status`。
- * - 范围内已有该轮 ASSISTANT 回答 → `SUCCEEDED`；
- * - 范围内没有该轮回答（含问题版本内、回答版本更晚的半轮）→ `UNKNOWN`（本版未收录回答）。
- *
- * 失败与正式重试会原地改写 `analysis.status`，若跟随当前状态，同一个 V 的 JSON/PDF
- * 会在两次读取之间漂移；按版本内消息推导后，同一 V 的产物只随消息追加而改变。
+ * 状态只来自同一版本边界内的已保存回答或版本化事实，禁止读取实时分析状态。
  */
 export function selectAiExportMessages(input: {
   readonly messages: ReadonlyArray<{
@@ -71,6 +61,10 @@ export function selectAiExportMessages(input: {
     readonly createdAt: string;
   }>;
   readonly contentVersion: number;
+  readonly turnHistories?: ReadonlyArray<{
+    readonly turnNo: number;
+    readonly history: string | null;
+  }>;
 }): AiExportMessageSnapshot[] {
   const messages = input.messages
     .filter((message) => message.contentVersion <= input.contentVersion)
@@ -83,6 +77,13 @@ export function selectAiExportMessages(input: {
     }
   }
 
+  const stateByTurn = new Map(
+    (input.turnHistories ?? []).map(({ turnNo, history }) => [
+      turnNo,
+      readAiExportTurnState(history, input.contentVersion),
+    ]),
+  );
+
   return messages.map((message) => ({
     messageId: message.messageId,
     messageSeq: message.messageSeq,
@@ -91,19 +92,48 @@ export function selectAiExportMessages(input: {
     text: message.text,
     contentVersion: message.contentVersion,
     createdAt: message.createdAt,
-    turnState: resolveTurnStateInVersion(message.turnNo, answeredInScope),
+    turnState:
+      message.turnNo === null
+        ? 'UNKNOWN'
+        : answeredInScope.has(message.turnNo)
+          ? 'SUCCEEDED'
+          : (stateByTurn.get(message.turnNo) ?? 'UNKNOWN'),
   }));
 }
 
-/** 版本内轮次状态：有已保存回答才算成功，否则无法确定执行状态 */
-function resolveTurnStateInVersion(
-  turnNo: number | null,
-  answeredInScope: ReadonlySet<number>,
-): AiExportTurnState {
-  if (turnNo === null) {
+/** 向后兼容无版本事实的旧数据；无事实不能根据当前状态倒推出历史。 */
+function readAiExportTurnState(history: string | null, cutoff: number): AiExportTurnState {
+  if (history === null) return 'UNKNOWN';
+
+  let entries: unknown;
+  try {
+    entries = JSON.parse(history);
+  } catch {
     return 'UNKNOWN';
   }
-  return answeredInScope.has(turnNo) ? 'SUCCEEDED' : 'UNKNOWN';
+  if (!Array.isArray(entries)) return 'UNKNOWN';
+
+  let state: AiExportTurnState = 'UNKNOWN';
+  let lastVersion = 0;
+  for (const raw of entries as readonly unknown[]) {
+    if (
+      typeof raw !== 'object' ||
+      raw === null ||
+      !('version' in raw) ||
+      typeof raw.version !== 'number' ||
+      !Number.isSafeInteger(raw.version) ||
+      raw.version <= lastVersion
+    ) {
+      return 'UNKNOWN';
+    }
+    if (raw.version > cutoff) break;
+    if (!('state' in raw) || (raw.state !== 'PENDING' && raw.state !== 'FAILED')) {
+      return 'UNKNOWN';
+    }
+    state = raw.state;
+    lastVersion = raw.version;
+  }
+  return state;
 }
 
 /** 计算快照截止点（范围内最后一条消息序号；无消息时为 0） */

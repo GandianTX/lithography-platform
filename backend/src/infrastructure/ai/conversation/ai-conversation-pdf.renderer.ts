@@ -26,9 +26,7 @@ export interface AiConversationPdfRenderInput {
 /**
  * 轮次状态的中文标注（如实标记当前固定版本）。
  *
- * 口径（P2-2）：PDF 只描述「本版本保存了什么」，实时执行状态由状态读取与历史界面提供。
- * `UNKNOWN` 因此显示为「本版未收录回答」，不得表述成正在生成或执行失败。
- * `FAILED` / `PENDING` / `RUNNING` 仅保留旧产物的展示兼容。
+ * 失败和待执行只按固定版本的持久事实展示；无历史事实时仍不得猜测执行结果。
  */
 const TURN_STATE_LABELS: Record<AiExportTurnState, string> = {
   SUCCEEDED: '已保存',

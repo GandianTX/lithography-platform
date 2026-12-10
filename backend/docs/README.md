@@ -46,6 +46,8 @@ Before applying multiple rule documents, read `docs/common/rule-precedence.rules
   - `docs/common/infrastructure.rules.md`
   - `docs/common/entity.rules.md`
 
+- AI conversation fixed-version PDF / controlled JSON: `docs/api/ai-conversation-export-current.md`.
+
 - QueryService or type placement:
   - `docs/common/queryservice.rules.md`
   - `docs/common/type.rules.md`

@@ -186,12 +186,17 @@ export class AiQuestionAnalysisSettlementService {
         {
           questionUuid: candidate.questionUuid,
           reason: `workflow_${latest.status.toLowerCase()}`,
+          contentVersion: conversation.contentVersion + 1,
         },
         transactionContext,
       );
       if (!changed) {
         return 'skipped';
       }
+      await this.aiConversationService.bumpContentVersion(
+        candidate.conversationId,
+        transactionContext,
+      );
       this.logger.warn(
         {
           questionUuid: candidate.questionUuid,

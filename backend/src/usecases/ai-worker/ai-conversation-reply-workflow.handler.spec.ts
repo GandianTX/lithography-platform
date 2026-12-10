@@ -86,7 +86,9 @@ describe('AiConversationReplyWorkflowHandler', () => {
   beforeEach(() => {
     aiConversationService = {
       findAnalysisByQuestion: jest.fn(),
-      lockConversationForWrite: jest.fn().mockResolvedValue({ id: 7, status: 'ACTIVE' }),
+      lockConversationForWrite: jest
+        .fn()
+        .mockResolvedValue({ id: 7, status: 'ACTIVE', contentVersion: 2 }),
       getSequenceFacts: jest.fn().mockResolvedValue({ maxMessageSeq: 5, maxTurnNo: 1 }),
       bumpContentVersion: jest.fn().mockResolvedValue(3),
       insertAnswerMessage: jest.fn(),
@@ -250,6 +252,7 @@ describe('AiConversationReplyWorkflowHandler', () => {
       {
         questionUuid: QUESTION_UUID,
         reason: 'reply_request_id_mismatch',
+        contentVersion: 3,
       },
       expect.anything(),
     );
@@ -264,6 +267,7 @@ describe('AiConversationReplyWorkflowHandler', () => {
       {
         questionUuid: QUESTION_UUID,
         reason: 'reply_timeout',
+        contentVersion: 3,
       },
       expect.anything(),
     );
@@ -280,6 +284,7 @@ describe('AiConversationReplyWorkflowHandler', () => {
       {
         questionUuid: QUESTION_UUID,
         reason: 'reply_service_unavailable',
+        contentVersion: 3,
       },
       expect.anything(),
     );
