@@ -1,0 +1,82 @@
+{
+  "first-save-blocked-1440x900.png": {
+    "documentClientWidth": 1440,
+    "documentScrollWidth": 1440,
+    "innerHeight": 900,
+    "innerWidth": 1440,
+    "pageMode": null,
+    "scrollX": 0,
+    "scrollY": 0,
+    "fileName": "after-rq50-first-save-blocked-viewport-1440x900-scale-M-role-engineer-zoom-100-20261210-1254.png",
+    "gitSha": "5c19c3f08f6063e57f02321b13268487fc60b7f2",
+    "viewport": {
+      "width": 1440,
+      "height": 900
+    },
+    "metrics": {
+      "firstSaveDisabled": true
+    },
+    "route": "/engineer/maintenance-records/new",
+    "sha256": "ea53f343d6e592f4feed18f45207351aada1c772b78f7bdf0a81be1928d1b0ae"
+  },
+  "refresh-expired-1440x900.png": {
+    "documentClientWidth": 1440,
+    "documentScrollWidth": 1440,
+    "innerHeight": 900,
+    "innerWidth": 1440,
+    "pageMode": null,
+    "scrollX": 0,
+    "scrollY": 0,
+    "fileName": "after-rq50-refresh-expired-viewport-1440x900-scale-M-role-engineer-zoom-100-20261210-1254.png",
+    "gitSha": "5c19c3f08f6063e57f02321b13268487fc60b7f2",
+    "viewport": {
+      "width": 1440,
+      "height": 900
+    },
+    "metrics": {
+      "terminalSignal": "STALE_VERSION_NO_RECEIPT"
+    },
+    "route": "/engineer/maintenance-records/8",
+    "sha256": "27937d6f147e05c58845fda8ad19cce6493517ed246883a43c56c6946933e5e1"
+  },
+  "first-save-blocked-390x844.png": {
+    "documentClientWidth": 390,
+    "documentScrollWidth": 390,
+    "innerHeight": 844,
+    "innerWidth": 390,
+    "pageMode": null,
+    "scrollX": 0,
+    "scrollY": 0,
+    "fileName": "after-rq50-first-save-blocked-viewport-390x844-scale-M-role-engineer-zoom-100-20261210-1254.png",
+    "gitSha": "5c19c3f08f6063e57f02321b13268487fc60b7f2",
+    "viewport": {
+      "width": 390,
+      "height": 844
+    },
+    "metrics": {
+      "firstSaveDisabled": true
+    },
+    "route": "/engineer/maintenance-records/new",
+    "sha256": "b0afd3f41f2ef5f4a175b2203e7a2499586be19eb9a50e45b65e1c96397910a2"
+  },
+  "refresh-expired-390x844.png": {
+    "documentClientWidth": 390,
+    "documentScrollWidth": 390,
+    "innerHeight": 844,
+    "innerWidth": 390,
+    "pageMode": null,
+    "scrollX": 0,
+    "scrollY": 0,
+    "fileName": "after-rq50-refresh-expired-viewport-390x844-scale-M-role-engineer-zoom-100-20261210-1254.png",
+    "gitSha": "5c19c3f08f6063e57f02321b13268487fc60b7f2",
+    "viewport": {
+      "width": 390,
+      "height": 844
+    },
+    "metrics": {
+      "terminalSignal": "STALE_VERSION_NO_RECEIPT"
+    },
+    "route": "/engineer/maintenance-records/8",
+    "sha256": "1564d2a18370f0a6b13f5c61f578ed96be8c23f249153600da7e4f93711d376f"
+  }
+}
