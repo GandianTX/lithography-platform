@@ -31,6 +31,7 @@
  */
 
 import { RECORD_PACKAGE_ERROR, DomainError, SYNC_ERROR } from '@core/common/errors/domain-error';
+import { dedupeKeepOrder } from '@core/common/input-normalize/input-normalize.policy';
 import { parseRecordPackageManifest } from '@core/local-runtime/policy/record-package-manifest.policy';
 import { ModuleRef } from '@nestjs/core';
 import { Inject, Injectable } from '@nestjs/common';
@@ -607,7 +608,7 @@ export class ImportRecordPackageUsecase {
     }
     try {
       const affected = await this.originalStagingService.release(staged);
-      const fileIds = [...new Set(staged.map((file) => file.fileId))];
+      const fileIds = dedupeKeepOrder(staged.map((file) => file.fileId));
       if (requireComplete && affected !== fileIds.length) {
         return new Error(
           `暂存原件补偿未确认：预期释放 ${fileIds.length}，实际释放 ${affected}；文件 ID：${fileIds.join(', ')}`,

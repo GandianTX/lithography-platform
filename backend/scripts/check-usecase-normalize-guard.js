@@ -1,7 +1,7 @@
 const fs = require('node:fs');
 const path = require('node:path');
 
-const PROJECT_ROOT = process.cwd();
+const PROJECT_ROOT = path.resolve(__dirname, '..');
 const USECASES_ROOT = path.join(PROJECT_ROOT, 'src', 'usecases');
 
 const FILE_EXTENSIONS = new Set(['.ts']);
@@ -100,7 +100,8 @@ function toRelativePath(absolutePath) {
 
 function run() {
   if (!fs.existsSync(USECASES_ROOT)) {
-    process.exit(0);
+    process.stderr.write('usecase normalize guard failed: src/usecases not found\n');
+    process.exit(1);
   }
   const files = listFilesRecursively(USECASES_ROOT);
   const violations = [];

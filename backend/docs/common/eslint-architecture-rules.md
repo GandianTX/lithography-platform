@@ -11,6 +11,9 @@ Source of truth: `eslint.config.mjs` is the executable source of truth; this fil
 
 - File-scoped architecture check:
   `npx eslint <path>`
+- Read-only usecase normalization guard (also runs in the Backend CI job):
+  `npm run lint:usecase-normalize-guard`, or `npm --prefix backend run lint:usecase-normalize-guard` from the repository root.
+  The guard only reads source files and fails if it cannot find the usecase directory.
 - Full lint:
   `npm run lint`
   This runs the generated capability check, usecase normalize guard, architecture fixtures, and then ESLint with `--fix`.

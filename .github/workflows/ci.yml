@@ -31,6 +31,9 @@ jobs:
       - name: Install dependencies
         run: npm --prefix backend ci
 
+      - name: Usecase normalize guard
+        run: npm --prefix backend run lint:usecase-normalize-guard
+
       - name: Typecheck
         run: npm --prefix backend run typecheck
 

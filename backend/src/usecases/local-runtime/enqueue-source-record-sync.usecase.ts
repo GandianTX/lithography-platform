@@ -1,6 +1,7 @@
 // src/usecases/local-runtime/enqueue-source-record-sync.usecase.ts
 
 import { BUSINESS_SYNC_ERROR, DomainError } from '@core/common/errors/domain-error';
+import { normalizeOptionalText } from '@core/common/normalize/normalize.helper';
 import {
   buildBusinessSyncIdempotencyKey,
   composeBusinessSyncEntityLocalId,
@@ -190,8 +191,11 @@ function normalizeResourceType(value: string): SyncSourceResourceType {
 
 /** 稳定业务编号归一（36 位 UUID 文本） */
 function normalizeRecordUuid(value: string): string {
-  const normalized = (value ?? '').trim();
-  if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(normalized)) {
+  const normalized = normalizeOptionalText(value);
+  if (
+    normalized === null ||
+    !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(normalized)
+  ) {
     throw new DomainError(BUSINESS_SYNC_ERROR.INVALID_PARAMS, '稳定业务编号必须为 36 位 UUID 文本');
   }
   return normalized;
