@@ -2,14 +2,14 @@
 
 # GraphQL Ingress Auth Boundary
 
-本文件定义当前项目里 GraphQL 共享入口与未来 auth 能力的职责边界。
+本文件定义当前项目中 GraphQL 共享入口和 `src/features/auth-session` 的职责边界。
 
 ## 当前结论
 
 - 所有 GraphQL 请求统一走 `src/shared/graphql`
 - `shared/graphql` 负责 endpoint、header 注入、Apollo client、统一错误模型和可选 reactive refresh
-- 当前极小分支不内置完整 auth feature
-- 若未来新增 auth feature，`login / refresh / restore / logout` 主流程仍应由 auth feature 自己掌管
+- `src/features/auth-session` 管理登录、退出和会话恢复；启用 Web 会话持久化时，登录、恢复和退出走同源 REST，关闭时登录走公开 GraphQL，不启用 Cookie 恢复
+- Web 会话 Cookie 只供会话端点使用；受保护的业务 GraphQL 请求仍注入 `Authorization: Bearer`。恢复使用原令牌和原到期时间，不等于自动续期
 
 一句话约束：
 
@@ -34,30 +34,32 @@
 
 典型 public request：
 
-- 登录
+- 关闭 Web 会话持久化时的 GraphQL 登录
 - 注册或公开验证
 - 不依赖当前用户身份的公开查询
 
 ## Runtime Bridge
 
-`shared/graphql` 只暴露运行时桥接点：
+`shared/graphql` 暴露以下运行时桥接点（签名示意，`refreshSession` 是可选项）：
 
 ```ts
 configureGraphQLRuntime({
   getAccessToken: () => string | null,
   refreshSession: async () => void,
-  onAuthFailure: () => void,
+  onAuthFailure: (context?: { accessToken?: string | null }) => void,
 });
 ```
 
 约束：
 
 - `getAccessToken` 只读取当前真源，不维护另一份 token 状态
-- `refreshSession` 可选，由未来 auth feature 或 app bootstrap 注入；未注入时 auth 错误会直接宣布失效
+- `refreshSession` 可选；现有 app bootstrap 不注入。受保护请求发生会话错误时，由 app 处理失效；请求使用的旧令牌不应清掉已经替换的新会话
 - `onAuthFailure` 只宣布 auth failure，具体跳转由 app/router/layout 决定
-- auth 主流程请求必须使用 `authMode: 'none'` 或 `allowAuthRetry: false`，避免 refresh 套娃
+- auth 主流程若发 GraphQL 请求，必须使用 `authMode: 'none'` 或 `allowAuthRetry: false`，避免刷新循环
 
 ## Reactive Refresh
+
+`UNAUTHENTICATED` 是 GraphQL 会话失效的稳定信号；不依赖可能在生产环境隐藏的 `extensions.errorCode`，权限拒绝 `FORBIDDEN` 不触发会话失效。
 
 普通 protected request 遇到 `GraphQLIngressError.type === 'auth'` 时：
 

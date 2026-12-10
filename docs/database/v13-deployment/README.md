@@ -23,7 +23,7 @@
 
 ## 当前交付边界
 
-- 49 条迁移，54 张业务表；预建空库后使用 `database:deploy --mode=init`。
+- 当前仓库包含 56 条迁移，终态结构契约要求 56 张业务及基础表（不含 `migrations` 记录表）；预建空库后使用 `database:deploy --mode=init`。以当前源码的迁移清单与 `migration:verify` 输出为准，SOP 中注明起点的演练数字仅用于对应历史快照。
 - 生产入口（`--environment=production`，默认）一条命令完成迁移、必要系统数据、组织与 3 个一级管理员，
   以及 `default_managed_companies` 显式列出的默认受管公司二级管理员（可 0 家，每家公司 1 个）；
   不创建开发账号、模拟公司、业务样例或样例文件。存量库先用 `admin-binding:inventory` 只读盘点，
@@ -43,6 +43,7 @@
 - 第 49 条只给 `maintenance_report_attachment` 追加可空 `file_id`（含普通索引）与指向
   `stored_file.file_id` 的 `RESTRICT` 外键；历史附件行保持 `NULL`，不新建表、不改 `stored_file`
   与冻结版本附件表。
+- 第 56 条给 `ai_message_analysis` 追加可空的 `export_state_history`，保留旧行的 `NULL`，不回填不可证实的导出状态。第 50–56 条为上述历史基线之后的前向增量；存量库先用 `migration:status` 确认真实起点，再按 SOP 升级并验证，不凭文档数字判断可否升级。
 - 接口、前端、真实登录、Worker、Redis、云端执行器与完整业务 core 不因本目录资料而宣称完成。
 
 ## 最近补验与保留现场

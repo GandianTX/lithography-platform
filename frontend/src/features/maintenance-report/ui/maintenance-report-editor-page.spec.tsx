@@ -6,7 +6,7 @@
 // - 冻结报告（canEdit=false）：导出按钮走「已保存版本」目标；
 // - 服务端拒绝时展示 userMessage，不伪造导出成功。
 
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { GraphQLIngressError } from '@/shared/graphql';
@@ -41,6 +41,7 @@ const {
   submitDraftMock,
   submitFormalMock,
   uploadOriginalMock,
+  addAttachmentMock,
 } = vi.hoisted(() => ({
   exportMaintenanceReportMock: vi.fn(),
   fetchMyMaintenanceReportMock: vi.fn(),
@@ -52,6 +53,7 @@ const {
   submitDraftMock: vi.fn(),
   submitFormalMock: vi.fn(),
   uploadOriginalMock: vi.fn(),
+  addAttachmentMock: vi.fn(),
 }));
 
 vi.mock('../infrastructure/maintenance-report-adapter', async (importOriginal) => {
@@ -70,6 +72,7 @@ vi.mock('../infrastructure/maintenance-report-adapter', async (importOriginal) =
     submitMaintenanceReportDraft: submitDraftMock,
     submitMaintenanceReportFormal: submitFormalMock,
     uploadMaintenanceReportOriginal: uploadOriginalMock,
+    addMaintenanceReportAttachment: addAttachmentMock,
   };
 });
 
@@ -352,6 +355,8 @@ describe('MaintenanceReportEditorPage 附件更换（R062-01）', () => {
     updateDraftMock.mockReset();
     submitReportMock.mockReset();
     uploadOriginalMock.mockReset();
+    addAttachmentMock.mockReset();
+    addAttachmentMock.mockResolvedValue({ ok: false, message: '已有有效原件' });
     updateDraftMock.mockResolvedValue({
       reportId: 960001,
       status: 'DRAFT',
@@ -391,30 +396,36 @@ describe('MaintenanceReportEditorPage 附件更换（R062-01）', () => {
         checksumSha256: 'a'.repeat(64),
       },
     });
-    const { container } = render(
-      <MaintenanceReportEditorPage mode="HISTORICAL_CASE" engineerName="李工" reportId={960001} />,
-    );
-    await waitFor(() => {
-      expect(screen.getByRole('button', { name: '添加附件' })).toBeTruthy();
+    // 三个接口均由本用例控制；分阶段提交 React 更新，无需反复扫整页等按钮和 mock。
+    await act(async () => {
+      render(
+        <MaintenanceReportEditorPage
+          mode="HISTORICAL_CASE"
+          engineerName="李工"
+          reportId={960001}
+        />,
+      );
     });
+    expect(screen.getByText(/old[.]png/)).toBeTruthy();
 
     fireEvent.click(screen.getByRole('button', { name: '添加附件' }));
-    const fileInput = container.querySelector('input[type="file"]');
-    expect(fileInput).toBeTruthy();
-    fireEvent.change(fileInput as Element, {
-      target: { files: [new File(['bytes'], 'new.png', { type: 'image/png' })] },
+    const fileInput = document.querySelector<HTMLInputElement>('input[type="file"]');
+    if (!fileInput) throw new Error('附件文件选择器未渲染');
+    const original = new File(['bytes'], 'new.png', { type: 'image/png' });
+    await act(async () => {
+      fireEvent.change(fileInput, { target: { files: [original] } });
     });
 
     // 上传成功后进入「更换原件」暂存态，而非立即挂接（挂接会因单附件上限失败）
-    await waitFor(() => {
-      expect(screen.getByText('更换原件')).toBeTruthy();
-    });
+    expect(uploadOriginalMock).toHaveBeenCalledExactlyOnceWith(original);
+    expect(screen.getByText('更换原件')).toBeTruthy();
+    expect(addAttachmentMock).not.toHaveBeenCalled();
     expect(updateDraftMock).not.toHaveBeenCalled();
 
-    fireEvent.click(screen.getAllByRole('button', { name: '保存草稿' })[0] as HTMLElement);
-    await waitFor(() => {
-      expect(updateDraftMock).toHaveBeenCalledTimes(1);
+    await act(async () => {
+      fireEvent.click(screen.getAllByRole('button', { name: '保存草稿' })[0] as HTMLElement);
     });
+    expect(updateDraftMock).toHaveBeenCalledTimes(1);
     expect(updateDraftMock.mock.calls[0][0]).toMatchObject({
       reportId: 960001,
       attachment: { fileId: 'new-file-id', uploadContextId: 'new-ctx-id' },
