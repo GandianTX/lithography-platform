@@ -28,6 +28,8 @@ const STATUS_TAG_COLORS: Record<string, string> = {
   SUBMITTED: 'processing',
 };
 
+import { MyRecordSyncStatusBadge } from './my-record-sync-status';
+
 /**
  * 本人记录只读详情：正式记录查看冻结后的内容，草稿记录不在此编辑（进入任务 06 编辑器）。
  *
@@ -39,9 +41,11 @@ const STATUS_TAG_COLORS: Record<string, string> = {
 export function MyRecordDetailPanel({
   recordId,
   activeRole,
+  renderConflictAction,
 }: {
   recordId: number | null;
   activeRole?: string;
+  renderConflictAction?: (id: string, reload: () => void) => React.ReactNode;
 }) {
   const { t } = useI18n();
   const navigate = useNavigate();
@@ -209,6 +213,14 @@ export function MyRecordDetailPanel({
 
   return (
     <div className="my-record-detail-panel flex flex-col gap-4">
+      <MyRecordSyncStatusBadge
+        view={detail.syncStatus}
+        conflictAction={
+          detail.syncStatus?.conflictId
+            ? renderConflictAction?.(detail.syncStatus.conflictId, reload)
+            : undefined
+        }
+      />
       {draft ? (
         <Alert
           action={

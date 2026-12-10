@@ -21,6 +21,7 @@ import { useParams } from 'react-router';
 import { sampleCurrentAuthSessionIdentity, useAuthSession } from '@/features/auth-session';
 import { WorkOrderSummaryEntryCard } from '@/features/maintenance-report';
 import { EngineerRepairRequestDetailPanel } from '@/features/repair-request';
+import { SourceSyncConflictAction } from '@/features/sync-conflict';
 
 import { useI18n } from '@/shared/i18n';
 import { PageHeader } from '@/shared/ui/page-header';
@@ -65,6 +66,14 @@ export function EngineerRepairRequestDetailPage() {
     <div className="page-stack">
       <PageHeader
         description={t('engineer.detailDescription')}
+        extra={
+          parsedRequestId !== null && canHandleAsEngineer ? (
+            <SourceSyncConflictAction
+              repairRequestId={parsedRequestId}
+              key={`${sessionScopeKey}:${parsedRequestId}`}
+            />
+          ) : null
+        }
         eyebrow="Repair Request Detail"
         title={t('engineer.detailTitle')}
       />

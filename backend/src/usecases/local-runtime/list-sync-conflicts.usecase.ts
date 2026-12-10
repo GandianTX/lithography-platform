@@ -56,8 +56,18 @@ export class ListSyncConflictsUsecase {
       rows,
     });
 
+    // 来源页只筛已授权的工单等值匹配，不把其它工单的快照带到来源页。
+    const sourceId = command.sourceRepairRequestId;
+    const scopedRows =
+      sourceId === undefined
+        ? readable
+        : readable.filter(
+            (row) =>
+              row.resourceType === 'REPAIR_REQUEST' &&
+              this.syncConflictAccessResolver.resolveSourceState(row, facts).recordId === sourceId,
+          );
     const start = (page - 1) * pageSize;
-    const pageRows = readable.slice(start, start + pageSize);
+    const pageRows = scopedRows.slice(start, start + pageSize);
 
     // 只对授权通过的条目读取正文快照
     const snapshots = await this.syncConflictQueryService.readSnapshots(
@@ -77,7 +87,7 @@ export class ListSyncConflictsUsecase {
 
     return {
       items,
-      total: command.pagination?.withTotal === true ? readable.length : undefined,
+      total: command.pagination?.withTotal === true ? scopedRows.length : undefined,
       page,
       pageSize,
       truncated,

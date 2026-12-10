@@ -125,8 +125,8 @@ function assertSyncConflictDetail(raw: unknown): SyncConflictDetail {
 }
 
 const SYNC_CONFLICT_LIST_QUERY = `
-  query SyncConflicts($statusOnlyPending: Boolean, $page: Int!, $pageSize: Int!) {
-    syncConflicts(statusOnlyPending: $statusOnlyPending, page: $page, pageSize: $pageSize) {
+  query SyncConflicts($statusOnlyPending: Boolean, $page: Int!, $pageSize: Int!, $sourceRepairRequestId: Int) {
+    syncConflicts(statusOnlyPending: $statusOnlyPending, page: $page, pageSize: $pageSize, sourceRepairRequestId: $sourceRepairRequestId) {
       items {
         conflictId
         recordUuid
@@ -216,6 +216,7 @@ const RESOLVE_SYNC_CONFLICT_MUTATION = `
 `;
 
 type SyncConflictListVariables = {
+  sourceRepairRequestId?: number;
   statusOnlyPending: boolean;
   page: number;
   pageSize: number;
@@ -244,6 +245,7 @@ type ResolveSyncConflictMutationResult = {
 
 /** 读取冲突清单 */
 export async function fetchSyncConflicts(input: {
+  sourceRepairRequestId?: number;
   statusOnlyPending: boolean;
   page: number;
   pageSize: number;
@@ -254,6 +256,9 @@ export async function fetchSyncConflicts(input: {
       statusOnlyPending: input.statusOnlyPending,
       page: input.page,
       pageSize: input.pageSize,
+      ...(input.sourceRepairRequestId === undefined
+        ? {}
+        : { sourceRepairRequestId: input.sourceRepairRequestId }),
     },
   );
 

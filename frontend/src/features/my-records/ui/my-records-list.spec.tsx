@@ -375,3 +375,30 @@ describe('MyRecordsList', () => {
     expect(screen.queryByText('处理冲突')).toBeNull();
   });
 });
+
+it('点击正式记录行内的冲突动作保留在列表，并将刷新回调传给来源入口', async () => {
+  mockPages(
+    buildPage([
+      buildItem({
+        syncStatus: {
+          status: 'CONFLICT',
+          message: null,
+          conflictId: 'cf-1',
+          canResolveConflict: true,
+        },
+      }),
+    ]),
+  );
+  const action = vi.fn();
+  render(
+    <MyRecordsList
+      activeRole="ENGINEER"
+      onOpenConflict={(id, reload) => (
+        <button onClick={() => action(id, reload)}>打开冲突抽屉</button>
+      )}
+    />,
+  );
+  fireEvent.click(await screen.findByRole('button', { name: '打开冲突抽屉' }));
+  expect(action).toHaveBeenCalledWith('cf-1', expect.any(Function));
+  expect(navigateMock).not.toHaveBeenCalled();
+});

@@ -33,10 +33,20 @@ const DIFF_KIND_COLOR: Record<string, string> = {
  * - 「保留本地」要求来源可写（`sourceReadOnly` 为真即禁用）：不改只读业务历史；
  * - 「稍后处理」任何时候都可用（它不写业务内容）。
  */
-export function SyncConflictDetailPanel({ conflictId }: { conflictId: string }) {
+export function SyncConflictDetailPanel({
+  conflictId,
+  onConfirmed,
+}: {
+  conflictId: string;
+  onConfirmed?: (conflictId: string) => void;
+}) {
   const { t } = useI18n();
   const navigate = useNavigate();
   const { state, resolve, resolving } = useSyncConflictDetail(conflictId);
+  const submitDecision = async (action: Parameters<typeof resolve>[0]) => {
+    const result = await resolve(action);
+    if (result.ok && result.confirmed) onConfirmed?.(conflictId);
+  };
 
   if (state.status === 'loading') {
     return (
@@ -194,7 +204,7 @@ export function SyncConflictDetailPanel({ conflictId }: { conflictId: string }) 
         <Popconfirm
           cancelText={t('syncConflict.action.later')}
           okText={t('syncConflict.action.later')}
-          onConfirm={() => void resolve('LATER')}
+          onConfirm={() => void submitDecision('LATER')}
           title={t('syncConflict.action.later')}
         >
           <Button loading={resolving} size="small">
@@ -204,7 +214,7 @@ export function SyncConflictDetailPanel({ conflictId }: { conflictId: string }) 
         <Popconfirm
           cancelText={t('syncConflict.action.cloud')}
           okText={t('syncConflict.action.cloud')}
-          onConfirm={() => void resolve('CLOUD')}
+          onConfirm={() => void submitDecision('CLOUD')}
           title={t('syncConflict.action.cloud')}
         >
           <Button disabled={!canAdoptCloud} loading={resolving} size="small" type="primary">
@@ -214,7 +224,7 @@ export function SyncConflictDetailPanel({ conflictId }: { conflictId: string }) 
         <Popconfirm
           cancelText={t('syncConflict.action.local')}
           okText={t('syncConflict.action.local')}
-          onConfirm={() => void resolve('LOCAL')}
+          onConfirm={() => void submitDecision('LOCAL')}
           title={t('syncConflict.action.local')}
         >
           <Button disabled={readOnly} loading={resolving} size="small">
