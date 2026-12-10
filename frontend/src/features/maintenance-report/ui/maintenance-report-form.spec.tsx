@@ -18,6 +18,7 @@ function renderForm(overrides: { onSaveDraft?: () => void } = {}) {
   const onSaveDraft = overrides.onSaveDraft ?? vi.fn();
   render(
     <MaintenanceReportFormView
+      attachmentActions={<button type="button">添加原件</button>}
       canEdit
       form={createEmptyReportForm('李工')}
       issues={[]}
@@ -28,6 +29,7 @@ function renderForm(overrides: { onSaveDraft?: () => void } = {}) {
       onChange={vi.fn()}
       onConfirmDiscardBranch={() => true}
       onSaveDraft={onSaveDraft}
+      onSubmitFormal={vi.fn()}
     />,
   );
   return { onSaveDraft };
@@ -54,7 +56,7 @@ describe('MaintenanceReportFormView（单页纵向填写）', () => {
     }
     // 2026-11-21：预览改为弹窗——填写页不再出现内嵌预览标题，只出现「查看预览」按钮
     expect(screen.queryByText('预览（不保存、不提交）')).toBeNull();
-    expect(screen.getAllByRole('button', { name: '查看预览' }).length).toBeGreaterThan(0);
+    expect(screen.getByRole('button', { name: '查看预览' })).toBeInTheDocument();
 
     fireEvent.scroll(window);
     expect(onSaveDraft).not.toHaveBeenCalled();
@@ -74,11 +76,24 @@ describe('MaintenanceReportFormView（单页纵向填写）', () => {
     expect(screen.queryByText(/预览只读取当前输入/)).toBeNull();
   });
 
+  it('保存草稿、查看预览和正式提交只在顶部各出现一次，底部保留原件操作', () => {
+    renderForm();
+
+    for (const name of ['保存草稿', '查看预览', '正式提交']) {
+      const button = screen.getByRole('button', { name });
+      expect(button.closest('.maintenance-report-top-actions')).not.toBeNull();
+    }
+    expect(
+      screen
+        .getByRole('button', { name: '添加原件' })
+        .closest('.maintenance-report-bottom-actions'),
+    ).not.toBeNull();
+  });
+
   it('显式点击「保存草稿」才回调一次', () => {
     const { onSaveDraft } = renderForm();
 
-    // 单页形态在页首与页尾各有一个保存按钮：点击其一仅回调一次
-    fireEvent.click(screen.getAllByRole('button', { name: '保存草稿' })[0] as HTMLElement);
+    fireEvent.click(screen.getByRole('button', { name: '保存草稿' }));
 
     expect(onSaveDraft).toHaveBeenCalledTimes(1);
   });
@@ -108,7 +123,7 @@ describe('MaintenanceReportFormView（单页纵向填写）', () => {
     fireEvent.change(screen.getByLabelText('客户厂家'), {
       target: { value: '某封测厂' },
     });
-    fireEvent.click(screen.getAllByRole('button', { name: '查看预览' })[0] as HTMLElement);
+    fireEvent.click(screen.getByRole('button', { name: '查看预览' }));
 
     // 弹窗内出现当前输入（预览与基本信息区各一处），且不触发保存
     expect(screen.getAllByText('某封测厂').length).toBeGreaterThan(0);

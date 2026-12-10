@@ -453,7 +453,6 @@ export function MaintenanceReportFormView({
 
           <div className="maintenance-report-bottom-actions">
             <div className="maintenance-report-attachment-actions">{attachmentActions}</div>
-            {actionButtons}
           </div>
         </Space>
       </Col>

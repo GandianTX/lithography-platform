@@ -423,7 +423,7 @@ describe('MaintenanceReportEditorPage 附件更换（R062-01）', () => {
     expect(updateDraftMock).not.toHaveBeenCalled();
 
     await act(async () => {
-      fireEvent.click(screen.getAllByRole('button', { name: '保存草稿' })[0] as HTMLElement);
+      fireEvent.click(screen.getByRole('button', { name: '保存草稿' }));
     });
     expect(updateDraftMock).toHaveBeenCalledTimes(1);
     expect(updateDraftMock.mock.calls[0][0]).toMatchObject({
