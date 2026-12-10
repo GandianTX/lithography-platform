@@ -304,6 +304,18 @@ export class MaintenanceReportSubmitResultDTO {
   referenceDocumentId!: number | null;
 }
 
+@ObjectType({ description: '无草稿工单总结首提确认结果' })
+export class WorkOrderSummaryFirstSubmissionConfirmationDTO {
+  @Field(() => String, { description: '与原请求一致的提交标识' })
+  submissionRequestId!: string;
+
+  @Field(() => Boolean, { description: '原标识未提交且已永久失效' })
+  retired!: boolean;
+
+  @Field(() => MaintenanceReportSubmitResultDTO, { nullable: true })
+  submission!: MaintenanceReportSubmitResultDTO | null;
+}
+
 @ObjectType({ description: '本人报告列表项' })
 export class MaintenanceReportSummaryDTO {
   @Field(() => Int)

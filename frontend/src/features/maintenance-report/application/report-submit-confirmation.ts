@@ -4,7 +4,10 @@ import { createContext } from 'react';
 
 import { readGraphQLErrorDetail } from '@/shared/graphql';
 
-import { submitMaintenanceReport } from '../infrastructure/maintenance-report-adapter';
+import {
+  confirmFirstWorkOrderSummarySubmission,
+  submitMaintenanceReport,
+} from '../infrastructure/maintenance-report-adapter';
 
 type SubmitInput = Parameters<typeof submitMaintenanceReport>[0];
 type SubmitTarget = Pick<SubmitInput, 'reportId' | 'repairRequestId' | 'sourceType'>;
@@ -84,6 +87,31 @@ function send(key: string, entry: JournalEntry, first: boolean, scope: ReportSub
   };
   const promise = (async () => {
     try {
+      if (
+        !first &&
+        entry.input.sourceType === 'WORK_ORDER_SUMMARY' &&
+        entry.input.repairRequestId != null &&
+        entry.input.reportId == null &&
+        entry.input.expectedVersionNo == null &&
+        typeof entry.input.sourceConfirmation === 'string'
+      ) {
+        const outcome = await confirmFirstWorkOrderSummarySubmission(entry.input);
+        if (outcome.submissionRequestId !== entry.input.submissionRequestId) {
+          throw new UnconfirmedReportSubmitError();
+        }
+        if (outcome.retired === true && outcome.submission === null) {
+          if (removeIfOwned()) throw new ObsoleteReportSubmitError();
+          throw new UnconfirmedReportSubmitError();
+        }
+        if (
+          outcome.retired !== false ||
+          outcome.submission?.submissionRequestId !== entry.input.submissionRequestId
+        ) {
+          throw new UnconfirmedReportSubmitError();
+        }
+        removeIfOwned();
+        return outcome.submission;
+      }
       const result = await submitMaintenanceReport(entry.input);
       removeIfOwned();
       return result;

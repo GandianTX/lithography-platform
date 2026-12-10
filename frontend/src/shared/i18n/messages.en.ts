@@ -1941,7 +1941,7 @@ export const EN_MESSAGES = {
   'maintenanceReport.confirmation.description':
     'Retry the original request using its original input and identifier. Edits on this page will not be submitted.',
   'maintenanceReport.confirmation.obsolete':
-    'The previous submission was not saved and its draft version is obsolete. Review the latest draft before submitting again.',
+    'The previous submission was not saved and can no longer be submitted. Review the latest information before submitting again.',
   'maintenanceReport.confirmation.retry': 'Retry previous submission',
   'maintenanceReport.confirmation.failed':
     'The previous outcome is still unconfirmed. Try checking it again later.',

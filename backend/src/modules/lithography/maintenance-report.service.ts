@@ -1,7 +1,7 @@
 // src/modules/lithography/maintenance-report.service.ts
 
 import type { PersistenceTransactionContext } from '@app-types/common/transaction.types';
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import {
   MAINTENANCE_REPORT_ERROR,
   DomainError,
@@ -44,6 +44,22 @@ import {
 } from './maintenance-report.mapper';
 import { RepairRequestEntity } from './entities/repair-request.entity';
 import { isDuplicateKeyError } from './database-error.helpers';
+
+type FirstSummarySubmissionKey = {
+  repairRequestId: number;
+  organizationId: number;
+  accountId: number;
+  submissionRequestId: string;
+};
+
+function firstSummarySubmissionKey(key: FirstSummarySubmissionKey): string {
+  // 与提交标识的大小写不敏感等值规则对齐，只保存作用域键摘要。
+  return createHash('sha256')
+    .update(
+      JSON.stringify([key.organizationId, key.accountId, key.submissionRequestId.toLowerCase()]),
+    )
+    .digest('hex');
+}
 
 /**
  * 维修报告写服务。
@@ -507,6 +523,55 @@ export class MaintenanceReportService {
         '发布选择包含不属于该冻结版本的附件',
       );
     }
+  }
+
+  /** 仅在调用方已持有同一工单行锁时调用。 */
+  async isFirstSummarySubmissionRetired(
+    key: FirstSummarySubmissionKey,
+    transactionContext: PersistenceTransactionContext,
+  ): Promise<boolean> {
+    const keys = await this.readRetiredFirstSummarySubmissions(
+      key.repairRequestId,
+      transactionContext,
+    );
+    return keys.includes(firstSummarySubmissionKey(key));
+  }
+
+  /** 同事务持久封存；即使来源恢复成旧快照，旧标识也不得写入。 */
+  async retireFirstSummarySubmission(
+    key: FirstSummarySubmissionKey,
+    transactionContext: PersistenceTransactionContext,
+  ): Promise<void> {
+    const keys = await this.readRetiredFirstSummarySubmissions(
+      key.repairRequestId,
+      transactionContext,
+    );
+    const digest = firstSummarySubmissionKey(key);
+    if (keys.includes(digest)) return;
+    const repository = this.getRepository(this.repairRequestRepository, transactionContext);
+    const result = await repository.update(key.repairRequestId, {
+      retiredSummarySubmissionKeys: [...keys, digest],
+    });
+    if (result.affected !== 1) {
+      throw new DomainError(MAINTENANCE_REPORT_ERROR.DATA_INCONSISTENT, '无法封存工单总结首提标识');
+    }
+  }
+
+  private async readRetiredFirstSummarySubmissions(
+    repairRequestId: number,
+    transactionContext: PersistenceTransactionContext,
+  ): Promise<string[]> {
+    const repository = this.getRepository(this.repairRequestRepository, transactionContext);
+    const entity = await repository
+      .createQueryBuilder('request')
+      .select('request.id')
+      .addSelect('request.retiredSummarySubmissionKeys')
+      .where('request.id = :repairRequestId', { repairRequestId })
+      .getOne();
+    if (entity === null) {
+      throw new DomainError(MAINTENANCE_REPORT_ERROR.DATA_INCONSISTENT, '无法核对工单总结首提标识');
+    }
+    return entity.retiredSummarySubmissionKeys ?? [];
   }
 
   /** 读取工单最小写事实（用于总结前置校验与处理结果写入） */

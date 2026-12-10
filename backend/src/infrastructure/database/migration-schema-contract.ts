@@ -268,6 +268,7 @@ export const REQUIRED_COLUMNS: ReadonlyArray<{
   { table: 'reference_document', column: 'schema_version' },
   { table: 'organization_membership', column: 'active_account_id' },
   { table: 'repair_request', column: 'owner_organization_id' },
+  { table: 'repair_request', column: 'retired_summary_submission_keys', notNull: false },
   { table: 'repair_request', column: 'handling_result' },
   { table: 'repair_request', column: 'handling_status' },
   { table: 'repair_request', column: 'handling_recorded_at' },
@@ -3031,6 +3032,7 @@ export const COLUMN_CREATED_BY: Readonly<Record<string, number>> = {
   'admin_organization_provisioning_request.created_at': 1775502300000,
   'admin_organization_provisioning_request.updated_at': 1775502300000,
   'repair_request.record_uuid': 1775502800000,
+  'repair_request.retired_summary_submission_keys': 1775503600000,
   'reference_document.record_uuid': 1775502800000,
   'maintenance_report.record_uuid': 1775502800000,
 };
@@ -6673,6 +6675,12 @@ export const COLUMN_DEFINITIONS: Readonly<Record<string, ColumnDefinition>> = {
     since: 1775501400000,
     columnType: 'int unsigned',
     nullable: false,
+    defaultValue: null,
+  },
+  'repair_request.retired_summary_submission_keys': {
+    since: 1775503600000,
+    columnType: 'json',
+    nullable: true,
     defaultValue: null,
   },
   'repair_request.record_uuid': {

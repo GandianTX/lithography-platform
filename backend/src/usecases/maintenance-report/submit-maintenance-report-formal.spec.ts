@@ -326,6 +326,8 @@ const makeWriteService = () => ({
   insertVersionAttachments: jest.fn().mockResolvedValue(undefined),
   markSubmitted: jest.fn().mockResolvedValue(undefined),
   readRepairRequestWriteContext: jest.fn().mockResolvedValue(null),
+  isFirstSummarySubmissionRetired: jest.fn().mockResolvedValue(false),
+  retireFirstSummarySubmission: jest.fn().mockResolvedValue(undefined),
 });
 
 const makeQueryService = (detail = makeDetail()) => ({
@@ -2148,6 +2150,80 @@ describe('SubmitMaintenanceReportFormalUsecase 工单总结幂等与 AI 评价�
     ...overrides,
   });
 
+  it('来源变化时仅显式确认可封存原首提，来源回滚后旧标识也不能写入', async () => {
+    const changed = makeMaintenanceQueryService();
+    changed.findRecord.mockResolvedValue({
+      maintenanceDate: '2026-10-02',
+      resetResult: 'NORMAL',
+      supplementaryNote: '更新后的工单事实',
+      attachment: null,
+    });
+    const { usecase, writeService, referenceDocumentService } = makeUsecase({
+      maintenanceQueryService: changed,
+    });
+    writeService.readRepairRequestWriteContext.mockResolvedValue(closedWorkOrderContext);
+    const command = await directSubmitCommand();
+    await expect(usecase.execute(command)).rejects.toMatchObject({
+      code: MAINTENANCE_REPORT_ERROR.SUBMISSION_VERSION_CONFLICT,
+    });
+    expect(writeService.retireFirstSummarySubmission).not.toHaveBeenCalled();
+
+    const retired = new Set<string>();
+    writeService.isFirstSummarySubmissionRetired.mockImplementation(
+      (key: { submissionRequestId: string }) =>
+        Promise.resolve(retired.has(key.submissionRequestId)),
+    );
+    writeService.retireFirstSummarySubmission.mockImplementation(
+      (key: { submissionRequestId: string }) => {
+        retired.add(key.submissionRequestId);
+        return Promise.resolve();
+      },
+    );
+    await expect(usecase.confirmFirstWorkOrderSummary(command)).resolves.toBeNull();
+    expect(writeService.retireFirstSummarySubmission).toHaveBeenCalledWith(
+      {
+        repairRequestId: REPAIR_REQUEST_ID,
+        accountId: ACCOUNT_ID,
+        organizationId: ORGANIZATION_ID,
+        submissionRequestId: REQUEST_ID,
+      },
+      transactionContext,
+    );
+    expect(writeService.insertReport).not.toHaveBeenCalled();
+    expect(referenceDocumentService.insertDocument).not.toHaveBeenCalled();
+
+    changed.findRecord.mockImplementation(makeMaintenanceQueryService().findRecord);
+    await expect(usecase.execute(command)).rejects.toMatchObject({
+      code: MAINTENANCE_REPORT_ERROR.SUBMISSION_VERSION_CONFLICT,
+    });
+    await expect(usecase.confirmFirstWorkOrderSummary(command)).resolves.toBeNull();
+    expect(writeService.retireFirstSummarySubmission).toHaveBeenCalledTimes(1);
+    expect(writeService.insertReport).not.toHaveBeenCalled();
+
+    await expect(
+      usecase.execute({
+        ...command,
+        submissionRequestId: 'fresh-summary-request',
+      }),
+    ).resolves.toMatchObject({ status: 'SUBMITTED' });
+    expect(writeService.insertReport).toHaveBeenCalledTimes(1);
+    expect(referenceDocumentService.insertDocument).toHaveBeenCalledTimes(1);
+  });
+
+  it('封存失败就不返回可清除凭据', async () => {
+    const { usecase, writeService } = makeUsecase();
+    writeService.readRepairRequestWriteContext.mockResolvedValue(closedWorkOrderContext);
+    writeService.retireFirstSummarySubmission.mockRejectedValueOnce(
+      new Error('write did not commit'),
+    );
+    await expect(
+      usecase.confirmFirstWorkOrderSummary(
+        await directSubmitCommand({ sourceConfirmation: 'f'.repeat(64) }),
+      ),
+    ).rejects.toThrow('write did not commit');
+    expect(writeService.insertReport).not.toHaveBeenCalled();
+  });
+
   it('首提响应丢失后同标识重试：返回原冻结结果，不被「已存在总结」挡住', async () => {
     // 第一次提交（成功）：捕获写入时的内容摘要与冻结快照（含来源确认指纹）
     const first = makeUsecase();
@@ -2232,7 +2308,7 @@ describe('SubmitMaintenanceReportFormalUsecase 工单总结幂等与 AI 评价�
     });
     retry.writeService.readRepairRequestWriteContext.mockResolvedValue(closedWorkOrderContext);
 
-    const result = await retry.usecase.execute(await directSubmitCommand());
+    const result = await retry.usecase.confirmFirstWorkOrderSummary(await directSubmitCommand());
 
     expect(result).toMatchObject({
       reportId: REPORT_ID,

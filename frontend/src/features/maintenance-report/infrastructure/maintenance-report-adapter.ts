@@ -108,6 +108,16 @@ const SUBMIT_MUTATION = `
   }
 `;
 
+const CONFIRM_FIRST_WORK_ORDER_SUMMARY_MUTATION = `
+  mutation ConfirmFirstWorkOrderSummarySubmission($input: SubmitMaintenanceReportInput!) {
+    confirmFirstWorkOrderSummarySubmission(input: $input) {
+      submissionRequestId
+      retired
+      submission { ${SUBMIT_RESULT_FIELDS} }
+    }
+  }
+`;
+
 const CREATE_DRAFT_MUTATION = `
   mutation CreateMaintenanceReportDraft($input: CreateMaintenanceReportDraftInput!) {
     createMaintenanceReportDraft(input: $input) { ${DRAFT_RESULT_FIELDS} }
@@ -346,11 +356,7 @@ export async function updateMaintenanceReportDraft(params: {
   return data.updateMaintenanceReportDraft;
 }
 
-/**
- * R051-01 正式提交：草稿提交与未保存表单直接提交共用。
- * submissionRequestId 由调用方生成并在同次提交重试时复用（响应丢失不换新标识）。
- */
-export async function submitMaintenanceReport(params: {
+type SubmitMaintenanceReportParams = {
   sourceType: MaintenanceReportSourceType;
   repairRequestId: number | null;
   reportId: number | null;
@@ -359,23 +365,49 @@ export async function submitMaintenanceReport(params: {
   sourceConfirmation?: string;
   draft: DraftPayload;
   attachment?: StagedAttachmentPayload | null;
-}): Promise<MaintenanceReportSubmitResult> {
+};
+
+function toReportSubmissionInput(params: SubmitMaintenanceReportParams) {
+  return {
+    sourceType: params.sourceType,
+    repairRequestId: params.repairRequestId ?? undefined,
+    reportId: params.reportId ?? undefined,
+    expectedVersionNo: params.expectedVersionNo ?? undefined,
+    submissionRequestId: params.submissionRequestId,
+    sourceConfirmation: params.sourceConfirmation,
+    draft: toGraphQLDraftInput(params.draft),
+    attachment: toGraphQLAttachmentInput(params.attachment),
+  };
+}
+
+/**
+ * R051-01 正式提交：草稿提交与未保存表单直接提交共用。
+ * submissionRequestId 由调用方生成并在同次提交重试时复用（响应丢失不换新标识）。
+ */
+export async function submitMaintenanceReport(
+  params: SubmitMaintenanceReportParams,
+): Promise<MaintenanceReportSubmitResult> {
   const data = await executeGraphQL<
     { submitMaintenanceReport: MaintenanceReportSubmitResult },
     { input: Record<string, unknown> }
-  >(SUBMIT_MUTATION, {
-    input: {
-      sourceType: params.sourceType,
-      repairRequestId: params.repairRequestId ?? undefined,
-      reportId: params.reportId ?? undefined,
-      expectedVersionNo: params.expectedVersionNo ?? undefined,
-      submissionRequestId: params.submissionRequestId,
-      sourceConfirmation: params.sourceConfirmation,
-      draft: toGraphQLDraftInput(params.draft),
-      attachment: toGraphQLAttachmentInput(params.attachment),
-    },
-  });
+  >(SUBMIT_MUTATION, { input: toReportSubmissionInput(params) });
   return data.submitMaintenanceReport;
+}
+
+export async function confirmFirstWorkOrderSummarySubmission(
+  params: SubmitMaintenanceReportParams,
+) {
+  const data = await executeGraphQL<
+    {
+      confirmFirstWorkOrderSummarySubmission: {
+        submissionRequestId: string;
+        retired: boolean;
+        submission: MaintenanceReportSubmitResult | null;
+      };
+    },
+    { input: Record<string, unknown> }
+  >(CONFIRM_FIRST_WORK_ORDER_SUMMARY_MUTATION, { input: toReportSubmissionInput(params) });
+  return data.confirmFirstWorkOrderSummarySubmission;
 }
 
 export async function fetchMyMaintenanceReport(reportId: number): Promise<MaintenanceReportDetail> {

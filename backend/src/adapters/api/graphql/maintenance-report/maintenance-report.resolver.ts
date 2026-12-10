@@ -54,6 +54,7 @@ import {
   MaintenanceReportDraftResultDTO,
   MaintenanceReportExportResultDTO,
   MaintenanceReportSubmitResultDTO,
+  WorkOrderSummaryFirstSubmissionConfirmationDTO,
   MaintenanceReportPageDTO,
   MaintenanceReportDTO,
   MyWorkOrderSummaryDTO,
@@ -208,7 +209,34 @@ export class MaintenanceReportResolver {
     @Args('input') input: SubmitMaintenanceReportInput,
     @currentUser() user: JwtPayload,
   ): Promise<MaintenanceReportSubmitResultDTO> {
-    const result = await this.submitMaintenanceReportFormalUsecase.execute({
+    const result = await this.submitMaintenanceReportFormalUsecase.execute(
+      this.formalSubmissionCommand(input, user),
+    );
+    return this.formalSubmissionResult(result);
+  }
+
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(IdentityTypeEnum.ENGINEER)
+  @Mutation(() => WorkOrderSummaryFirstSubmissionConfirmationDTO, {
+    description: '按原请求确认无草稿工单总结首提的回执或永久失效状态',
+  })
+  @ValidateInput()
+  async confirmFirstWorkOrderSummarySubmission(
+    @Args('input') input: SubmitMaintenanceReportInput,
+    @currentUser() user: JwtPayload,
+  ): Promise<WorkOrderSummaryFirstSubmissionConfirmationDTO> {
+    const result = await this.submitMaintenanceReportFormalUsecase.confirmFirstWorkOrderSummary(
+      this.formalSubmissionCommand(input, user),
+    );
+    return {
+      submissionRequestId: input.submissionRequestId,
+      retired: result === null,
+      submission: result === null ? null : this.formalSubmissionResult(result),
+    };
+  }
+
+  private formalSubmissionCommand(input: SubmitMaintenanceReportInput, user: JwtPayload) {
+    return {
       session: mapJwtToUsecaseSession(user),
       sourceType: input.sourceType,
       repairRequestId: input.repairRequestId ?? null,
@@ -218,7 +246,12 @@ export class MaintenanceReportResolver {
       sourceConfirmation: input.sourceConfirmation ?? null,
       draft: toDraftUsecaseInput(input.draft),
       attachment: toStagedAttachmentUsecaseInput(input.attachment),
-    });
+    };
+  }
+
+  private formalSubmissionResult(
+    result: Awaited<ReturnType<SubmitMaintenanceReportFormalUsecase['execute']>>,
+  ): MaintenanceReportSubmitResultDTO {
     return {
       reportId: result.reportId,
       versionId: result.versionId,
