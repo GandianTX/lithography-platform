@@ -1,0 +1,80 @@
+{
+  "route": "/engineer/maintenance-records/new",
+  "role": "engineer",
+  "zoomPercent": 100,
+  "data": "isolated synthetic data, same input on both revisions",
+  "files": [
+    {
+      "file": "after-bottom-1440x900.png",
+      "sha256": "3553fa1463bb8d2dea7c82600383491bbb2f561d105d6284386c1b09594fbb04",
+      "viewport": [
+        1440,
+        900
+      ],
+      "sourceSha": "2f3107a2e9399605f9c7fb3800ab27943d28fbef"
+    },
+    {
+      "file": "after-bottom-390x844.png",
+      "sha256": "ffe99a6307eb3ba386f005365c9c1ccd5cd3f51c8fc83ef1209ce7abbeb5ba7f",
+      "viewport": [
+        390,
+        844
+      ],
+      "sourceSha": "2f3107a2e9399605f9c7fb3800ab27943d28fbef"
+    },
+    {
+      "file": "after-top-1440x900.png",
+      "sha256": "8ce2a4e3b8554b3af17e9e2cee96cb3927fb38a5ebcfc6b84088de6b8cbad634",
+      "viewport": [
+        1440,
+        900
+      ],
+      "sourceSha": "2f3107a2e9399605f9c7fb3800ab27943d28fbef"
+    },
+    {
+      "file": "after-top-390x844.png",
+      "sha256": "01b9da7b33157f0589cf8bf22796773c356a52707dc88a5b6e7e916d4939078b",
+      "viewport": [
+        390,
+        844
+      ],
+      "sourceSha": "2f3107a2e9399605f9c7fb3800ab27943d28fbef"
+    },
+    {
+      "file": "before-bottom-1440x900.png",
+      "sha256": "27b3bf18a2bc2e693afeb934cda0ce0b7f7a96ac8cdc04c440a6e0847db16f8e",
+      "viewport": [
+        1440,
+        900
+      ],
+      "sourceSha": "14a9ac1964c70ab49fd5f0aa97e706da13207c92"
+    },
+    {
+      "file": "before-bottom-390x844.png",
+      "sha256": "6e3077db9f10861eee493673ddfc95d111297473dac4779d64048b47b9bc1058",
+      "viewport": [
+        390,
+        844
+      ],
+      "sourceSha": "14a9ac1964c70ab49fd5f0aa97e706da13207c92"
+    },
+    {
+      "file": "before-top-1440x900.png",
+      "sha256": "8ce2a4e3b8554b3af17e9e2cee96cb3927fb38a5ebcfc6b84088de6b8cbad634",
+      "viewport": [
+        1440,
+        900
+      ],
+      "sourceSha": "14a9ac1964c70ab49fd5f0aa97e706da13207c92"
+    },
+    {
+      "file": "before-top-390x844.png",
+      "sha256": "01b9da7b33157f0589cf8bf22796773c356a52707dc88a5b6e7e916d4939078b",
+      "viewport": [
+        390,
+        844
+      ],
+      "sourceSha": "14a9ac1964c70ab49fd5f0aa97e706da13207c92"
+    }
+  ]
+}
