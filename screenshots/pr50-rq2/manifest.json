@@ -1,0 +1,46 @@
+{
+  "reloaded-source-1440x900.png": {
+    "documentClientWidth": 1440,
+    "documentScrollWidth": 1440,
+    "innerHeight": 900,
+    "innerWidth": 1440,
+    "pageMode": null,
+    "scrollX": 0,
+    "scrollY": 0,
+    "fileName": "rq50-r2-source-reloaded-viewport-1440x900-scale-M-role-engineer-zoom-100-20261210-1331.png",
+    "gitSha": "8d0461e84a78487be60a36a8faf0b9e52558a027",
+    "viewport": {
+      "width": 1440,
+      "height": 900
+    },
+    "metrics": {
+      "retired": true,
+      "sourceReloaded": true,
+      "reportCount": 0
+    },
+    "route": "/engineer/work-order-summaries/939011",
+    "sha256": "63cbdc8d45b63ec1c4f128b9db82620cb0f5732aab18374995e2768b64922008"
+  },
+  "reloaded-source-390x844.png": {
+    "documentClientWidth": 390,
+    "documentScrollWidth": 390,
+    "innerHeight": 844,
+    "innerWidth": 390,
+    "pageMode": null,
+    "scrollX": 0,
+    "scrollY": 0,
+    "fileName": "rq50-r2-source-reloaded-viewport-390x844-scale-M-role-engineer-zoom-100-20261210-1331.png",
+    "gitSha": "8d0461e84a78487be60a36a8faf0b9e52558a027",
+    "viewport": {
+      "width": 390,
+      "height": 844
+    },
+    "metrics": {
+      "retired": true,
+      "sourceReloaded": true,
+      "reportCount": 0
+    },
+    "route": "/engineer/work-order-summaries/939012",
+    "sha256": "337ad5c13d6a224ee7b75196d483f6f8c03534b4357d960e1bee55b6fe951c96"
+  }
+}
