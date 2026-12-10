@@ -70,8 +70,10 @@ const STATUS_TAG_COLORS: Record<string, string> = {
 export function MyRecordsList({
   activeRole,
   renderExportAction,
+  onOpenConflict,
 }: {
   activeRole?: string;
+  onOpenConflict?: (conflictId: string) => ReactNode;
   /**
    * 来源页导出入口（任务 09 S3 补丁 P1）。
    *
@@ -159,7 +161,16 @@ export function MyRecordsList({
       key: 'syncStatus',
       title: t('myRecords.sync.column'),
       width: 180,
-      render: (_value, record) => <MyRecordSyncStatusBadge view={record.syncStatus} />,
+      render: (_value, record) => (
+        <MyRecordSyncStatusBadge
+          view={record.syncStatus}
+          conflictAction={
+            record.syncStatus?.conflictId
+              ? onOpenConflict?.(record.syncStatus.conflictId)
+              : undefined
+          }
+        />
+      ),
     },
     {
       key: 'updatedAt',

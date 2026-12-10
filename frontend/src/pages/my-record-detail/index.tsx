@@ -4,6 +4,7 @@ import { useParams } from 'react-router';
 
 import { useAuthSession } from '@/features/auth-session';
 import { MyRecordDetailPanel, parseMyRecordIdParam } from '@/features/my-records';
+import { SourceSyncConflictAction } from '@/features/sync-conflict';
 
 import { useI18n } from '@/shared/i18n';
 import { PageHeader } from '@/shared/ui/page-header';
@@ -21,7 +22,11 @@ export function MyRecordDetailPage() {
         eyebrow={t('myRecords.detail.eyebrow')}
         title={t('myRecords.detail.title')}
       />
-      <MyRecordDetailPanel activeRole={session?.role} recordId={parseMyRecordIdParam(recordId)} />
+      <MyRecordDetailPanel
+        renderConflictAction={(id) => <SourceSyncConflictAction conflictId={id} />}
+        activeRole={session?.role}
+        recordId={parseMyRecordIdParam(recordId)}
+      />
     </div>
   );
 }

@@ -193,6 +193,7 @@ export type ListSyncConflictsCommand = {
   session: UsecaseSession;
   /** 只看待处理（冲突页默认入口） */
   statusOnlyPending?: boolean;
+  sourceRepairRequestId?: number;
   pagination?: LocalRuntimePagination;
 };
 

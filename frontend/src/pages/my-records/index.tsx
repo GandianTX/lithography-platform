@@ -7,6 +7,7 @@ import { useNavigate } from 'react-router';
 import { useAuthSession } from '@/features/auth-session';
 import { MyRecordsList, resolveTask06CreateEntry } from '@/features/my-records';
 import { RecordPackageExportDialog } from '@/features/record-package';
+import { SourceSyncConflictAction } from '@/features/sync-conflict';
 
 import { useI18n } from '@/shared/i18n';
 import { PageHeader } from '@/shared/ui/page-header';
@@ -50,6 +51,7 @@ export function MyRecordsPage() {
         title={t('myRecords.title')}
       />
       <MyRecordsList
+        onOpenConflict={(id) => <SourceSyncConflictAction conflictId={id} />}
         activeRole={session?.role}
         renderExportAction={(record) => (
           <Button onClick={() => setExportRecordId(record.id)} size="small" type="link">
