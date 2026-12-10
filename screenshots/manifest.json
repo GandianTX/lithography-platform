@@ -19,7 +19,7 @@
       "pageOverflow": 0
     },
     "route": "/admin/operation-records",
-    "captureName": "before-audit-viewport-1440x900-scale-M-role-admin-zoom-100-20261210-1124.png",
+    "captureName": "before-audit-viewport-1440x900-scale-M-role-admin-zoom-100-20261210-1126.png",
     "sha256": "3ea8a506f562e0d1821af80b5088cf215f7fa5811800a3d878d3184685a02fba"
   },
   "before-audit-390x844.png": {
@@ -42,7 +42,7 @@
       "pageOverflow": 0
     },
     "route": "/admin/operation-records",
-    "captureName": "before-audit-viewport-390x844-scale-M-role-admin-zoom-100-20261210-1125.png",
+    "captureName": "before-audit-viewport-390x844-scale-M-role-admin-zoom-100-20261210-1126.png",
     "sha256": "f532f1f9af233a1ef03583453a28e3690d5df86b511a0ab12572a9e5b7d9e032"
   },
   "after-audit-1440x900.png": {
@@ -65,7 +65,7 @@
       "pageOverflow": 0
     },
     "route": "/admin/operation-records",
-    "captureName": "after-audit-viewport-1440x900-scale-M-role-admin-zoom-100-20261210-1124.png",
+    "captureName": "after-audit-viewport-1440x900-scale-M-role-admin-zoom-100-20261210-1126.png",
     "sha256": "fbd9079202dd4e0291967ef40d58941b2ab53ea9e8e8ff1d89f56d99771159a7"
   },
   "after-audit-390x844.png": {
@@ -88,8 +88,44 @@
       "pageOverflow": 0
     },
     "route": "/admin/operation-records",
-    "captureName": "after-audit-viewport-390x844-scale-M-role-admin-zoom-100-20261210-1125.png",
+    "captureName": "after-audit-viewport-390x844-scale-M-role-admin-zoom-100-20261210-1126.png",
     "sha256": "646cb757858be46c08f779f11c76dbdef5d660109eba6c6354f36529526c486d"
+  },
+  "before-backup-1440x900.png": {
+    "documentClientWidth": 1440,
+    "documentScrollWidth": 1440,
+    "innerHeight": 900,
+    "innerWidth": 1440,
+    "pageMode": null,
+    "scrollX": 0,
+    "scrollY": 0,
+    "gitSha": "3853772a90d264205adce1755e3a2e5bd7603d96",
+    "viewport": {
+      "width": 1440,
+      "height": 900
+    },
+    "metrics": {},
+    "route": "/local-backup",
+    "captureName": "before-backup-viewport-1440x900-scale-M-role-engineer-zoom-100-20261210-1126.png",
+    "sha256": "4a5b13c92478463166278ac51c7f7e72381e87879cc1dae81c5a5af24c945832"
+  },
+  "before-backup-390x844.png": {
+    "documentClientWidth": 390,
+    "documentScrollWidth": 390,
+    "innerHeight": 844,
+    "innerWidth": 390,
+    "pageMode": null,
+    "scrollX": 0,
+    "scrollY": 0,
+    "gitSha": "3853772a90d264205adce1755e3a2e5bd7603d96",
+    "viewport": {
+      "width": 390,
+      "height": 844
+    },
+    "metrics": {},
+    "route": "/local-backup",
+    "captureName": "before-backup-viewport-390x844-scale-M-role-engineer-zoom-100-20261210-1126.png",
+    "sha256": "bbe5e44ed20baeccd7dc9d6a93b21a7f619f65c4a98c321ff5de050db80c0e39"
   },
   "after-backup-1440x900.png": {
     "documentClientWidth": 1440,
@@ -106,7 +142,7 @@
     },
     "metrics": {},
     "route": "/local-backup",
-    "captureName": "after-backup-viewport-1440x900-scale-M-role-engineer-zoom-100-20261210-1124.png",
+    "captureName": "after-backup-viewport-1440x900-scale-M-role-engineer-zoom-100-20261210-1126.png",
     "sha256": "b702198198ab459651109d2844fcf01125bc1e644858bf1864d2f0dbcc930a4c"
   },
   "after-backup-390x844.png": {
@@ -124,7 +160,7 @@
     },
     "metrics": {},
     "route": "/local-backup",
-    "captureName": "after-backup-viewport-390x844-scale-M-role-engineer-zoom-100-20261210-1124.png",
+    "captureName": "after-backup-viewport-390x844-scale-M-role-engineer-zoom-100-20261210-1126.png",
     "sha256": "bbe5e44ed20baeccd7dc9d6a93b21a7f619f65c4a98c321ff5de050db80c0e39"
   },
   "before-report-1440x900.png": {
@@ -207,6 +243,60 @@
     "captureName": "after-report-viewport-390x844-scale-M-role-engineer-zoom-100-20261210-1125.png",
     "sha256": "3261595c77919353ffaa4d9395a3c281f929bfcc1c5583d3c0f3fb3b5ed1894f"
   },
+  "before-conflict-source-1440x900.png": {
+    "documentClientWidth": 1440,
+    "documentScrollWidth": 1440,
+    "innerHeight": 900,
+    "innerWidth": 1440,
+    "pageMode": null,
+    "scrollX": 0,
+    "scrollY": 0,
+    "gitSha": "3853772a90d264205adce1755e3a2e5bd7603d96",
+    "viewport": {
+      "width": 1440,
+      "height": 900
+    },
+    "metrics": {},
+    "route": "/engineer/repair-requests/8802",
+    "captureName": "before-conflict-source-viewport-1440x900-scale-M-role-engineer-zoom-100-20261210-1126.png",
+    "sha256": "ce04e3689f6d625a7ec1a2ace65a192c8e519aa0dbb2798c8a746996161535bb"
+  },
+  "before-conflict-source-390x844.png": {
+    "documentClientWidth": 390,
+    "documentScrollWidth": 390,
+    "innerHeight": 844,
+    "innerWidth": 390,
+    "pageMode": null,
+    "scrollX": 0,
+    "scrollY": 0,
+    "gitSha": "3853772a90d264205adce1755e3a2e5bd7603d96",
+    "viewport": {
+      "width": 390,
+      "height": 844
+    },
+    "metrics": {},
+    "route": "/engineer/repair-requests/8802",
+    "captureName": "before-conflict-source-viewport-390x844-scale-M-role-engineer-zoom-100-20261210-1126.png",
+    "sha256": "e4912cf4aa753207654ddc8c638114eb5f679d1fb49d9ab5dbaa20e73b1d403c"
+  },
+  "after-conflict-source-1440x900.png": {
+    "documentClientWidth": 1440,
+    "documentScrollWidth": 1440,
+    "innerHeight": 900,
+    "innerWidth": 1440,
+    "pageMode": null,
+    "scrollX": 0,
+    "scrollY": 0,
+    "gitSha": "5159a8eb6533bbc1a03f48d10f139a6027502270",
+    "viewport": {
+      "width": 1440,
+      "height": 900
+    },
+    "metrics": {},
+    "route": "/engineer/repair-requests/8802",
+    "captureName": "after-conflict-source-viewport-1440x900-scale-M-role-engineer-zoom-100-20261210-1126.png",
+    "sha256": "b36ff65546c20b7e6aaee764382eec305ae630f7ad5d25a8aa98494f72ad1377"
+  },
   "after-conflict-source-390x844.png": {
     "documentClientWidth": 390,
     "documentScrollWidth": 390,
@@ -222,7 +312,43 @@
     },
     "metrics": {},
     "route": "/engineer/repair-requests/8802",
-    "captureName": "after-conflict-source-viewport-390x844-scale-M-role-engineer-zoom-100-20261210-1125.png",
-    "sha256": "a36fe4892ace61fb7585bbdd4d1f81d792aa072c0c185961c2a40e289f2aabda"
+    "captureName": "after-conflict-source-viewport-390x844-scale-M-role-engineer-zoom-100-20261210-1126.png",
+    "sha256": "76d39fcd31278726871acc68d219a586022c2e26418c14b61736f720bef77478"
+  },
+  "after-conflict-drawer-1440x900.png": {
+    "documentClientWidth": 1440,
+    "documentScrollWidth": 1440,
+    "innerHeight": 900,
+    "innerWidth": 1440,
+    "pageMode": null,
+    "scrollX": 0,
+    "scrollY": 0,
+    "gitSha": "5159a8eb6533bbc1a03f48d10f139a6027502270",
+    "viewport": {
+      "width": 1440,
+      "height": 900
+    },
+    "metrics": {},
+    "route": "/engineer/repair-requests/8802",
+    "captureName": "after-conflict-drawer-viewport-1440x900-scale-M-role-engineer-zoom-100-20261210-1126.png",
+    "sha256": "5d08458c98cf7ab9f6ede055320ebb541102d5543a658777f5a6ee8765bea810"
+  },
+  "after-conflict-drawer-390x844.png": {
+    "documentClientWidth": 390,
+    "documentScrollWidth": 390,
+    "innerHeight": 844,
+    "innerWidth": 390,
+    "pageMode": null,
+    "scrollX": 0,
+    "scrollY": 0,
+    "gitSha": "5159a8eb6533bbc1a03f48d10f139a6027502270",
+    "viewport": {
+      "width": 390,
+      "height": 844
+    },
+    "metrics": {},
+    "route": "/engineer/repair-requests/8802",
+    "captureName": "after-conflict-drawer-viewport-390x844-scale-M-role-engineer-zoom-100-20261210-1126.png",
+    "sha256": "7b41d2af82d428160c7ce6e08035256bbc964c523c794ba4c72786d4c9e39673"
   }
 }
