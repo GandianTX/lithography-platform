@@ -1,0 +1,287 @@
+{
+  "record-detail-confirmed-1440x900.png": {
+    "documentClientWidth": 1440,
+    "documentScrollWidth": 1440,
+    "innerHeight": 900,
+    "innerWidth": 1440,
+    "pageMode": null,
+    "scrollX": 0,
+    "scrollY": 0,
+    "fileName": "after-rq51-record-detail-confirmed-viewport-1440x900-scale-M-role-engineer-zoom-100-20261210-1200.png",
+    "gitSha": "81ea2135552c822a069089af6e21b92e1a4e595b",
+    "viewport": {
+      "width": 1440,
+      "height": 900
+    },
+    "metrics": {
+      "readAgain": true
+    },
+    "route": "/engineer/records/960001",
+    "sha256": "72e8a8f3d40f1287c48fed9c007c4db1a981e5366b037b590f4212c6a191dcdf"
+  },
+  "record-detail-confirmed-390x844.png": {
+    "documentClientWidth": 390,
+    "documentScrollWidth": 390,
+    "innerHeight": 844,
+    "innerWidth": 390,
+    "pageMode": null,
+    "scrollX": 0,
+    "scrollY": 0,
+    "fileName": "after-rq51-record-detail-confirmed-viewport-390x844-scale-M-role-engineer-zoom-100-20261210-1200.png",
+    "gitSha": "81ea2135552c822a069089af6e21b92e1a4e595b",
+    "viewport": {
+      "width": 390,
+      "height": 844
+    },
+    "metrics": {
+      "readAgain": true
+    },
+    "route": "/engineer/records/960001",
+    "sha256": "0a0e2cc715a057a57a59eb9c5692fd77b52d5192a1557453dbd65278fe22971f"
+  },
+  "record-detail-pending-1440x900.png": {
+    "documentClientWidth": 1440,
+    "documentScrollWidth": 1440,
+    "innerHeight": 900,
+    "innerWidth": 1440,
+    "pageMode": null,
+    "scrollX": 0,
+    "scrollY": 0,
+    "fileName": "after-rq51-record-detail-pending-viewport-1440x900-scale-M-role-engineer-zoom-100-20261210-1200.png",
+    "gitSha": "81ea2135552c822a069089af6e21b92e1a4e595b",
+    "viewport": {
+      "width": 1440,
+      "height": 900
+    },
+    "metrics": {},
+    "route": "/engineer/records/960001",
+    "sha256": "c5d657f56ea01dd11ff1fcae1ddedbf30e03aa0f84630421785dad7a1306b3cf"
+  },
+  "record-detail-pending-390x844.png": {
+    "documentClientWidth": 390,
+    "documentScrollWidth": 390,
+    "innerHeight": 844,
+    "innerWidth": 390,
+    "pageMode": null,
+    "scrollX": 0,
+    "scrollY": 0,
+    "fileName": "after-rq51-record-detail-pending-viewport-390x844-scale-M-role-engineer-zoom-100-20261210-1200.png",
+    "gitSha": "81ea2135552c822a069089af6e21b92e1a4e595b",
+    "viewport": {
+      "width": 390,
+      "height": 844
+    },
+    "metrics": {},
+    "route": "/engineer/records/960001",
+    "sha256": "3f85932dcdb9f836727919656b1df46184faad8410d81740d0ed24b3a15a14b2"
+  },
+  "records-confirmed-1440x900.png": {
+    "documentClientWidth": 1440,
+    "documentScrollWidth": 1440,
+    "innerHeight": 900,
+    "innerWidth": 1440,
+    "pageMode": null,
+    "scrollX": 0,
+    "scrollY": 0,
+    "fileName": "after-rq51-records-confirmed-viewport-1440x900-scale-M-role-engineer-zoom-100-20261210-1200.png",
+    "gitSha": "81ea2135552c822a069089af6e21b92e1a4e595b",
+    "viewport": {
+      "width": 1440,
+      "height": 900
+    },
+    "metrics": {
+      "readAgain": true
+    },
+    "route": "/engineer/records",
+    "sha256": "1791b80dc7497bc8a3703bb49ae3e1693c5744f84348243eaa395905d07834a5"
+  },
+  "records-confirmed-390x844.png": {
+    "documentClientWidth": 390,
+    "documentScrollWidth": 390,
+    "innerHeight": 844,
+    "innerWidth": 390,
+    "pageMode": null,
+    "scrollX": 0,
+    "scrollY": 0,
+    "fileName": "after-rq51-records-confirmed-viewport-390x844-scale-M-role-engineer-zoom-100-20261210-1200.png",
+    "gitSha": "81ea2135552c822a069089af6e21b92e1a4e595b",
+    "viewport": {
+      "width": 390,
+      "height": 844
+    },
+    "metrics": {
+      "readAgain": true
+    },
+    "route": "/engineer/records",
+    "sha256": "19a81d2dfd7ca626cab5a25e5e3a723b6337da8981db31eb33aa0b3599eb7725"
+  },
+  "records-pending-1440x900.png": {
+    "documentClientWidth": 1440,
+    "documentScrollWidth": 1440,
+    "innerHeight": 900,
+    "innerWidth": 1440,
+    "pageMode": null,
+    "scrollX": 0,
+    "scrollY": 0,
+    "fileName": "after-rq51-records-pending-viewport-1440x900-scale-M-role-engineer-zoom-100-20261210-1200.png",
+    "gitSha": "81ea2135552c822a069089af6e21b92e1a4e595b",
+    "viewport": {
+      "width": 1440,
+      "height": 900
+    },
+    "metrics": {},
+    "route": "/engineer/records",
+    "sha256": "103b3924376dde18cdb9510c570ac8175d8bbfa551d738323770643b082d1740"
+  },
+  "records-pending-390x844.png": {
+    "documentClientWidth": 390,
+    "documentScrollWidth": 390,
+    "innerHeight": 844,
+    "innerWidth": 390,
+    "pageMode": null,
+    "scrollX": 0,
+    "scrollY": 0,
+    "fileName": "after-rq51-records-pending-viewport-390x844-scale-M-role-engineer-zoom-100-20261210-1200.png",
+    "gitSha": "81ea2135552c822a069089af6e21b92e1a4e595b",
+    "viewport": {
+      "width": 390,
+      "height": 844
+    },
+    "metrics": {},
+    "route": "/engineer/records",
+    "sha256": "220d081f757a8505254326bbe6ee88428e4b3885a0be8ebb952231baf6b56ea0"
+  },
+  "request-confirmed-1440x900.png": {
+    "documentClientWidth": 1440,
+    "documentScrollWidth": 1440,
+    "innerHeight": 900,
+    "innerWidth": 1440,
+    "pageMode": null,
+    "scrollX": 0,
+    "scrollY": 0,
+    "fileName": "after-rq51-request-confirmed-viewport-1440x900-scale-M-role-engineer-zoom-100-20261210-1200.png",
+    "gitSha": "81ea2135552c822a069089af6e21b92e1a4e595b",
+    "viewport": {
+      "width": 1440,
+      "height": 900
+    },
+    "metrics": {
+      "readAgain": true
+    },
+    "route": "/engineer/repair-requests/8802",
+    "sha256": "ce04e3689f6d625a7ec1a2ace65a192c8e519aa0dbb2798c8a746996161535bb"
+  },
+  "request-confirmed-390x844.png": {
+    "documentClientWidth": 390,
+    "documentScrollWidth": 390,
+    "innerHeight": 844,
+    "innerWidth": 390,
+    "pageMode": null,
+    "scrollX": 0,
+    "scrollY": 0,
+    "fileName": "after-rq51-request-confirmed-viewport-390x844-scale-M-role-engineer-zoom-100-20261210-1200.png",
+    "gitSha": "81ea2135552c822a069089af6e21b92e1a4e595b",
+    "viewport": {
+      "width": 390,
+      "height": 844
+    },
+    "metrics": {
+      "readAgain": true
+    },
+    "route": "/engineer/repair-requests/8802",
+    "sha256": "418960bd3ba7e549386cd8d1372a52379424ae5cc7ed5f4bef2773c7a9ef5805"
+  },
+  "request-drawer-1440x900.png": {
+    "documentClientWidth": 1440,
+    "documentScrollWidth": 1440,
+    "innerHeight": 900,
+    "innerWidth": 1440,
+    "pageMode": null,
+    "scrollX": 0,
+    "scrollY": 0,
+    "fileName": "after-rq51-request-drawer-viewport-1440x900-scale-M-role-engineer-zoom-100-20261210-1200.png",
+    "gitSha": "81ea2135552c822a069089af6e21b92e1a4e595b",
+    "viewport": {
+      "width": 1440,
+      "height": 900
+    },
+    "metrics": {},
+    "route": "/engineer/repair-requests/8802",
+    "sha256": "e828a687d3f1d7a94f4a10559c9252a166a5b07e62727d55fc0894a7f7980678"
+  },
+  "request-drawer-390x844.png": {
+    "documentClientWidth": 390,
+    "documentScrollWidth": 390,
+    "innerHeight": 844,
+    "innerWidth": 390,
+    "pageMode": null,
+    "scrollX": 0,
+    "scrollY": 0,
+    "fileName": "after-rq51-request-drawer-viewport-390x844-scale-M-role-engineer-zoom-100-20261210-1200.png",
+    "gitSha": "81ea2135552c822a069089af6e21b92e1a4e595b",
+    "viewport": {
+      "width": 390,
+      "height": 844
+    },
+    "metrics": {},
+    "route": "/engineer/repair-requests/8802",
+    "sha256": "d54999f5597bf3a6caf1ef7e46210f78001caa73449ecd7af206a25798f3d93a"
+  },
+  "request-pending-1440x900.png": {
+    "documentClientWidth": 1440,
+    "documentScrollWidth": 1440,
+    "innerHeight": 900,
+    "innerWidth": 1440,
+    "pageMode": null,
+    "scrollX": 0,
+    "scrollY": 0,
+    "fileName": "after-rq51-request-pending-viewport-1440x900-scale-M-role-engineer-zoom-100-20261210-1200.png",
+    "gitSha": "81ea2135552c822a069089af6e21b92e1a4e595b",
+    "viewport": {
+      "width": 1440,
+      "height": 900
+    },
+    "metrics": {},
+    "route": "/engineer/repair-requests/8802",
+    "sha256": "b36ff65546c20b7e6aaee764382eec305ae630f7ad5d25a8aa98494f72ad1377"
+  },
+  "request-pending-390x844.png": {
+    "documentClientWidth": 390,
+    "documentScrollWidth": 390,
+    "innerHeight": 844,
+    "innerWidth": 390,
+    "pageMode": null,
+    "scrollX": 0,
+    "scrollY": 0,
+    "fileName": "after-rq51-request-pending-viewport-390x844-scale-M-role-engineer-zoom-100-20261210-1200.png",
+    "gitSha": "81ea2135552c822a069089af6e21b92e1a4e595b",
+    "viewport": {
+      "width": 390,
+      "height": 844
+    },
+    "metrics": {},
+    "route": "/engineer/repair-requests/8802",
+    "sha256": "76d39fcd31278726871acc68d219a586022c2e26418c14b61736f720bef77478"
+  },
+  "request-truncated-390x844.png": {
+    "documentClientWidth": 390,
+    "documentScrollWidth": 390,
+    "innerHeight": 844,
+    "innerWidth": 390,
+    "pageMode": null,
+    "scrollX": 0,
+    "scrollY": 0,
+    "fileName": "after-rq51-request-truncated-viewport-390x844-scale-M-role-engineer-zoom-100-20261210-1200.png",
+    "gitSha": "81ea2135552c822a069089af6e21b92e1a4e595b",
+    "viewport": {
+      "width": 390,
+      "height": 844
+    },
+    "metrics": {
+      "truncated": true,
+      "total": 1
+    },
+    "route": "/engineer/repair-requests/8802",
+    "sha256": "418960bd3ba7e549386cd8d1372a52379424ae5cc7ed5f4bef2773c7a9ef5805"
+  }
+}
