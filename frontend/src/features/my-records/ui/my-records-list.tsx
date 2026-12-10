@@ -165,9 +165,11 @@ export function MyRecordsList({
         <MyRecordSyncStatusBadge
           view={record.syncStatus}
           conflictAction={
-            record.syncStatus?.conflictId
-              ? onOpenConflict?.(record.syncStatus.conflictId, reload)
-              : undefined
+            record.syncStatus?.conflictId && onOpenConflict ? (
+              <span onClick={(event) => event.stopPropagation()}>
+                {onOpenConflict(record.syncStatus.conflictId, reload)}
+              </span>
+            ) : undefined
           }
         />
       ),
