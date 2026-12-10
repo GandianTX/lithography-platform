@@ -578,35 +578,6 @@ export class AccountService {
     );
   }
 
-  /**
-   * 更新用户 accessGroup 并同步 metaDigest
-   */
-  async updateUserInfoAccessGroup(params: {
-    accountId: number;
-    accessGroup: IdentityTypeEnum[];
-    transactionContext: PersistenceTransactionContext;
-  }): Promise<{ isUpdated: boolean }> {
-    const { accountId, accessGroup, transactionContext } = params;
-    const repository = this.getUserInfoRepository(transactionContext);
-    const userInfo = await repository.findOne({ where: { accountId } });
-    if (!userInfo) {
-      throw new DomainError(ACCOUNT_ERROR.USER_INFO_NOT_FOUND, '用户信息不存在');
-    }
-
-    const current = userInfo.accessGroup ?? [];
-    const isSame =
-      current.length === accessGroup.length && current.every((v, i) => v === accessGroup[i]);
-    if (isSame) {
-      return { isUpdated: false };
-    }
-
-    userInfo.accessGroup = accessGroup;
-    userInfo.metaDigest = accessGroup;
-    userInfo.updatedAt = new Date();
-    await repository.save(userInfo);
-    return { isUpdated: true };
-  }
-
   // =========================================================
   // 密码工具（原样保留）
   // =========================================================
