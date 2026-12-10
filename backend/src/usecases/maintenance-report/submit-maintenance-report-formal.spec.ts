@@ -2161,12 +2161,76 @@ describe('历史报告首提暂存原件恢复', () => {
   it('未落库且本人旧原件已回收：不给报告或资料写入机会', async () => {
     const { usecase, writeService, referenceDocumentService, storedFileService, queryService } =
       makeUsecase({ storedFileService: makeStoredFileService(failedRow) });
-    await expect(usecase.confirmFirstHistoricalReport(originalCommand)).resolves.toBeNull();
+    await expect(usecase.confirmHistoricalReport(originalCommand)).resolves.toBeNull();
     expect(storedFileService.lockForBinding.mock.invocationCallOrder[0]).toBeLessThan(
       queryService.findBySubmissionKey.mock.invocationCallOrder[0],
     );
     expect(writeService.insertReport).not.toHaveBeenCalled();
     expect(referenceDocumentService.insertDocument).not.toHaveBeenCalled();
+  });
+
+  it('已有草稿的替换件失效后只解除原请求，不改原绑定、草稿或版本', async () => {
+    const storedFileService = {
+      ...makeStoredFileService(failedRow),
+      unbindIfBoundTo: jest.fn(),
+    };
+    const writeService = {
+      ...makeWriteService(),
+      retireAttachment: jest.fn(),
+    };
+    const { usecase, referenceDocumentService } = makeUsecase({ storedFileService, writeService });
+    await expect(
+      usecase.confirmHistoricalReport({
+        ...originalCommand,
+        reportId: REPORT_ID,
+      }),
+    ).resolves.toBeNull();
+    expect(writeService.lockReportForWrite.mock.invocationCallOrder[0]).toBeLessThan(
+      storedFileService.lockForBinding.mock.invocationCallOrder[0],
+    );
+    expect(writeService.updateDraft).not.toHaveBeenCalled();
+    expect(writeService.retireAttachment).not.toHaveBeenCalled();
+    expect(storedFileService.unbindIfBoundTo).not.toHaveBeenCalled();
+    expect(storedFileService.bindIfTemporary).not.toHaveBeenCalled();
+    expect(writeService.insertVersion).not.toHaveBeenCalled();
+    expect(referenceDocumentService.insertDocument).not.toHaveBeenCalled();
+  });
+
+  it('已有草稿的本人回执优先，非作者不能用原件失效解除', async () => {
+    const writeService = makeWriteService();
+    const storedFileService = makeStoredFileService(failedRow);
+    const { usecase } = makeUsecase({ writeService, storedFileService });
+    const command = { ...originalCommand, reportId: REPORT_ID };
+    writeService.lockReportForWrite.mockResolvedValueOnce(
+      makeReport({
+        maintenanceEngineerAccountId: ACCOUNT_ID + 1,
+      }),
+    );
+    await expect(usecase.confirmHistoricalReport(command)).rejects.toMatchObject({
+      code: MAINTENANCE_REPORT_ERROR.NOT_FOUND,
+    });
+    expect(storedFileService.lockForBinding).not.toHaveBeenCalled();
+
+    writeService.lockReportForWrite.mockResolvedValueOnce(
+      makeReport({
+        status: 'SUBMITTED',
+        currentVersionNo: 1,
+        submissionRequestId: REQUEST_ID,
+        submissionPayloadHash: digestOf(
+          command.draft,
+          MaintenanceReportSourceType.HISTORICAL_CASE,
+          null,
+          FILE_ID,
+        ),
+      }),
+    );
+    await expect(usecase.confirmHistoricalReport(command)).resolves.toMatchObject({
+      reportId: REPORT_ID,
+      versionId: VERSION_ID,
+      referenceDocumentId: DOCUMENT_ID,
+    });
+    expect(storedFileService.lockForBinding).not.toHaveBeenCalled();
+    expect(writeService.insertVersion).not.toHaveBeenCalled();
   });
 
   it.each([
@@ -2180,9 +2244,7 @@ describe('历史报告首提暂存原件恢复', () => {
     const { usecase, referenceDocumentService } = makeUsecase({
       storedFileService: makeStoredFileService(file),
     });
-    await expect(usecase.confirmFirstHistoricalReport(originalCommand)).rejects.toBeInstanceOf(
-      Error,
-    );
+    await expect(usecase.confirmHistoricalReport(originalCommand)).rejects.toBeInstanceOf(Error);
     expect(referenceDocumentService.insertDocument).not.toHaveBeenCalled();
   });
 
@@ -2205,9 +2267,7 @@ describe('历史报告首提暂存原件恢复', () => {
         ),
       },
     });
-    await expect(retry.usecase.confirmFirstHistoricalReport(originalCommand)).resolves.toEqual(
-      first,
-    );
+    await expect(retry.usecase.confirmHistoricalReport(originalCommand)).resolves.toEqual(first);
     expect(retry.writeService.insertReport).not.toHaveBeenCalled();
   });
 });
@@ -2253,7 +2313,7 @@ describe('SubmitMaintenanceReportFormalUsecase 工单总结幂等与 AI 评价�
         return Promise.resolve();
       },
     );
-    await expect(usecase.confirmFirstWorkOrderSummary(command)).resolves.toBeNull();
+    await expect(usecase.confirmWorkOrderSummary(command)).resolves.toBeNull();
     expect(writeService.retireFirstSummarySubmission).toHaveBeenCalledWith(
       {
         repairRequestId: REPAIR_REQUEST_ID,
@@ -2270,7 +2330,7 @@ describe('SubmitMaintenanceReportFormalUsecase 工单总结幂等与 AI 评价�
     await expect(usecase.execute(command)).rejects.toMatchObject({
       code: MAINTENANCE_REPORT_ERROR.SUBMISSION_VERSION_CONFLICT,
     });
-    await expect(usecase.confirmFirstWorkOrderSummary(command)).resolves.toBeNull();
+    await expect(usecase.confirmWorkOrderSummary(command)).resolves.toBeNull();
     expect(writeService.retireFirstSummarySubmission).toHaveBeenCalledTimes(1);
     expect(writeService.insertReport).not.toHaveBeenCalled();
 
@@ -2284,6 +2344,38 @@ describe('SubmitMaintenanceReportFormalUsecase 工单总结幂等与 AI 评价�
     expect(referenceDocumentService.insertDocument).toHaveBeenCalledTimes(1);
   });
 
+  it('已有工单总结草稿版本没变也可封存旧来源；回滚来源不恢复旧标识', async () => {
+    const maintenanceQueryService = makeMaintenanceQueryService();
+    const baseRecord = await maintenanceQueryService.findRecord();
+    maintenanceQueryService.findRecord.mockResolvedValue({
+      ...baseRecord,
+      supplementaryNote: '变更后',
+    });
+    const { usecase, writeService } = makeUsecase({
+      maintenanceQueryService,
+      queryService: makeQueryService(makeSummaryDetail()),
+    });
+    writeService.readRepairRequestWriteContext.mockResolvedValue(closedWorkOrderContext);
+    writeService.lockReportForWrite.mockResolvedValue(
+      makeReport({
+        sourceType: 'WORK_ORDER_SUMMARY',
+        repairRequestId: REPAIR_REQUEST_ID,
+        currentVersionNo: 0,
+      }),
+    );
+    const original = await directSubmitCommand({ reportId: REPORT_ID, expectedVersionNo: 0 });
+    await expect(usecase.confirmWorkOrderSummary(original)).resolves.toBeNull();
+    expect(writeService.retireFirstSummarySubmission).toHaveBeenCalledTimes(1);
+    expect(writeService.updateDraft).not.toHaveBeenCalled();
+    expect(writeService.insertVersion).not.toHaveBeenCalled();
+    maintenanceQueryService.findRecord.mockResolvedValue(baseRecord);
+    writeService.isFirstSummarySubmissionRetired.mockResolvedValue(true);
+    await expect(usecase.execute(original)).rejects.toMatchObject({
+      code: MAINTENANCE_REPORT_ERROR.SUBMISSION_VERSION_CONFLICT,
+    });
+    expect(writeService.insertVersion).not.toHaveBeenCalled();
+  });
+
   it('封存失败就不返回可清除凭据', async () => {
     const { usecase, writeService } = makeUsecase();
     writeService.readRepairRequestWriteContext.mockResolvedValue(closedWorkOrderContext);
@@ -2291,7 +2383,7 @@ describe('SubmitMaintenanceReportFormalUsecase 工单总结幂等与 AI 评价�
       new Error('write did not commit'),
     );
     await expect(
-      usecase.confirmFirstWorkOrderSummary(
+      usecase.confirmWorkOrderSummary(
         await directSubmitCommand({ sourceConfirmation: 'f'.repeat(64) }),
       ),
     ).rejects.toThrow('write did not commit');
@@ -2382,7 +2474,7 @@ describe('SubmitMaintenanceReportFormalUsecase 工单总结幂等与 AI 评价�
     });
     retry.writeService.readRepairRequestWriteContext.mockResolvedValue(closedWorkOrderContext);
 
-    const result = await retry.usecase.confirmFirstWorkOrderSummary(await directSubmitCommand());
+    const result = await retry.usecase.confirmWorkOrderSummary(await directSubmitCommand());
 
     expect(result).toMatchObject({
       reportId: REPORT_ID,

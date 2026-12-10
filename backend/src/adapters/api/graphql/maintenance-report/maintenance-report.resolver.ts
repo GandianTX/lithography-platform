@@ -54,7 +54,7 @@ import {
   MaintenanceReportDraftResultDTO,
   MaintenanceReportExportResultDTO,
   MaintenanceReportSubmitResultDTO,
-  WorkOrderSummaryFirstSubmissionConfirmationDTO,
+  MaintenanceReportSubmissionConfirmationDTO,
   MaintenanceReportPageDTO,
   MaintenanceReportDTO,
   MyWorkOrderSummaryDTO,
@@ -217,15 +217,15 @@ export class MaintenanceReportResolver {
 
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles(IdentityTypeEnum.ENGINEER)
-  @Mutation(() => WorkOrderSummaryFirstSubmissionConfirmationDTO, {
-    description: '按原请求确认无草稿工单总结首提的回执或永久失效状态',
+  @Mutation(() => MaintenanceReportSubmissionConfirmationDTO, {
+    description: '按原请求确认工单总结提交的回执或永久失效状态',
   })
   @ValidateInput()
-  async confirmFirstWorkOrderSummarySubmission(
+  async confirmWorkOrderSummarySubmission(
     @Args('input') input: SubmitMaintenanceReportInput,
     @currentUser() user: JwtPayload,
-  ): Promise<WorkOrderSummaryFirstSubmissionConfirmationDTO> {
-    const result = await this.submitMaintenanceReportFormalUsecase.confirmFirstWorkOrderSummary(
+  ): Promise<MaintenanceReportSubmissionConfirmationDTO> {
+    const result = await this.submitMaintenanceReportFormalUsecase.confirmWorkOrderSummary(
       this.formalSubmissionCommand(input, user),
     );
     return {
@@ -237,15 +237,15 @@ export class MaintenanceReportResolver {
 
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles(IdentityTypeEnum.ENGINEER)
-  @Mutation(() => WorkOrderSummaryFirstSubmissionConfirmationDTO, {
-    description: '按原请求确认带暂存原件的历史报告首提回执或永久失效状态',
+  @Mutation(() => MaintenanceReportSubmissionConfirmationDTO, {
+    description: '按原请求确认带暂存原件的历史报告回执或永久失效状态',
   })
   @ValidateInput()
-  async confirmFirstHistoricalReportSubmission(
+  async confirmHistoricalReportSubmission(
     @Args('input') input: SubmitMaintenanceReportInput,
     @currentUser() user: JwtPayload,
-  ): Promise<WorkOrderSummaryFirstSubmissionConfirmationDTO> {
-    const result = await this.submitMaintenanceReportFormalUsecase.confirmFirstHistoricalReport(
+  ): Promise<MaintenanceReportSubmissionConfirmationDTO> {
+    const result = await this.submitMaintenanceReportFormalUsecase.confirmHistoricalReport(
       this.formalSubmissionCommand(input, user),
     );
     return {

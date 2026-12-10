@@ -18,8 +18,8 @@ const { submit, confirmSummary, confirmHistorical } = vi.hoisted(() => ({
 }));
 vi.mock('../infrastructure/maintenance-report-adapter', () => ({
   submitMaintenanceReport: submit,
-  confirmFirstWorkOrderSummarySubmission: confirmSummary,
-  confirmFirstHistoricalReportSubmission: confirmHistorical,
+  confirmWorkOrderSummarySubmission: confirmSummary,
+  confirmHistoricalReportSubmission: confirmHistorical,
 }));
 
 const scope = { accountId: 25, organizationId: 3 };
@@ -91,7 +91,7 @@ describe('R051 未确认提交', () => {
 it.each(['verified', 'generic', 'forbidden', 'timeout'] as const)(
   '重试 %s 时只消费已证明失效的原请求',
   async (kind) => {
-    const draft = { ...original, reportId: 5, expectedVersionNo: 1 };
+    const draft = { ...original, reportId: 5, expectedVersionNo: 1, attachment: undefined };
     submit.mockRejectedValueOnce(new Error('response dropped'));
     await expect(submitReportWithConfirmation(draft, scope)).rejects.toThrow();
     const error =
@@ -250,4 +250,42 @@ it('兼容实际首提的版本 0；已失效的历史报告可换文件与标�
   await expect(submitReportWithConfirmation(fresh, scope)).resolves.toMatchObject({ reportId: 31 });
   expect(submit).toHaveBeenCalledTimes(2);
   expect(submit).toHaveBeenLastCalledWith(fresh);
+});
+
+it.each([
+  { sourceType: 'HISTORICAL_CASE' as const, repairRequestId: null, sourceConfirmation: undefined },
+  {
+    sourceType: 'WORK_ORDER_SUMMARY' as const,
+    repairRequestId: 7,
+    sourceConfirmation: 'a'.repeat(64),
+  },
+])('已有草稿的显式确认与范围校验保持一致：$sourceType', async (target) => {
+  const historical = target.sourceType === 'HISTORICAL_CASE';
+  const command = {
+    ...original,
+    ...target,
+    reportId: 15,
+    expectedVersionNo: 0,
+    attachment: historical ? original.attachment : undefined,
+  };
+  const confirm = historical ? confirmHistorical : confirmSummary;
+  submit.mockRejectedValueOnce(new Error('response lost'));
+  await expect(submitReportWithConfirmation(command, scope)).rejects.toThrow('response lost');
+  confirm.mockResolvedValueOnce({
+    submissionRequestId: 'different',
+    retired: true,
+    submission: null,
+  });
+  await expect(retryPendingReportSubmit(command, scope)).rejects.toThrow();
+  expect(hasPendingReportSubmit(command, scope)).toBe(true);
+  confirm.mockResolvedValueOnce({
+    submissionRequestId: command.submissionRequestId,
+    retired: true,
+    submission: null,
+  });
+  await expect(retryPendingReportSubmit(command, scope)).rejects.toMatchObject({
+    expiredAttachmentFileId: historical ? original.attachment.fileId : undefined,
+  });
+  expect(confirm).toHaveBeenLastCalledWith(command);
+  expect(hasPendingReportSubmit(command, scope)).toBe(false);
 });

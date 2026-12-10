@@ -5,8 +5,8 @@ import { createContext } from 'react';
 import { readGraphQLErrorDetail } from '@/shared/graphql';
 
 import {
-  confirmFirstHistoricalReportSubmission,
-  confirmFirstWorkOrderSummarySubmission,
+  confirmHistoricalReportSubmission,
+  confirmWorkOrderSummarySubmission,
   submitMaintenanceReport,
 } from '../infrastructure/maintenance-report-adapter';
 
@@ -96,22 +96,23 @@ function send(key: string, entry: JournalEntry, first: boolean, scope: ReportSub
   const promise = (async () => {
     try {
       const input = entry.input;
-      const canConfirmFirst = !first && input.reportId == null;
       const historicalFileId =
         input.sourceType === 'HISTORICAL_CASE' &&
         input.repairRequestId == null &&
-        (input.expectedVersionNo == null || input.expectedVersionNo === 0)
+        (input.reportId != null || input.expectedVersionNo == null || input.expectedVersionNo === 0)
           ? input.attachment?.fileId
           : undefined;
-      const confirmation = !canConfirmFirst
+      const confirmSummary =
+        input.sourceType === 'WORK_ORDER_SUMMARY' &&
+        input.repairRequestId != null &&
+        typeof input.sourceConfirmation === 'string' &&
+        (input.reportId != null || input.expectedVersionNo == null);
+      const confirmation = first
         ? null
         : historicalFileId
-          ? confirmFirstHistoricalReportSubmission
-          : input.sourceType === 'WORK_ORDER_SUMMARY' &&
-              input.expectedVersionNo == null &&
-              input.repairRequestId != null &&
-              typeof input.sourceConfirmation === 'string'
-            ? confirmFirstWorkOrderSummarySubmission
+          ? confirmHistoricalReportSubmission
+          : confirmSummary
+            ? confirmWorkOrderSummarySubmission
             : null;
       if (confirmation !== null) {
         const outcome = await confirmation(input);

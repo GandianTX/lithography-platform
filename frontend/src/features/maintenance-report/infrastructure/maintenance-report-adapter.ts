@@ -108,9 +108,9 @@ const SUBMIT_MUTATION = `
   }
 `;
 
-const CONFIRM_FIRST_WORK_ORDER_SUMMARY_MUTATION = `
-  mutation ConfirmFirstWorkOrderSummarySubmission($input: SubmitMaintenanceReportInput!) {
-    confirmFirstWorkOrderSummarySubmission(input: $input) {
+const CONFIRM_WORK_ORDER_SUMMARY_MUTATION = `
+  mutation ConfirmWorkOrderSummarySubmission($input: SubmitMaintenanceReportInput!) {
+    confirmWorkOrderSummarySubmission(input: $input) {
       submissionRequestId
       retired
       submission { ${SUBMIT_RESULT_FIELDS} }
@@ -118,9 +118,9 @@ const CONFIRM_FIRST_WORK_ORDER_SUMMARY_MUTATION = `
   }
 `;
 
-const CONFIRM_FIRST_HISTORICAL_REPORT_MUTATION = `
-  mutation ConfirmFirstHistoricalReportSubmission($input: SubmitMaintenanceReportInput!) {
-    confirmFirstHistoricalReportSubmission(input: $input) {
+const CONFIRM_HISTORICAL_REPORT_MUTATION = `
+  mutation ConfirmHistoricalReportSubmission($input: SubmitMaintenanceReportInput!) {
+    confirmHistoricalReportSubmission(input: $input) {
       submissionRequestId
       retired
       submission { ${SUBMIT_RESULT_FIELDS} }
@@ -404,36 +404,32 @@ export async function submitMaintenanceReport(
   return data.submitMaintenanceReport;
 }
 
-export async function confirmFirstWorkOrderSummarySubmission(
-  params: SubmitMaintenanceReportParams,
-) {
+export async function confirmWorkOrderSummarySubmission(params: SubmitMaintenanceReportParams) {
   const data = await executeGraphQL<
     {
-      confirmFirstWorkOrderSummarySubmission: {
+      confirmWorkOrderSummarySubmission: {
         submissionRequestId: string;
         retired: boolean;
         submission: MaintenanceReportSubmitResult | null;
       };
     },
     { input: Record<string, unknown> }
-  >(CONFIRM_FIRST_WORK_ORDER_SUMMARY_MUTATION, { input: toReportSubmissionInput(params) });
-  return data.confirmFirstWorkOrderSummarySubmission;
+  >(CONFIRM_WORK_ORDER_SUMMARY_MUTATION, { input: toReportSubmissionInput(params) });
+  return data.confirmWorkOrderSummarySubmission;
 }
 
-export async function confirmFirstHistoricalReportSubmission(
-  params: SubmitMaintenanceReportParams,
-) {
+export async function confirmHistoricalReportSubmission(params: SubmitMaintenanceReportParams) {
   const data = await executeGraphQL<
     {
-      confirmFirstHistoricalReportSubmission: {
+      confirmHistoricalReportSubmission: {
         submissionRequestId: string;
         retired: boolean;
         submission: MaintenanceReportSubmitResult | null;
       };
     },
     { input: Record<string, unknown> }
-  >(CONFIRM_FIRST_HISTORICAL_REPORT_MUTATION, { input: toReportSubmissionInput(params) });
-  return data.confirmFirstHistoricalReportSubmission;
+  >(CONFIRM_HISTORICAL_REPORT_MUTATION, { input: toReportSubmissionInput(params) });
+  return data.confirmHistoricalReportSubmission;
 }
 
 export async function fetchMyMaintenanceReport(reportId: number): Promise<MaintenanceReportDetail> {
