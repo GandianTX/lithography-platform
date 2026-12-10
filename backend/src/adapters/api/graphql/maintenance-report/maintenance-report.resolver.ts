@@ -54,6 +54,7 @@ import {
   MaintenanceReportDraftResultDTO,
   MaintenanceReportExportResultDTO,
   MaintenanceReportSubmitResultDTO,
+  MaintenanceReportSubmissionConfirmationDTO,
   MaintenanceReportPageDTO,
   MaintenanceReportDTO,
   MyWorkOrderSummaryDTO,
@@ -208,7 +209,54 @@ export class MaintenanceReportResolver {
     @Args('input') input: SubmitMaintenanceReportInput,
     @currentUser() user: JwtPayload,
   ): Promise<MaintenanceReportSubmitResultDTO> {
-    const result = await this.submitMaintenanceReportFormalUsecase.execute({
+    const result = await this.submitMaintenanceReportFormalUsecase.execute(
+      this.formalSubmissionCommand(input, user),
+    );
+    return this.formalSubmissionResult(result);
+  }
+
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(IdentityTypeEnum.ENGINEER)
+  @Mutation(() => MaintenanceReportSubmissionConfirmationDTO, {
+    description: '按原请求确认工单总结提交的回执或永久失效状态',
+  })
+  @ValidateInput()
+  async confirmWorkOrderSummarySubmission(
+    @Args('input') input: SubmitMaintenanceReportInput,
+    @currentUser() user: JwtPayload,
+  ): Promise<MaintenanceReportSubmissionConfirmationDTO> {
+    const result = await this.submitMaintenanceReportFormalUsecase.confirmWorkOrderSummary(
+      this.formalSubmissionCommand(input, user),
+    );
+    return {
+      submissionRequestId: input.submissionRequestId,
+      retired: result === null,
+      submission: result === null ? null : this.formalSubmissionResult(result),
+    };
+  }
+
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(IdentityTypeEnum.ENGINEER)
+  @Mutation(() => MaintenanceReportSubmissionConfirmationDTO, {
+    description: '按原请求确认带暂存原件的历史报告回执或永久失效状态',
+  })
+  @ValidateInput()
+  async confirmHistoricalReportSubmission(
+    @Args('input') input: SubmitMaintenanceReportInput,
+    @currentUser() user: JwtPayload,
+  ): Promise<MaintenanceReportSubmissionConfirmationDTO> {
+    const result = await this.submitMaintenanceReportFormalUsecase.confirmHistoricalReport(
+      this.formalSubmissionCommand(input, user),
+    );
+    return {
+      submissionRequestId: input.submissionRequestId,
+      retired: result === null,
+      submission: result === null ? null : this.formalSubmissionResult(result),
+    };
+  }
+
+  private formalSubmissionCommand(input: SubmitMaintenanceReportInput, user: JwtPayload) {
+    return {
       session: mapJwtToUsecaseSession(user),
       sourceType: input.sourceType,
       repairRequestId: input.repairRequestId ?? null,
@@ -218,7 +266,12 @@ export class MaintenanceReportResolver {
       sourceConfirmation: input.sourceConfirmation ?? null,
       draft: toDraftUsecaseInput(input.draft),
       attachment: toStagedAttachmentUsecaseInput(input.attachment),
-    });
+    };
+  }
+
+  private formalSubmissionResult(
+    result: Awaited<ReturnType<SubmitMaintenanceReportFormalUsecase['execute']>>,
+  ): MaintenanceReportSubmitResultDTO {
     return {
       reportId: result.reportId,
       versionId: result.versionId,
@@ -253,6 +306,8 @@ export class MaintenanceReportResolver {
             sourceType: input.currentForm.sourceType,
             repairRequestId: input.currentForm.repairRequestId ?? null,
             draft: toDraftUsecaseInput(input.currentForm.draft),
+            reportId: input.currentForm.reportId ?? null,
+            attachment: toStagedAttachmentUsecaseInput(input.currentForm.attachment),
           }
         : null,
       savedVersion: input.savedVersion

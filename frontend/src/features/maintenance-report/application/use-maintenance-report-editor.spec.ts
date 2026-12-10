@@ -4,11 +4,13 @@
 // 任务 06 编辑会话：打开/切换不建报告，只有显式保存才写库；
 // 首次保存创建草稿，后续保存复用同一 reportId 走更新。
 
+import { createElement, type PropsWithChildren } from 'react';
 import { act, renderHook } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { createEmptyReportForm } from '../model/report-form';
 
+import { ReportSubmitScopeContext } from './report-submit-confirmation';
 import { useMaintenanceReportEditor } from './use-maintenance-report-editor';
 
 const createDraftMock = vi.fn();
@@ -55,6 +57,50 @@ describe('useMaintenanceReportEditor', () => {
     expect(createDraftMock).not.toHaveBeenCalled();
     expect(updateDraftMock).not.toHaveBeenCalled();
     expect(result.current.dirty).toBe(false);
+  });
+
+  it('首次正式提交待确认时，事件处理也不创建会切换 ID 的草稿', async () => {
+    const key = 'report-submit:v1:25:3:HISTORICAL_CASE:new';
+    sessionStorage.setItem(
+      key,
+      JSON.stringify({
+        schema: 1,
+        input: {
+          sourceType: 'HISTORICAL_CASE',
+          reportId: null,
+          repairRequestId: null,
+          submissionRequestId: 'first-report-uncertain',
+          draft: { title: '原请求' },
+        },
+      }),
+    );
+    const wrapper = ({ children }: PropsWithChildren) =>
+      createElement(
+        ReportSubmitScopeContext.Provider,
+        { value: { accountId: 25, organizationId: 3 } },
+        children,
+      );
+    try {
+      const { result } = renderHook(
+        () =>
+          useMaintenanceReportEditor({
+            fallbackSaveError: 'save failed',
+            fallbackSubmitError: 'submit failed',
+            initialForm: { ...createEmptyReportForm('李工'), equipmentModelText: '手填型号' },
+            reportId: null,
+            repairRequestId: null,
+            sourceType: 'HISTORICAL_CASE',
+          }),
+        { wrapper },
+      );
+      await act(async () => {
+        expect(await result.current.saveDraft()).toMatchObject({ kind: 'blocked' });
+      });
+      expect(createDraftMock).not.toHaveBeenCalled();
+      expect(result.current.reportId).toBeNull();
+    } finally {
+      sessionStorage.removeItem(key);
+    }
   });
 
   it('首次保存创建草稿，之后保存复用同一 reportId 走更新', async () => {

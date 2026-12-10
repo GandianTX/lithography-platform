@@ -2,6 +2,7 @@ import {
   CAPABILITY_ERROR,
   DomainError,
   INPUT_NORMALIZE_ERROR,
+  MAINTENANCE_REPORT_ERROR,
   ORGANIZATION_ERROR,
   RECORD_PACKAGE_ERROR,
   REFERENCE_DOCUMENT_ERROR,
@@ -395,7 +396,7 @@ describe(GqlAllExceptionsFilter.name, () => {
     expect(devError.extensions).toHaveProperty('details', details);
   });
 
-  // 结单缺项是唯一登记在生产白名单里的业务码：只投影 missingFields（字符串数组），
+  // 结单缺项登记在生产白名单：只投影 missingFields（字符串数组），
   // 同载荷里的其他键（requestId 等）与非法值一律不外发；前端不依赖 errorCode 也能取到缺项。
   it('exposes only the whitelisted missingFields for the closure completeness code in production', () => {
     const host = {
@@ -423,6 +424,26 @@ describe(GqlAllExceptionsFilter.name, () => {
     expect((error.extensions as { details?: Record<string, unknown> }).details).not.toHaveProperty(
       'requestId',
     );
+  });
+
+  it('exports only the terminal version-conflict signal in production', () => {
+    const host = {
+      getType: () => 'graphql',
+      getArgs: () => [undefined, {}, {}, { fieldName: 'submitMaintenanceReport' }],
+    } as unknown as ArgumentsHost;
+    const filter = new GqlAllExceptionsFilter({
+      get: jest.fn().mockReturnValue('production'),
+    } as unknown as ConfigService);
+    const error = filter.catch(
+      new DomainError(MAINTENANCE_REPORT_ERROR.SUBMISSION_VERSION_CONFLICT, '版本已推进', {
+        reportId: 9,
+        expectedVersionNo: 1,
+        submissionRecovery: ['STALE_VERSION_NO_RECEIPT', 'UNKNOWN'],
+      }),
+      host,
+    ) as GraphQLError;
+    expect(error.extensions.errorCode).toBe(MAINTENANCE_REPORT_ERROR.SUBMISSION_VERSION_CONFLICT);
+    expect(error.extensions.details).toEqual({ submissionRecovery: ['STALE_VERSION_NO_RECEIPT'] });
   });
 
   // 取值也要过滤：未知字段键、自由文本、非字符串与重复项都不外发，合法的去重保序

@@ -16,7 +16,7 @@
 //   会话才不强制评分；查询失败绝不当作无会话；不提供「未使用 AI」强制选项；
 // - 打开页面、滚动与查看不创建报告。
 
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import { DownOutlined } from '@ant-design/icons';
 import { Alert, Button, Card, Dropdown, Modal, Space, Spin, Tag, Tooltip, Typography } from 'antd';
 import { useNavigate } from 'react-router';
@@ -30,6 +30,11 @@ import {
 import { createMaintenanceEditorValue } from '@/shared/ui/maintenance-record-editor/model';
 import { PageHeader } from '@/shared/ui/page-header';
 
+import {
+  hasPendingReportSubmit,
+  ReportSubmitScopeContext,
+  submitReportWithConfirmation,
+} from '../application/report-submit-confirmation';
 import type {
   MaintenanceReportDraftInput,
   MaintenanceReportExportFormat,
@@ -40,10 +45,10 @@ import type {
 import {
   exportMaintenanceReport,
   fetchMyWorkOrderSummary,
-  submitMaintenanceReport,
 } from '../infrastructure/maintenance-report-adapter';
 
 import { downloadBlobAsFile, downloadMaintenanceReportExport } from './maintenance-report-download';
+import { ReportSubmitConfirmation } from './report-submit-confirmation';
 import {
   type WorkOrderSummaryAiDraftValue,
   type WorkOrderSummaryAiReadiness,
@@ -288,7 +293,14 @@ function SummaryReviewBody({
   }, [aiValue, aiStaleReferenceCleared, aiReadiness]);
 
   // 2026-11-21 需求：AI 候选查询进行中/失败、或存在适用会话但未选择时禁止提交
+  const submitTarget = {
+    sourceType: 'WORK_ORDER_SUMMARY' as const,
+    reportId,
+    repairRequestId: entry.repairRequestId,
+  };
+  const submitScope = useContext(ReportSubmitScopeContext);
   const aiSubmitBlocked =
+    hasPendingReportSubmit(submitTarget, submitScope) ||
     aiReadiness === 'loading' ||
     aiReadiness === 'failed' ||
     (aiReadiness === 'ready' && aiValue === null);
@@ -311,16 +323,19 @@ function SummaryReviewBody({
     if (submissionKey === null) setSubmissionKey(requestId);
     setSubmitting(true);
     try {
-      await submitMaintenanceReport({
-        sourceType: 'WORK_ORDER_SUMMARY',
-        repairRequestId: entry.repairRequestId,
-        reportId,
-        expectedVersionNo: reportId === null ? null : currentVersionNo,
-        submissionRequestId: requestId,
-        sourceConfirmation: entry.sourceConfirmation,
-        draft: aiDraftPatch,
-        attachment: null,
-      });
+      await submitReportWithConfirmation(
+        {
+          sourceType: 'WORK_ORDER_SUMMARY',
+          repairRequestId: entry.repairRequestId,
+          reportId,
+          expectedVersionNo: reportId === null ? null : currentVersionNo,
+          submissionRequestId: requestId,
+          sourceConfirmation: entry.sourceConfirmation,
+          draft: aiDraftPatch,
+          attachment: null,
+        },
+        submitScope,
+      );
       onFlash(t('maintenanceReport.submitSuccess'));
       onReload();
     } catch (error) {
@@ -341,6 +356,7 @@ function SummaryReviewBody({
     onReload,
     reportId,
     submissionKey,
+    submitScope,
     submitting,
     t,
   ]);
@@ -523,6 +539,14 @@ function SummaryReviewBody({
         {exportError === null ? null : <Alert showIcon title={exportError} type="error" />}
       </Space>
 
+      <ReportSubmitConfirmation
+        target={submitTarget}
+        onObsolete={onReload}
+        onConfirmed={() => {
+          onFlash(t('maintenanceReport.submitSuccess'));
+          onReload();
+        }}
+      />
       {flash === null ? null : <Alert showIcon title={flash} type="success" />}
       {entry.sourceChangedSinceDraft ? (
         <Alert showIcon title={t('maintenanceReport.summaryReview.sourceChanged')} type="warning" />

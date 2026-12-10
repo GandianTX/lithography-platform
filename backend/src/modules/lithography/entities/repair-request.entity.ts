@@ -123,6 +123,15 @@ export class RepairRequestEntity {
   @PrimaryGeneratedColumn({ type: 'int', comment: '维修申请主键ID' })
   id!: number;
 
+  @Column({
+    name: 'retired_summary_submission_keys',
+    type: 'json',
+    nullable: true,
+    select: false,
+    comment: '工单总结首提已失效的作用域键，不参与业务快照',
+  })
+  retiredSummarySubmissionKeys!: string[] | null;
+
   /**
    * 跨端稳定业务编号：创建入口一次性生成并持久化，之后不再变化。
    * 历史行保持 NULL（不回填派生值冒充可信跨端身份）。

@@ -46,6 +46,11 @@ export function EngineerWorkOrderSummaryEditorPage() {
   return (
     <MaintenanceReportEditorPage
       engineerName={session?.userInfo?.nickname ?? ''}
+      submissionScope={
+        session?.role === 'ENGINEER' && session.engineerOrganizationId != null
+          ? { accountId: session.accountId, organizationId: session.engineerOrganizationId }
+          : null
+      }
       mode="WORK_ORDER_SUMMARY"
       repairRequestId={parsed}
       workOrderSummarySource={{

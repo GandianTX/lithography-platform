@@ -456,6 +456,18 @@ export class MyMaintenanceReportFilterInput {
 
 @InputType({ description: '导出工程师本人完整的当前表单（未保存草稿可导出；只读）' })
 export class MaintenanceReportExportCurrentFormInput {
+  @Field(() => Int, { nullable: true, description: '续填本人草稿时读取原有附件' })
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  reportId?: number | null;
+
+  @Field(() => MaintenanceReportStagedAttachmentInputDTO, { nullable: true })
+  @IsOptional()
+  @ValidateNested()
+  @Type(() => MaintenanceReportStagedAttachmentInputDTO)
+  attachment?: MaintenanceReportStagedAttachmentInputDTO | null;
+
   @Field(() => MaintenanceReportSourceType)
   @IsEnum(MaintenanceReportSourceType)
   sourceType!: MaintenanceReportSourceType;
