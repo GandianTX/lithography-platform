@@ -18,10 +18,7 @@ import { GetVisibleUserInfoUsecase } from '@src/usecases/account/get-visible-use
 import { ListAdminUsersUsecase } from '@src/usecases/account/list-admin-users.usecase';
 import { SupplementMyCustomerCompanyUsecase } from '@src/usecases/account/supplement-my-customer-company.usecase';
 import { UpdateMyAccountSettingsUsecase } from '@src/usecases/account/update-my-account-settings.usecase';
-import {
-  UpdateAccessGroupUsecase,
-  UpdateVisibleUserInfoUsecase,
-} from '@src/usecases/account/update-visible-user-info.usecase';
+import { UpdateVisibleUserInfoUsecase } from '@src/usecases/account/update-visible-user-info.usecase';
 
 @Module({
   imports: [AccountInstallerModule, PasswordModule, LithographyModule],
@@ -42,7 +39,6 @@ import {
     SupplementMyCustomerCompanyUsecase,
     UpdateMyAccountSettingsUsecase,
     UpdateVisibleUserInfoUsecase,
-    UpdateAccessGroupUsecase,
   ],
   exports: [
     AdminCreateUserUsecase,
@@ -61,7 +57,6 @@ import {
     SupplementMyCustomerCompanyUsecase,
     UpdateMyAccountSettingsUsecase,
     UpdateVisibleUserInfoUsecase,
-    UpdateAccessGroupUsecase,
   ],
 })
 export class AccountUsecasesModule {}

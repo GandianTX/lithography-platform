@@ -206,7 +206,7 @@ Source of truth: Current resolver/usecase/type code remains executable truth; th
 - Resolver 未接线，`src/schema.graphql` 不暴露这两个 mutation，并有下线验证 E2E 守护（`update-access-group.e2e-spec.ts`）。
 - `UpdateUserInfoInput` 不包含 `identityHint`。
 - 普通用户角色只在管理员创建账号时单选一次写入：`adminCreateUser` 在同一创建事务内同步三处角色字段（见「写入语义」）；创建后角色只读，仅作列表展示与筛选。
-- `UpdateAccessGroupInput` / `UpdateAccessGroupResult` 与 `UpdateAccessGroupUsecase` 仅作为遗留内部代码保留：无任何 adapter 引用，`UpdateAccessGroupUsecase` 仍是 `account-usecases.module.ts` 的 provider / export，但它是一套独立的既有实现（自持权限判定、输入规范化、事务边界与写入逻辑）。这些残留的清理属独立 cleanup 事项，不在本 current 契约内。
+- 遗留内部实现已随独立 cleanup（上游 Issue #13）删除：`UpdateAccessGroupInput` / `UpdateAccessGroupResult` 与 `UpdateAccessGroupUsecase` 不再存在于代码库，`account-usecases.module.ts` 也不再保留其 import / provider / export。
 
 ## 管理员用户管理
 

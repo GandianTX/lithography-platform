@@ -352,7 +352,7 @@ export class AccountService {
    * .findMyAccountSettingsSnapshot()` 一致：账号行缺失返回 `null`（错误口径归调用方 Usecase），
    * 资料行缺失抛 `ADMIN_USER_ERROR.READ_FAILED`（`details` 留空，诊断只进 `cause`）。
    *
-   * 锁顺序沿用全仓统一口径（`admin-user-write-support.ts` / `UpdateAccessGroupUsecase`）：
+   * 锁顺序沿用全仓统一口径（`admin-user-write-support.ts` / `UpdateVisibleUserInfoUsecase.lockTargetAccount`）：
    * 先对 account 行取 `pessimistic_write`，再读 userInfo——同一账号的并发设置更新由该行锁
    * 串行化，避免两个请求分别清空一种凭据后留下双空。
    *
@@ -576,35 +576,6 @@ export class AccountService {
         updatedAt: new Date(),
       },
     );
-  }
-
-  /**
-   * 更新用户 accessGroup 并同步 metaDigest
-   */
-  async updateUserInfoAccessGroup(params: {
-    accountId: number;
-    accessGroup: IdentityTypeEnum[];
-    transactionContext: PersistenceTransactionContext;
-  }): Promise<{ isUpdated: boolean }> {
-    const { accountId, accessGroup, transactionContext } = params;
-    const repository = this.getUserInfoRepository(transactionContext);
-    const userInfo = await repository.findOne({ where: { accountId } });
-    if (!userInfo) {
-      throw new DomainError(ACCOUNT_ERROR.USER_INFO_NOT_FOUND, '用户信息不存在');
-    }
-
-    const current = userInfo.accessGroup ?? [];
-    const isSame =
-      current.length === accessGroup.length && current.every((v, i) => v === accessGroup[i]);
-    if (isSame) {
-      return { isUpdated: false };
-    }
-
-    userInfo.accessGroup = accessGroup;
-    userInfo.metaDigest = accessGroup;
-    userInfo.updatedAt = new Date();
-    await repository.save(userInfo);
-    return { isUpdated: true };
   }
 
   // =========================================================
