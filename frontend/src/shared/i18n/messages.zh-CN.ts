@@ -1814,6 +1814,7 @@ export const ZH_CN_MESSAGES = {
   'maintenanceReport.step.fault': '初始故障与复位',
   'maintenanceReport.step.troubleshoot': '排查步骤',
   'maintenanceReport.step.result': '维修结果与说明',
+  'workspace.engineer.supplementSource': '补档来源',
   'maintenanceReport.field.customerFactory': '客户厂家',
   'maintenanceReport.field.equipmentModel': '设备型号',
   'maintenanceReport.field.equipmentModelLibrary': '从型号库选择',

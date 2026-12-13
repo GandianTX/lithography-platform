@@ -1,11 +1,10 @@
 // src/app/layout/app-layout.tsx
 
-import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   AppstoreOutlined,
   BugOutlined,
   CodeOutlined,
-  DownOutlined,
   ExperimentOutlined,
   MenuFoldOutlined,
   MenuUnfoldOutlined,
@@ -570,7 +569,7 @@ export function AppLayout({ children }: AppLayoutProps = {}) {
     const panelId = `side-nav-children-${item.id}`;
     const groupIcon = NAV_GROUP_ICONS[group];
     return (
-      <Fragment key={group}>
+      <div className="app-nav-group" key={group}>
         <button
           aria-controls={panelId}
           aria-expanded={expanded}
@@ -592,16 +591,22 @@ export function AppLayout({ children }: AppLayoutProps = {}) {
           {renderNavLabel(`group-${item.id}`, label)}
           {isNavCollapsed ? null : (
             <span aria-hidden="true" className="app-nav-group-indicator">
-              {expanded ? <DownOutlined /> : <RightOutlined />}
+              <RightOutlined />
             </span>
           )}
         </button>
-        <div className="app-nav-group-children" hidden={!expanded} id={panelId}>
-          {expanded
-            ? navigationItems.filter((entry) => entry.groupKey === group).map(renderNavLink)
-            : null}
+        <div
+          aria-hidden={!expanded}
+          className="app-nav-group-children"
+          data-expanded={expanded}
+          id={panelId}
+          inert={!expanded}
+        >
+          <div className="app-nav-group-links">
+            {navigationItems.filter((entry) => entry.groupKey === group).map(renderNavLink)}
+          </div>
         </div>
-      </Fragment>
+      </div>
     );
   }
 

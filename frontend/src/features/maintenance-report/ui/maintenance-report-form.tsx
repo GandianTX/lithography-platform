@@ -92,6 +92,7 @@ export type MaintenanceReportFormViewProps = {
   onChange: (next: MaintenanceReportForm) => void;
   onSaveDraft?: () => void;
   saving: boolean;
+  supplementSource?: string;
   canEdit: boolean;
   issues: ReportFormIssue[];
   saveError: string | null;
@@ -110,6 +111,7 @@ export function MaintenanceReportFormView({
   onChange,
   onSaveDraft,
   saving,
+  supplementSource,
   canEdit,
   issues,
   saveError,
@@ -173,8 +175,17 @@ export function MaintenanceReportFormView({
     element.scrollIntoView({ behavior: 'smooth', block: 'start' });
   };
 
+  const customerLabel = t(
+    supplementSource === undefined
+      ? 'maintenanceReport.field.customerFactory'
+      : 'workspace.engineer.supplementSource',
+  );
+
   const issueText = (issue: ReportFormIssue): string => {
-    const field = t(ISSUE_FIELD_LABEL_KEYS[issue.field]);
+    const field =
+      issue.field === 'customerFactoryName'
+        ? customerLabel
+        : t(ISSUE_FIELD_LABEL_KEYS[issue.field]);
     if (issue.kind === 'closureReasonRequired') {
       return t('maintenanceReport.issues.closureReasonRequired');
     }
@@ -250,12 +261,12 @@ export function MaintenanceReportFormView({
           >
             <Card title={t('maintenanceReport.step.basic')}>
               <div className="maintenance-report-basic-grid">
-                <Field label={t('maintenanceReport.field.customerFactory')}>
+                <Field label={customerLabel}>
                   <Input
-                    aria-label={t('maintenanceReport.field.customerFactory')}
+                    aria-label={customerLabel}
                     disabled={!canEdit}
                     maxLength={REPORT_TEXT_LIMITS.customerFactoryName}
-                    placeholder={t('maintenanceReport.factoryPlaceholder')}
+                    placeholder={supplementSource ?? t('maintenanceReport.factoryPlaceholder')}
                     value={form.customerFactoryName}
                     onChange={(event) => patch({ customerFactoryName: event.target.value })}
                   />
@@ -516,7 +527,7 @@ export function MaintenanceReportFormView({
         title={t('maintenanceReport.previewTitle')}
         width={860}
       >
-        <MaintenanceReportPreview form={form} models={models} />
+        <MaintenanceReportPreview customerLabel={customerLabel} form={form} models={models} />
       </Modal>
     </Row>
   );
@@ -527,11 +538,13 @@ export function MaintenanceReportFormView({
  * 不调用任何写接口——预览本身不会创建报告。
  */
 export function MaintenanceReportPreview({
+  customerLabel,
   form,
   models = [],
 }: {
   form: MaintenanceReportForm;
   models?: EquipmentModelOption[];
+  customerLabel?: string;
 }) {
   const { t } = useI18n();
   const draft = useMemo(() => toReportDraftInput(form), [form]);
@@ -543,7 +556,7 @@ export function MaintenanceReportPreview({
       <Space orientation="vertical" size="middle" style={{ width: '100%' }}>
         <Alert type="info" showIcon title={t('maintenanceReport.previewHint')} />
         <PreviewRow
-          label={t('maintenanceReport.field.customerFactory')}
+          label={customerLabel ?? t('maintenanceReport.field.customerFactory')}
           value={form.customerFactoryName}
         />
         <PreviewRow

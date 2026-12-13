@@ -187,6 +187,9 @@ function ReportLoader({
   onRetry: () => void;
 }) {
   const { t } = useI18n();
+  const { accountId } = useContext(ReportSubmitScopeContext) ?? {};
+  const supplementSource =
+    accountId === undefined ? undefined : t('workspace.engineer.supplement', { id: accountId });
   const [state, setState] = useState<PageState>({ kind: 'loading' });
 
   useEffect(() => {
@@ -212,7 +215,10 @@ function ReportLoader({
       return {
         kind: 'ready',
         loaded: {
-          form: createEmptyReportForm(engineerName),
+          form: {
+            ...createEmptyReportForm(engineerName),
+            ...(supplementSource === undefined ? {} : { customerFactoryName: supplementSource }),
+          },
           reportId: null,
           currentVersionNo: 0,
           canEdit: true,
@@ -240,7 +246,7 @@ function ReportLoader({
     return () => {
       cancelled = true;
     };
-  }, [engineerName, mode, repairRequestId, reportId, t]);
+  }, [engineerName, mode, repairRequestId, reportId, supplementSource, t]);
 
   const title =
     mode === 'HISTORICAL_CASE'
@@ -274,6 +280,7 @@ function ReportLoader({
       onFlash={onFlash}
       onReload={onRetry}
       repairRequestId={repairRequestId}
+      supplementSource={supplementSource}
     />
   );
 }
@@ -285,6 +292,7 @@ function EditorBody({
   onFlash,
   onReload,
   repairRequestId,
+  supplementSource,
 }: {
   flash: string | null;
   loaded: LoadedState;
@@ -292,6 +300,7 @@ function EditorBody({
   onFlash: (message: string | null) => void;
   onReload: () => void;
   repairRequestId: number | null;
+  supplementSource?: string;
 }) {
   const { t } = useI18n();
   const navigate = useNavigate();
@@ -771,6 +780,7 @@ function EditorBody({
           saveError={saveError ?? submitError}
           saveMessage={flash ?? saveMessage}
           saving={session.saving}
+          supplementSource={supplementSource}
           onChange={session.setForm}
           onConfirmDiscardBranch={confirmDiscardBranch}
           onSubmitFormal={loaded.canEdit && !pendingSubmit ? handleFormalSubmit : undefined}

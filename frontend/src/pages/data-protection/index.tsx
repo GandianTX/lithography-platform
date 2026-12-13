@@ -28,14 +28,14 @@ export function DataProtectionPage({
       <WorkspaceSectionNav
         sections={[
           {
-            current: active === 'packages',
-            label: t('recordPackage.title'),
-            to: '/local-backup?section=packages',
-          },
-          {
             current: active === 'backup',
             label: t('local-backup.title'),
             to: '/local-backup?section=backup',
+          },
+          {
+            current: active === 'packages',
+            label: t('recordPackage.title'),
+            to: '/local-backup?section=packages',
           },
           {
             current: active === 'conflicts',

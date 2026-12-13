@@ -1989,6 +1989,7 @@ export const EN_MESSAGES = {
   'maintenanceReport.step.fault': 'Initial fault & reset',
   'maintenanceReport.step.troubleshoot': 'Troubleshooting',
   'maintenanceReport.step.result': 'Result & notes',
+  'workspace.engineer.supplementSource': 'Supplement Source',
   'maintenanceReport.field.customerFactory': 'Customer factory',
   'maintenanceReport.field.equipmentModel': 'Equipment model',
   'maintenanceReport.field.equipmentModelLibrary': 'Select from model library',

@@ -53,8 +53,10 @@ const PAGE_SIZE = 20;
 
 export function LocalBackupPanel({ canPrecheck }: { canPrecheck: boolean }) {
   const { t } = useI18n();
-  const [page, setPage] = useState(1);
-  const records = useLocalBackupRecords(page, PAGE_SIZE);
+  const [recordView, setRecordView] = useState({ page: 1, revision: 0 });
+  const records = useLocalBackupRecords(recordView.page, PAGE_SIZE, recordView.revision);
+  const showLatestRecords = () =>
+    setRecordView((view) => ({ page: 1, revision: view.revision + 1 }));
   const settings = useLocalBackupSettings();
   const capability = useLocalRestoreCapability();
   const manual = useManualLocalBackup();
@@ -75,7 +77,7 @@ export function LocalBackupPanel({ canPrecheck }: { canPrecheck: boolean }) {
       <ManualBackupSection
         actionState={manual.state}
         cleanupState={cleanup.state}
-        onTrigger={() => void runManualBackupAndCleanup(manual, cleanup)}
+        onTrigger={() => void runManualBackupAndCleanup(manual, cleanup, showLatestRecords)}
       />
 
       <BackupRecordsSection
@@ -89,7 +91,7 @@ export function LocalBackupPanel({ canPrecheck }: { canPrecheck: boolean }) {
           void precheck.trigger(backupId);
         }}
         onReload={() => void records.reload()}
-        setPage={setPage}
+        setPage={(page) => setRecordView((view) => ({ ...view, page }))}
       />
 
       <RestoreSection capabilityState={capability.state} precheckState={precheck.state} />
@@ -140,12 +142,14 @@ function ReasonText({ reason }: { reason: string | null | undefined }) {
 async function runManualBackupAndCleanup(
   manual: ReturnType<typeof useManualLocalBackup>,
   cleanup: ReturnType<typeof useCleanupLocalBackupPackages>,
+  refreshRecords: () => void,
 ): Promise<void> {
   const result = await manual.trigger();
-  if (!result || result.status !== 'SUCCEEDED') {
-    return;
-  }
+  // 新包在生成结束时已落库；不等清理回执才显示。失败运行也从服务端重新读取。
+  refreshRecords();
+  if (result?.status !== 'SUCCEEDED') return;
   await cleanup.trigger('MANUAL');
+  refreshRecords();
 }
 
 function AutoBackupSection({

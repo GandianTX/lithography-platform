@@ -316,6 +316,35 @@ describe('MaintenanceReportEditorPage 返回入口（2026-11-21）', () => {
     cleanup();
   });
 
+  it('新补档显示工程师编号并保留现有输入字段，打开页面不会保存', async () => {
+    render(
+      <MaintenanceReportEditorPage
+        mode="HISTORICAL_CASE"
+        engineerName="李工"
+        submissionScope={{ accountId: 900123, organizationId: 4 }}
+      />,
+    );
+
+    const field = await screen.findByRole('textbox', { name: '补档来源' });
+    expect(field).toHaveAttribute('placeholder', '工程师 900123 补档');
+    expect(field).toHaveValue('工程师 900123 补档');
+    fireEvent.change(field, { target: { value: '工程师 900123 补档（旧记录）' } });
+    expect(field).toHaveValue('工程师 900123 补档（旧记录）');
+    expect(createDraftMock).not.toHaveBeenCalled();
+  });
+
+  it('已有历史记录只改显示标签，不用当前工程师编号覆盖历史字段', async () => {
+    render(
+      <MaintenanceReportEditorPage
+        mode="HISTORICAL_CASE"
+        engineerName="李工"
+        reportId={960001}
+        submissionScope={{ accountId: 900123, organizationId: 4 }}
+      />,
+    );
+    expect(await screen.findByRole('textbox', { name: '补档来源' })).toHaveValue('某封测厂');
+  });
+
   it('新建历史记录页头部入口为「我的历史记录」，点击进入「维护需求」列表', async () => {
     render(<MaintenanceReportEditorPage mode="HISTORICAL_CASE" engineerName="李工" />);
     await waitFor(() => {

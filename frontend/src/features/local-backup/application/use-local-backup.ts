@@ -1,6 +1,6 @@
 // src/features/local-backup/application/use-local-backup.ts
 
-import { useCallback, useEffect, useReducer, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react';
 
 import { saveBlobAsFile } from '@/shared/download';
 import { isForbiddenIngressError, isGraphQLIngressError } from '@/shared/graphql';
@@ -120,8 +120,12 @@ function useAsyncResource<T>(load: () => Promise<T>, fallbackMessage: string) {
 }
 
 /** 备份记录列表（分页） */
-export function useLocalBackupRecords(page: number, pageSize: number) {
-  const load = useCallback(() => fetchLocalBackupRecords(page, pageSize), [page, pageSize]);
+export function useLocalBackupRecords(page: number, pageSize: number, refreshRevision = 0) {
+  const params = useMemo(
+    () => ({ page, pageSize, refreshRevision }),
+    [page, pageSize, refreshRevision],
+  );
+  const load = useCallback(() => fetchLocalBackupRecords(params.page, params.pageSize), [params]);
 
   return useAsyncResource<LocalBackupRecordPage>(
     load,
