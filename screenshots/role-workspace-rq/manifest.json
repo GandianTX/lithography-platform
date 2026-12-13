@@ -1,0 +1,43 @@
+{
+  "commit": "b2ba00a229f9ae81b4b761cfcded0d074797de00",
+  "zoom": "100%",
+  "dataset": "isolated synthetic Mock fixtures",
+  "images": [
+    {
+      "file": "audit-entry-desktop.png",
+      "width": 1440,
+      "height": 900,
+      "sha256": "8d1a8e0bfd1a970ef892b17550dac971d7ec0e4ab5471561a25f2c2f618ef6dc"
+    },
+    {
+      "file": "audit-entry-narrow.png",
+      "width": 390,
+      "height": 844,
+      "sha256": "71b010f5096eb285c4cdbd673eab3159a77f7f6294ed15c8eedf06f55df00e53"
+    },
+    {
+      "file": "audit-global-desktop.png",
+      "width": 1440,
+      "height": 900,
+      "sha256": "99eb749ad38c7c47ff2ab03b657447c10f508b91da24b9d91ca09e08c73cd2f0"
+    },
+    {
+      "file": "audit-global-narrow.png",
+      "width": 390,
+      "height": 844,
+      "sha256": "3838d8756cfe926aabdfc6d57f9170914acd6b604fb907a4b286429990c864d4"
+    },
+    {
+      "file": "audit-level2-desktop.png",
+      "width": 1440,
+      "height": 900,
+      "sha256": "791f4fff709a04843df94f71a8f7757679bbca094c011fa96f70193e56691079"
+    },
+    {
+      "file": "audit-level2-narrow.png",
+      "width": 390,
+      "height": 844,
+      "sha256": "9e4be50b6fd62cf157be595e9080a937b8256eda07eaebe7b11064780a382277"
+    }
+  ]
+}
