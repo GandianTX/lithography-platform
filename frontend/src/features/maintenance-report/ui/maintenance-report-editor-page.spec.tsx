@@ -316,7 +316,7 @@ describe('MaintenanceReportEditorPage 返回入口（2026-11-21）', () => {
     cleanup();
   });
 
-  it('新补档单独展示来源，厂家留空，预览显示各自的值', async () => {
+  it('新补档只有原厂家输入，默认填工程师补档且允许修改', async () => {
     render(
       <MaintenanceReportEditorPage
         mode="HISTORICAL_CASE"
@@ -324,22 +324,18 @@ describe('MaintenanceReportEditorPage 返回入口（2026-11-21）', () => {
         submissionScope={{ accountId: 900123, organizationId: 4 }}
       />,
     );
-
     const factory = await screen.findByRole('textbox', { name: '客户厂家' });
-    expect(factory).toHaveValue('');
-    expect(factory).toHaveAccessibleDescription('厂家不明确时，可填写「厂家不详（历史补档）」。');
-    expect(factory).toHaveAttribute('aria-required', 'true');
-    expect(screen.getByText('工程师 900123 补档')).toBeTruthy();
-    expect(screen.queryByRole('textbox', { name: '补档来源' })).toBeNull();
+    expect(factory).toHaveValue('工程师 900123 补档');
+    expect(screen.queryByText('补档来源')).toBeNull();
     fireEvent.change(factory, { target: { value: '真实示例厂家' } });
     fireEvent.click(screen.getByRole('button', { name: '查看预览' }));
     const preview = within(await screen.findByRole('dialog'));
     expect(preview.getByText('真实示例厂家')).toBeTruthy();
-    expect(preview.getByText('工程师 900123 补档')).toBeTruthy();
+    expect(preview.queryByText('工程师 900123 补档')).toBeNull();
     expect(createDraftMock).not.toHaveBeenCalled();
   });
 
-  it('打开已有报告保留真实厂家，来源不覆盖其值', async () => {
+  it('已有非空厂家照常显示', async () => {
     render(
       <MaintenanceReportEditorPage
         mode="HISTORICAL_CASE"
@@ -349,7 +345,26 @@ describe('MaintenanceReportEditorPage 返回入口（2026-11-21）', () => {
       />,
     );
     expect(await screen.findByRole('textbox', { name: '客户厂家' })).toHaveValue('某封测厂');
-    expect(screen.getByText('工程师 900123 补档')).toBeTruthy();
+  });
+
+  it.each([
+    [true, '工程师 900123 补档'],
+    [false, ''],
+  ] as const)('已有空厂家仅在可编辑（%s）时载入默认值', async (canEdit, value) => {
+    fetchMyMaintenanceReportMock.mockResolvedValueOnce({
+      ...detailFixture,
+      canEdit,
+      report: { ...detailFixture.report, customerFactoryName: null },
+    });
+    render(
+      <MaintenanceReportEditorPage
+        mode="HISTORICAL_CASE"
+        engineerName="李工"
+        reportId={960001}
+        submissionScope={{ accountId: 900123, organizationId: 4 }}
+      />,
+    );
+    expect(await screen.findByRole('textbox', { name: '客户厂家' })).toHaveValue(value);
   });
 
   it('新建历史记录页头部入口为「我的历史记录」，点击进入「维护需求」列表', async () => {

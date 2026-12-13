@@ -1997,7 +1997,6 @@ export const EN_MESSAGES = {
   'maintenanceReport.step.fault': 'Initial fault & reset',
   'maintenanceReport.step.troubleshoot': 'Troubleshooting',
   'maintenanceReport.step.result': 'Result & notes',
-  'workspace.engineer.supplementSource': 'Supplement Source',
   'maintenanceReport.field.customerFactory': 'Customer factory',
   'maintenanceReport.field.equipmentModel': 'Equipment model',
   'maintenanceReport.field.equipmentModelLibrary': 'Select from model library',
@@ -2011,8 +2010,6 @@ export const EN_MESSAGES = {
   'maintenanceReport.field.actualCause': 'Confirmed cause',
   'maintenanceReport.field.repairActions': 'Repair actions',
   'maintenanceReport.field.verification': 'Verification method & result',
-  'workspace.engineer.unknownFactoryHint':
-    'If unknown, enter “Manufacturer unknown (historical supplement)”.',
   'maintenanceReport.factoryPlaceholder': 'e.g. an assembly plant',
   'maintenanceReport.dateHint': 'Today is never pre-filled; pick the actual maintenance date.',
   'maintenanceReport.saveDraft': 'Save draft',

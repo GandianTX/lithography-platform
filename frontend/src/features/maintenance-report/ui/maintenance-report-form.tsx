@@ -13,7 +13,7 @@
 // 纯受控组件：不发请求、不自动保存；打开页面、滚动、跳转与预览都不创建或修改报告。
 // 窄屏（<lg）目录收起，不遮挡表单。
 
-import { type ReactNode, useEffect, useId, useMemo, useRef, useState } from 'react';
+import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Alert,
   Button,
@@ -92,7 +92,6 @@ export type MaintenanceReportFormViewProps = {
   onChange: (next: MaintenanceReportForm) => void;
   onSaveDraft?: () => void;
   saving: boolean;
-  supplementSource?: string;
   canEdit: boolean;
   issues: ReportFormIssue[];
   saveError: string | null;
@@ -111,7 +110,6 @@ export function MaintenanceReportFormView({
   onChange,
   onSaveDraft,
   saving,
-  supplementSource,
   canEdit,
   issues,
   saveError,
@@ -122,7 +120,6 @@ export function MaintenanceReportFormView({
   onConfirmDiscardBranch,
 }: MaintenanceReportFormViewProps) {
   const { t } = useI18n();
-  const factoryHintId = useId();
   // 目录项高亮：主色背景/描边取 Ant Design 主题 token（默认蓝=blue-1/blue-3），
   // 不写死颜色，跟随全局主题。
   const { token } = theme.useToken();
@@ -253,16 +250,8 @@ export function MaintenanceReportFormView({
           >
             <Card title={t('maintenanceReport.step.basic')}>
               <div className="maintenance-report-basic-grid">
-                {supplementSource !== undefined && (
-                  <Field label={t('workspace.engineer.supplementSource')}>
-                    <Typography.Text>{supplementSource}</Typography.Text>
-                  </Field>
-                )}
                 <Field label={t('maintenanceReport.field.customerFactory')} required>
                   <Input
-                    aria-describedby={
-                      supplementSource !== undefined && canEdit ? factoryHintId : undefined
-                    }
                     aria-label={t('maintenanceReport.field.customerFactory')}
                     aria-required={canEdit}
                     disabled={!canEdit}
@@ -271,11 +260,6 @@ export function MaintenanceReportFormView({
                     value={form.customerFactoryName}
                     onChange={(event) => patch({ customerFactoryName: event.target.value })}
                   />
-                  {supplementSource !== undefined && canEdit ? (
-                    <Typography.Text id={factoryHintId} type="secondary">
-                      {t('workspace.engineer.unknownFactoryHint')}
-                    </Typography.Text>
-                  ) : null}
                 </Field>
                 <Field label={t('maintenanceReport.field.equipmentModel')}>
                   <Space orientation="vertical" size="small" style={{ width: '100%' }}>
@@ -533,7 +517,7 @@ export function MaintenanceReportFormView({
         title={t('maintenanceReport.previewTitle')}
         width={860}
       >
-        <MaintenanceReportPreview form={form} models={models} supplementSource={supplementSource} />
+        <MaintenanceReportPreview form={form} models={models} />
       </Modal>
     </Row>
   );
@@ -546,11 +530,9 @@ export function MaintenanceReportFormView({
 export function MaintenanceReportPreview({
   form,
   models = [],
-  supplementSource,
 }: {
   form: MaintenanceReportForm;
   models?: EquipmentModelOption[];
-  supplementSource?: string;
 }) {
   const { t } = useI18n();
   const draft = useMemo(() => toReportDraftInput(form), [form]);
@@ -561,9 +543,6 @@ export function MaintenanceReportPreview({
     <Card title={t('maintenanceReport.previewTitle')}>
       <Space orientation="vertical" size="middle" style={{ width: '100%' }}>
         <Alert type="info" showIcon title={t('maintenanceReport.previewHint')} />
-        {supplementSource !== undefined && (
-          <PreviewRow label={t('workspace.engineer.supplementSource')} value={supplementSource} />
-        )}
         <PreviewRow
           label={t('maintenanceReport.field.customerFactory')}
           value={form.customerFactoryName}
