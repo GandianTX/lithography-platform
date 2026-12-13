@@ -1,0 +1,129 @@
+{
+  "base": "498ed98c0c1dce61962118311cfa3772b62d2b5d",
+  "candidate": "a8d72083eb584ad4330dbabbe0beb6d0c0728458",
+  "zoomPercent": 100,
+  "fontScale": "standard",
+  "fixture": "same isolated synthetic MySQL dataset; same role between before and after",
+  "screenshots": [
+    {
+      "file": "after-admin-level1-orders-1440x900.png",
+      "phase": "after",
+      "page": "admin-level1-orders",
+      "viewport": [
+        1440,
+        900
+      ],
+      "sha256": "780a101e2d635ffd172e2e367210aeda233b0df1fe63c8971701d0b8b834f916"
+    },
+    {
+      "file": "after-admin-level1-orders-390x844.png",
+      "phase": "after",
+      "page": "admin-level1-orders",
+      "viewport": [
+        390,
+        844
+      ],
+      "sha256": "23b5f0db7a901de8cb7168cc3e4b9a61a029e951e271292135a92feab420c325"
+    },
+    {
+      "file": "after-admin-level2-orders-1440x900.png",
+      "phase": "after",
+      "page": "admin-level2-orders",
+      "viewport": [
+        1440,
+        900
+      ],
+      "sha256": "624d4a8df688983a03d8a713fbf718234acb294cfd01c50456d9c513f7ff6899"
+    },
+    {
+      "file": "after-admin-level2-orders-390x844.png",
+      "phase": "after",
+      "page": "admin-level2-orders",
+      "viewport": [
+        390,
+        844
+      ],
+      "sha256": "65e87b0370e9f33994f67beadc385d083f7a74427e69b7aacf16f6011b32e9ae"
+    },
+    {
+      "file": "after-engineer-workspace-1440x900.png",
+      "phase": "after",
+      "page": "engineer-workspace",
+      "viewport": [
+        1440,
+        900
+      ],
+      "sha256": "acf3770d9e7d3c7a6e458366fcac89d58c5e2553a62deea71c08f6e9c122f65a"
+    },
+    {
+      "file": "after-engineer-workspace-390x844.png",
+      "phase": "after",
+      "page": "engineer-workspace",
+      "viewport": [
+        390,
+        844
+      ],
+      "sha256": "47c673af0101405c100034b3437d6aed23077ced025c759da28f125650cafdc2"
+    },
+    {
+      "file": "before-admin-level1-orders-1440x900.png",
+      "phase": "before",
+      "page": "admin-level1-orders",
+      "viewport": [
+        1440,
+        900
+      ],
+      "sha256": "12525097188c0111f86d7ce096f700c2d6417cd619794665322e5d59fa105577"
+    },
+    {
+      "file": "before-admin-level1-orders-390x844.png",
+      "phase": "before",
+      "page": "admin-level1-orders",
+      "viewport": [
+        390,
+        844
+      ],
+      "sha256": "e07c644dd04bdda487cdbe04ffb1b1b86bf4b5ed4ae63152b71aa2f1e717d8a0"
+    },
+    {
+      "file": "before-admin-level2-orders-1440x900.png",
+      "phase": "before",
+      "page": "admin-level2-orders",
+      "viewport": [
+        1440,
+        900
+      ],
+      "sha256": "2f27b6a013634b027ad9bff759485009d31e8d8204ceb2d7a24267c1b3b66421"
+    },
+    {
+      "file": "before-admin-level2-orders-390x844.png",
+      "phase": "before",
+      "page": "admin-level2-orders",
+      "viewport": [
+        390,
+        844
+      ],
+      "sha256": "2bbd9a633b64d6d1a0f6232a55450c8db4780c11551a4f5650325962a4dfa9e9"
+    },
+    {
+      "file": "before-engineer-workspace-1440x900.png",
+      "phase": "before",
+      "page": "engineer-workspace",
+      "viewport": [
+        1440,
+        900
+      ],
+      "sha256": "9ec4f2134c6b3b3e3d7f4c040f2c07e81b7020c58bb2cd391131247f89bc963f"
+    },
+    {
+      "file": "before-engineer-workspace-390x844.png",
+      "phase": "before",
+      "page": "engineer-workspace",
+      "viewport": [
+        390,
+        844
+      ],
+      "sha256": "b47eb9b8b68c0fb0ae343ed74e636653d530c33ea9ac73439f69681a031165cc"
+    }
+  ]
+}
