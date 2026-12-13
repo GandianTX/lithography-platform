@@ -175,17 +175,8 @@ export function MaintenanceReportFormView({
     element.scrollIntoView({ behavior: 'smooth', block: 'start' });
   };
 
-  const customerLabel = t(
-    supplementSource === undefined
-      ? 'maintenanceReport.field.customerFactory'
-      : 'workspace.engineer.supplementSource',
-  );
-
   const issueText = (issue: ReportFormIssue): string => {
-    const field =
-      issue.field === 'customerFactoryName'
-        ? customerLabel
-        : t(ISSUE_FIELD_LABEL_KEYS[issue.field]);
+    const field = t(ISSUE_FIELD_LABEL_KEYS[issue.field]);
     if (issue.kind === 'closureReasonRequired') {
       return t('maintenanceReport.issues.closureReasonRequired');
     }
@@ -261,12 +252,18 @@ export function MaintenanceReportFormView({
           >
             <Card title={t('maintenanceReport.step.basic')}>
               <div className="maintenance-report-basic-grid">
-                <Field label={customerLabel}>
+                {supplementSource !== undefined && (
+                  <Field label={t('workspace.engineer.supplementSource')}>
+                    <Typography.Text>{supplementSource}</Typography.Text>
+                  </Field>
+                )}
+                <Field label={t('maintenanceReport.field.customerFactory')} required>
                   <Input
-                    aria-label={customerLabel}
+                    aria-label={t('maintenanceReport.field.customerFactory')}
+                    aria-required={canEdit}
                     disabled={!canEdit}
                     maxLength={REPORT_TEXT_LIMITS.customerFactoryName}
-                    placeholder={supplementSource ?? t('maintenanceReport.factoryPlaceholder')}
+                    placeholder={t('maintenanceReport.factoryPlaceholder')}
                     value={form.customerFactoryName}
                     onChange={(event) => patch({ customerFactoryName: event.target.value })}
                   />
@@ -527,7 +524,7 @@ export function MaintenanceReportFormView({
         title={t('maintenanceReport.previewTitle')}
         width={860}
       >
-        <MaintenanceReportPreview customerLabel={customerLabel} form={form} models={models} />
+        <MaintenanceReportPreview form={form} models={models} supplementSource={supplementSource} />
       </Modal>
     </Row>
   );
@@ -538,13 +535,13 @@ export function MaintenanceReportFormView({
  * 不调用任何写接口——预览本身不会创建报告。
  */
 export function MaintenanceReportPreview({
-  customerLabel,
   form,
   models = [],
+  supplementSource,
 }: {
   form: MaintenanceReportForm;
   models?: EquipmentModelOption[];
-  customerLabel?: string;
+  supplementSource?: string;
 }) {
   const { t } = useI18n();
   const draft = useMemo(() => toReportDraftInput(form), [form]);
@@ -555,8 +552,11 @@ export function MaintenanceReportPreview({
     <Card title={t('maintenanceReport.previewTitle')}>
       <Space orientation="vertical" size="middle" style={{ width: '100%' }}>
         <Alert type="info" showIcon title={t('maintenanceReport.previewHint')} />
+        {supplementSource !== undefined && (
+          <PreviewRow label={t('workspace.engineer.supplementSource')} value={supplementSource} />
+        )}
         <PreviewRow
-          label={customerLabel ?? t('maintenanceReport.field.customerFactory')}
+          label={t('maintenanceReport.field.customerFactory')}
           value={form.customerFactoryName}
         />
         <PreviewRow

@@ -6,7 +6,7 @@
 // - 冻结报告（canEdit=false）：导出按钮走「已保存版本」目标；
 // - 服务端拒绝时展示 userMessage，不伪造导出成功。
 
-import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { GraphQLIngressError } from '@/shared/graphql';
@@ -316,7 +316,7 @@ describe('MaintenanceReportEditorPage 返回入口（2026-11-21）', () => {
     cleanup();
   });
 
-  it('新补档显示工程师编号并保留现有输入字段，打开页面不会保存', async () => {
+  it('新补档单独展示来源，厂家留空，预览显示各自的值', async () => {
     render(
       <MaintenanceReportEditorPage
         mode="HISTORICAL_CASE"
@@ -325,15 +325,20 @@ describe('MaintenanceReportEditorPage 返回入口（2026-11-21）', () => {
       />,
     );
 
-    const field = await screen.findByRole('textbox', { name: '补档来源' });
-    expect(field).toHaveAttribute('placeholder', '工程师 900123 补档');
-    expect(field).toHaveValue('工程师 900123 补档');
-    fireEvent.change(field, { target: { value: '工程师 900123 补档（旧记录）' } });
-    expect(field).toHaveValue('工程师 900123 补档（旧记录）');
+    const factory = await screen.findByRole('textbox', { name: '客户厂家' });
+    expect(factory).toHaveValue('');
+    expect(factory).toHaveAttribute('aria-required', 'true');
+    expect(screen.getByText('工程师 900123 补档')).toBeTruthy();
+    expect(screen.queryByRole('textbox', { name: '补档来源' })).toBeNull();
+    fireEvent.change(factory, { target: { value: '真实示例厂家' } });
+    fireEvent.click(screen.getByRole('button', { name: '查看预览' }));
+    const preview = within(await screen.findByRole('dialog'));
+    expect(preview.getByText('真实示例厂家')).toBeTruthy();
+    expect(preview.getByText('工程师 900123 补档')).toBeTruthy();
     expect(createDraftMock).not.toHaveBeenCalled();
   });
 
-  it('已有历史记录只改显示标签，不用当前工程师编号覆盖历史字段', async () => {
+  it('打开已有报告保留真实厂家，来源不覆盖其值', async () => {
     render(
       <MaintenanceReportEditorPage
         mode="HISTORICAL_CASE"
@@ -342,7 +347,8 @@ describe('MaintenanceReportEditorPage 返回入口（2026-11-21）', () => {
         submissionScope={{ accountId: 900123, organizationId: 4 }}
       />,
     );
-    expect(await screen.findByRole('textbox', { name: '补档来源' })).toHaveValue('某封测厂');
+    expect(await screen.findByRole('textbox', { name: '客户厂家' })).toHaveValue('某封测厂');
+    expect(screen.getByText('工程师 900123 补档')).toBeTruthy();
   });
 
   it('新建历史记录页头部入口为「我的历史记录」，点击进入「维护需求」列表', async () => {
