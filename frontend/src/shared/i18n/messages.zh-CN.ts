@@ -1835,6 +1835,7 @@ export const ZH_CN_MESSAGES = {
   'maintenanceReport.field.actualCause': '实际确认原因',
   'maintenanceReport.field.repairActions': '维修措施',
   'maintenanceReport.field.verification': '复测方法与结果',
+  'workspace.engineer.unknownFactoryHint': '厂家不明确时，可填写「厂家不详（历史补档）」。',
   'maintenanceReport.factoryPlaceholder': '例如：某封测厂',
   'maintenanceReport.dateHint': '不默认填写今天，请按实际维修日期选择。',
   'maintenanceReport.saveDraft': '保存草稿',

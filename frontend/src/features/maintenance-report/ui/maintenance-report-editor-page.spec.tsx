@@ -327,6 +327,7 @@ describe('MaintenanceReportEditorPage 返回入口（2026-11-21）', () => {
 
     const factory = await screen.findByRole('textbox', { name: '客户厂家' });
     expect(factory).toHaveValue('');
+    expect(factory).toHaveAccessibleDescription('厂家不明确时，可填写「厂家不详（历史补档）」。');
     expect(factory).toHaveAttribute('aria-required', 'true');
     expect(screen.getByText('工程师 900123 补档')).toBeTruthy();
     expect(screen.queryByRole('textbox', { name: '补档来源' })).toBeNull();

@@ -13,7 +13,7 @@
 // 纯受控组件：不发请求、不自动保存；打开页面、滚动、跳转与预览都不创建或修改报告。
 // 窄屏（<lg）目录收起，不遮挡表单。
 
-import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
+import { type ReactNode, useEffect, useId, useMemo, useRef, useState } from 'react';
 import {
   Alert,
   Button,
@@ -122,6 +122,7 @@ export function MaintenanceReportFormView({
   onConfirmDiscardBranch,
 }: MaintenanceReportFormViewProps) {
   const { t } = useI18n();
+  const factoryHintId = useId();
   // 目录项高亮：主色背景/描边取 Ant Design 主题 token（默认蓝=blue-1/blue-3），
   // 不写死颜色，跟随全局主题。
   const { token } = theme.useToken();
@@ -259,6 +260,9 @@ export function MaintenanceReportFormView({
                 )}
                 <Field label={t('maintenanceReport.field.customerFactory')} required>
                   <Input
+                    aria-describedby={
+                      supplementSource !== undefined && canEdit ? factoryHintId : undefined
+                    }
                     aria-label={t('maintenanceReport.field.customerFactory')}
                     aria-required={canEdit}
                     disabled={!canEdit}
@@ -267,6 +271,11 @@ export function MaintenanceReportFormView({
                     value={form.customerFactoryName}
                     onChange={(event) => patch({ customerFactoryName: event.target.value })}
                   />
+                  {supplementSource !== undefined && canEdit ? (
+                    <Typography.Text id={factoryHintId} type="secondary">
+                      {t('workspace.engineer.unknownFactoryHint')}
+                    </Typography.Text>
+                  ) : null}
                 </Field>
                 <Field label={t('maintenanceReport.field.equipmentModel')}>
                   <Space orientation="vertical" size="small" style={{ width: '100%' }}>

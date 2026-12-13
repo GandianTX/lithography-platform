@@ -2011,6 +2011,8 @@ export const EN_MESSAGES = {
   'maintenanceReport.field.actualCause': 'Confirmed cause',
   'maintenanceReport.field.repairActions': 'Repair actions',
   'maintenanceReport.field.verification': 'Verification method & result',
+  'workspace.engineer.unknownFactoryHint':
+    'If unknown, enter “Manufacturer unknown (historical supplement)”.',
   'maintenanceReport.factoryPlaceholder': 'e.g. an assembly plant',
   'maintenanceReport.dateHint': 'Today is never pre-filled; pick the actual maintenance date.',
   'maintenanceReport.saveDraft': 'Save draft',
