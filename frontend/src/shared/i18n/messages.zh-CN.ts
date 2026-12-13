@@ -353,6 +353,13 @@ export const ZH_CN_MESSAGES = {
   'workspace.company.missing': '当前账号未确认所属公司',
   'workspace.company.unassigned': '归属待核实是独立的待分配队列，不属于当前所选公司。',
   'workspace.navigation.company': '公司数据管理',
+  'workspace.engineer.orderSection': '维修申请',
+  'workspace.engineer.supplementSection': '历史维修补档',
+  'workspace.engineer.orderHelp': '只显示客户提交的报修工单。',
+  'workspace.engineer.supplementHelp':
+    '查看自己补录的维修记录。草稿未入库，正式提交后才能在历史维修记录库查询。',
+  'workspace.engineer.libraryHelp': '查询已入库的正式历史资料，不显示补档草稿。',
+  'workspace.engineer.backToLibrary': '返回历史维修记录库',
   'workspace.engineer.requests': '维护需求',
   'workspace.backup.title': '数据备份与恢复',
   'workspace.evaluation.backToOrder': '返回工单',

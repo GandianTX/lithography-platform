@@ -77,7 +77,7 @@ function buildPage(
 }
 
 function readyItems(state: unknown): number[] {
-  return (state as { items: { entry: { id: number } }[] }).items.map((row) => row.entry.id);
+  return (state as { items: EngineerRepairRequestListItem[] }).items.map((item) => item.id);
 }
 
 beforeEach(() => {
@@ -106,7 +106,7 @@ describe('useEngineerRepairRequestList', () => {
       status: 'ready',
       requestSeq: 1,
       cursor: { scope: 'ALL', page: 1, filter: NO_FILTER },
-      items: [21, 22].map((id) => ({ kind: 'workOrder', entry: buildItem(id) })),
+      items: [buildItem(21), buildItem(22)],
       total: 2,
       page: 1,
       pageSize: 10,

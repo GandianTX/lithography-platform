@@ -28,6 +28,7 @@ export function resolveActiveNavigationPath(
     ['/admin/operation-records', '/admin/company-workspace/data'],
     ['/admin/document-database', '/admin/company-workspace/data'],
     ['/engineer/maintenance-records', '/engineer/repair-requests'],
+    ['/reference-documents', '/engineer/repair-requests'],
     ['/engineer/work-order-summaries', '/engineer/repair-requests'],
     ['/engineer/record-packages', '/local-backup'],
     ['/engineer/sync-conflicts', '/local-backup'],

@@ -61,7 +61,7 @@ export const MAINTENANCE_RECORDS_PATH = '/engineer/maintenance-records';
 export const WORK_ORDER_SUMMARIES_PATH = '/engineer/work-order-summaries';
 // 任务 07「我的资料记录」列表（2026-11-22 入口整合）：历史记录的新建/编辑页头部
 // 历史补档入口和列表现在由维护需求承接。
-const MAINTENANCE_WORKSPACE_PATH = '/engineer/repair-requests';
+const MAINTENANCE_WORKSPACE_PATH = '/engineer/repair-requests#historical-supplements';
 
 export type MaintenanceReportEditorMode = 'HISTORICAL_CASE' | 'WORK_ORDER_SUMMARY';
 

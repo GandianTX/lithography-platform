@@ -370,6 +370,14 @@ export const EN_MESSAGES = {
   'workspace.company.unassigned':
     'Unassigned items are a separate queue and do not belong to the selected company.',
   'workspace.navigation.company': 'Company Data Management',
+  'workspace.engineer.orderSection': 'Repair Requests',
+  'workspace.engineer.supplementSection': 'Historical Maintenance Supplements',
+  'workspace.engineer.orderHelp': 'Only repair work orders submitted by customers.',
+  'workspace.engineer.supplementHelp':
+    'View your historical supplements. Drafts stay here until their formal submission adds a record to the library.',
+  'workspace.engineer.libraryHelp':
+    'Find published history records. Supplement drafts are not shown here.',
+  'workspace.engineer.backToLibrary': 'Back to Maintenance History Library',
   'workspace.engineer.requests': 'Maintenance Requests',
   'workspace.backup.title': 'Data Backup & Restore',
   'workspace.evaluation.backToOrder': 'Back to Work Order',

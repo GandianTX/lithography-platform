@@ -2,7 +2,6 @@
 //
 // 维修报告（任务 06）对页面层的稳定出口。内部 model/infrastructure 不跨层暴露。
 
-export { fetchMyMaintenanceReports } from './infrastructure/maintenance-report-adapter';
 export {
   MAINTENANCE_RECORDS_PATH,
   type MaintenanceReportEditorMode,

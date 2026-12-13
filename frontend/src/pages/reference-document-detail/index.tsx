@@ -1,6 +1,7 @@
 // src/pages/reference-document-detail/index.tsx
 
-import { useParams } from 'react-router';
+import { Button } from 'antd';
+import { useNavigate, useParams } from 'react-router';
 
 import { useAuthSession } from '@/features/auth-session';
 import {
@@ -23,6 +24,7 @@ import { PageHeader } from '@/shared/ui/page-header';
 export function ReferenceDocumentDetailPage() {
   const { t } = useI18n();
   const { documentId } = useParams();
+  const navigate = useNavigate();
   const auth = useAuthSession();
   const viewer =
     auth.status === 'authenticated'
@@ -34,6 +36,13 @@ export function ReferenceDocumentDetailPage() {
       <PageHeader
         description={t('referenceDocuments.detail.description')}
         eyebrow={t('referenceDocuments.detail.eyebrow')}
+        extra={
+          viewer.role === 'ENGINEER' ? (
+            <Button onClick={() => void navigate('/engineer/repair-requests#history-library')}>
+              {t('workspace.engineer.backToLibrary')}
+            </Button>
+          ) : null
+        }
         title={t('referenceDocuments.detail.title')}
       />
       <ReferenceDocumentDetailPanel

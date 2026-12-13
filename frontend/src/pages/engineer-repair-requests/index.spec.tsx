@@ -8,24 +8,38 @@
  * 非法值回落 undefined 由 feature 默认 ALL）；列表行为在 feature 层测试覆盖。
  */
 
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { EngineerRepairRequestsPage } from './index';
 
-const { searchParamsMock, listPropsLog } = vi.hoisted(() => ({
-  searchParamsMock: vi.fn(),
-  listPropsLog: [] as Array<{ initialScope: string | undefined }>,
-}));
+const { searchParamsMock, listPropsLog, navigateMock, locationMock, sessionMock } = vi.hoisted(
+  () => ({
+    searchParamsMock: vi.fn(),
+    navigateMock: vi.fn(),
+    locationMock: vi.fn(),
+    sessionMock: vi.fn(),
+    listPropsLog: [] as Array<{ initialScope: string | undefined }>,
+  }),
+);
 
 vi.mock('react-router', async (importOriginal) => {
   const actual = await importOriginal<typeof import('react-router')>();
 
-  return { ...actual, useNavigate: () => vi.fn(), useSearchParams: () => searchParamsMock() };
+  return {
+    ...actual,
+    useLocation: () => locationMock(),
+    useNavigate: () => navigateMock,
+    useSearchParams: () => searchParamsMock(),
+  };
 });
 
-vi.mock('@/features/auth-session', () => ({
-  useAuthSession: () => ({ session: { role: 'ENGINEER', accountId: 23 } }),
+vi.mock('@/features/auth-session', () => ({ useAuthSession: () => ({ session: sessionMock() }) }));
+vi.mock('@/features/maintenance-report', () => ({
+  MaintenanceReportList: () => <p>补档列表组件</p>,
+}));
+vi.mock('@/features/reference-document', () => ({
+  ReferenceDocumentList: () => <p>正式资料组件</p>,
 }));
 
 vi.mock('@/features/repair-request', async (importOriginal) => {
@@ -34,7 +48,7 @@ vi.mock('@/features/repair-request', async (importOriginal) => {
   function ListStub(props: { initialScope?: string | undefined }) {
     listPropsLog.push({ initialScope: props.initialScope });
 
-    return null;
+    return <p>客户工单组件</p>;
   }
 
   return { ...actual, EngineerRepairRequestList: ListStub };
@@ -48,6 +62,9 @@ function setScopeParam(raw: string | null) {
 beforeEach(() => {
   listPropsLog.length = 0;
   searchParamsMock.mockReset();
+  navigateMock.mockReset();
+  locationMock.mockReturnValue({ hash: '' });
+  sessionMock.mockReturnValue({ role: 'ENGINEER', accountId: 23, engineerOrganizationId: 4 });
 });
 
 describe('EngineerRepairRequestsPage', () => {
@@ -58,6 +75,40 @@ describe('EngineerRepairRequestsPage', () => {
 
     expect(listPropsLog).toEqual([{ initialScope: undefined }]);
     expect(screen.getByText('维护需求')).toBeTruthy();
+  });
+
+  it('同一页把维修工单和历史补档分开，新建只放在补档区', () => {
+    setScopeParam(null);
+    render(<EngineerRepairRequestsPage />);
+    const orders = within(screen.getByRole('region', { name: '维修申请' }));
+    const supplements = within(screen.getByRole('region', { name: '历史维修补档' }));
+    expect(orders.getByText('客户工单组件')).toBeTruthy();
+    expect(orders.queryByText('补档列表组件')).toBeNull();
+    expect(orders.queryByRole('button', { name: '新增历史维修补档' })).toBeNull();
+    expect(supplements.getByText('补档列表组件')).toBeTruthy();
+    fireEvent.click(supplements.getByRole('button', { name: '新增历史维修补档' }));
+    expect(navigateMock).toHaveBeenCalledWith('/engineer/maintenance-records/new');
+  });
+
+  it('资料详情返回后展开正式资料，资料不混入补档区', () => {
+    setScopeParam(null);
+    locationMock.mockReturnValue({ hash: '#history-library' });
+    render(<EngineerRepairRequestsPage />);
+    expect(
+      within(screen.getByRole('region', { name: '历史维修记录库' })).getByText('正式资料组件'),
+    ).toBeTruthy();
+    expect(
+      within(screen.getByRole('region', { name: '历史维修补档' })).queryByText('正式资料组件'),
+    ).toBeNull();
+  });
+
+  it('非工程师浏览维修工单时，不装配工程师补档和资料操作', () => {
+    setScopeParam(null);
+    sessionMock.mockReturnValue({ role: 'SUPER_ADMIN', accountId: 7 });
+    render(<EngineerRepairRequestsPage />);
+    expect(screen.getByText('客户工单组件')).toBeTruthy();
+    expect(screen.queryByRole('region', { name: '历史维修补档' })).toBeNull();
+    expect(screen.queryByRole('region', { name: '历史维修记录库' })).toBeNull();
   });
 
   it.each([

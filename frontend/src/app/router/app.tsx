@@ -355,7 +355,7 @@ const router = createBrowserRouter([
       {
         // 历史维修记录（任务 06）：独立入口，与工单维修总结共用同一套报告编辑界面。
         // 路由治理复用 protectedRouteLoader，角色判定仍由服务端 usecase 复核。
-        element: <Navigate replace to="/engineer/repair-requests" />,
+        element: <Navigate replace to="/engineer/repair-requests#historical-supplements" />,
         loader: protectedRouteLoader,
         path: 'engineer/maintenance-records',
       },

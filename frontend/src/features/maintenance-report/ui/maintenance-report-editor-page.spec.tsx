@@ -354,7 +354,7 @@ describe('MaintenanceReportEditorPage 返回入口（2026-11-21）', () => {
     fireEvent.click(screen.getByRole('button', { name: '我的历史记录' }));
 
     // 进入合并后的「维护需求」列表，不再进入旧任务 06 列表
-    expect(navigateMock).toHaveBeenCalledWith('/engineer/repair-requests');
+    expect(navigateMock).toHaveBeenCalledWith('/engineer/repair-requests#historical-supplements');
     expect(navigateMock).not.toHaveBeenCalledWith('/engineer/maintenance-records');
     expect(navigateMock).not.toHaveBeenCalledWith('/engineer/maintenance-records/new');
   });
@@ -369,7 +369,7 @@ describe('MaintenanceReportEditorPage 返回入口（2026-11-21）', () => {
 
     fireEvent.click(screen.getByRole('button', { name: '返回列表' }));
 
-    expect(navigateMock).toHaveBeenCalledWith('/engineer/repair-requests');
+    expect(navigateMock).toHaveBeenCalledWith('/engineer/repair-requests#historical-supplements');
   });
 });
 
