@@ -206,8 +206,18 @@ describe('AppLayout（S3 壳层）', () => {
     useAuthSessionMock.mockReturnValue(sessionFor('SUPER_ADMIN', level, organizationId));
     renderLayout('/admin');
     expect(screen.getByRole('link', { name: '首页' })).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: '公司人员管理' })).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: '公司文档管理' })).toBeInTheDocument();
+    const nav = within(screen.getByRole('navigation', { name: '主导航' }));
+    expect(nav.getAllByRole('button').map((button) => button.getAttribute('aria-label'))).toEqual([
+      '公司数据管理',
+      '维修文档',
+      '系统设置',
+    ]);
+    expect(nav.getByRole('button', { name: '公司数据管理' })).toHaveAttribute(
+      'aria-expanded',
+      'false',
+    );
+    expect(nav.queryByRole('link', { name: '公司人员管理' })).not.toBeInTheDocument();
+    expect(nav.queryByRole('link', { name: '公司文档管理' })).not.toBeInTheDocument();
     expect(screen.queryByRole('link', { name: 'AI 对话' })).not.toBeInTheDocument();
     expect(screen.queryByRole('link', { name: '用户管理' })).not.toBeInTheDocument();
   });
@@ -218,14 +228,59 @@ describe('AppLayout（S3 壳层）', () => {
     expect(screen.queryByRole('link', { name: '公司人员管理' })).not.toBeInTheDocument();
   });
 
-  it('工程师历史维修记录库不占独立导航，维护需求与 AI 对话保留', () => {
+  it('工程师首页只展示四项；一级默认进入首个子项，切组关闭其他组', async () => {
     useAuthSessionMock.mockReturnValue(sessionFor('ENGINEER'));
-    renderLayout('/engineer');
+    renderLayoutWithLocationProbe('/engineer');
 
-    expect(screen.queryByRole('link', { name: '历史维修记录库' })).not.toBeInTheDocument();
-    expect(screen.getByRole('link', { name: '维护需求' })).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'AI 对话' })).toBeInTheDocument();
-    expect(screen.queryByRole('link', { name: '文档数据库' })).not.toBeInTheDocument();
+    const nav = within(screen.getByRole('navigation', { name: '主导航' }));
+    const path = screen.getByTestId('current-pathname');
+    const work = nav.getByRole('button', { name: '维护工作台' });
+    const docs = nav.getByRole('button', { name: '维修文档' });
+    const settings = nav.getByRole('button', { name: '系统设置' });
+    expect(nav.getAllByRole('button')).toEqual([work, docs, settings]);
+    expect(nav.getAllByRole('link')).toEqual([nav.getByRole('link', { name: '首页' })]);
+    for (const trigger of [work, docs, settings])
+      expect(trigger).toHaveAttribute('aria-expanded', 'false');
+
+    fireEvent.click(work);
+    await waitFor(() => expect(path).toHaveTextContent('/engineer/repair-requests'));
+    expect(work).toHaveAttribute('aria-expanded', 'true');
+    expect(nav.getByRole('link', { name: '维护需求' })).toHaveAttribute('aria-current', 'page');
+    expect(nav.queryByRole('link', { name: '我的资料记录' })).not.toBeInTheDocument();
+
+    fireEvent.click(nav.getByRole('link', { name: 'AI 对话' }));
+    await waitFor(() => expect(path).toHaveTextContent('/engineer/ai'));
+    fireEvent.click(work);
+    expect(path).toHaveTextContent('/engineer/ai');
+    expect(work).toHaveAttribute('aria-expanded', 'false');
+    fireEvent.click(work);
+    await waitFor(() => expect(path).toHaveTextContent('/engineer/repair-requests'));
+    expect(work).toHaveAttribute('aria-expanded', 'true');
+
+    fireEvent.click(docs);
+    await waitFor(() => expect(path).toHaveTextContent('/engineer/records'));
+    expect(work).toHaveAttribute('aria-expanded', 'false');
+    expect(docs).toHaveAttribute('aria-expanded', 'true');
+    expect(nav.getByRole('link', { name: '我的资料记录' })).toHaveAttribute('aria-current', 'page');
+
+    fireEvent.click(settings);
+    await waitFor(() => expect(path).toHaveTextContent('/account/settings'));
+    expect(nav.getByRole('link', { name: '账号设置' })).toHaveAttribute('aria-current', 'page');
+    expect(docs).toHaveAttribute('aria-expanded', 'false');
+  });
+
+  it('两级管理员的公司一级目录默认进入公司人员管理', async () => {
+    useAuthSessionMock.mockReturnValue(sessionFor('SUPER_ADMIN', 2, 910004));
+    renderLayoutWithLocationProbe('/admin');
+    const nav = within(screen.getByRole('navigation', { name: '主导航' }));
+    fireEvent.click(nav.getByRole('button', { name: '公司数据管理' }));
+    await waitFor(() =>
+      expect(screen.getByTestId('current-pathname')).toHaveTextContent(
+        '/admin/company-workspace/people',
+      ),
+    );
+    expect(nav.getByRole('link', { name: '公司人员管理' })).toHaveAttribute('aria-current', 'page');
+    expect(nav.getByRole('link', { name: '公司文档管理' })).toBeVisible();
   });
 
   it('旧业务直链刷新后选中合并入口（/admin/users 选中公司人员管理）', () => {
@@ -345,7 +400,7 @@ describe('AppLayout（S3 壳层）', () => {
     useAuthSessionMock.mockReturnValue(sessionFor('SUPER_ADMIN'));
     renderLayout('/admin/users');
 
-    const navLinks = document.querySelectorAll('nav[aria-label="主导航"] a.app-nav-item');
+    const navLinks = document.querySelectorAll('nav[aria-label="主导航"] .app-nav-item');
 
     expect(navLinks.length).toBeGreaterThan(0);
 
