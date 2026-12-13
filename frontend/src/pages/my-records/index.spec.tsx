@@ -4,12 +4,12 @@
 /**
  * 我的资料记录页面装配单测（任务 07，Demo V44 V24MyRecords 布局对齐）。
  *
- * 页头 extra 的「记录历史故障经验」新建入口按角色渲染：仅工程师可见并指向
+ * 旧资料页的补档入口统一由维护需求页承接，不在此页重复提供。原入口曾指向
  * 任务 06 新建页真实路由；管理员与角色未知不渲染（前端隐藏不替代后端写权限）。
  * 列表/统计的行为已在 feature 层 spec 覆盖，这里只 mock adapter 避免真实请求。
  */
 
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { MyRecordListPage } from '@/features/my-records';
@@ -60,12 +60,12 @@ beforeEach(() => {
 });
 
 describe('MyRecordsPage', () => {
-  it('工程师：页头提供「记录历史故障经验」入口并指向任务 06 新建路由', async () => {
+  it('工程师：资料页不再重复显示维护需求页的补档入口', async () => {
     render(<MyRecordsPage />);
 
     expect(await screen.findByText('暂无资料记录。')).toBeTruthy();
-    fireEvent.click(screen.getByRole('button', { name: '记录历史故障经验' }));
-    expect(navigateMock).toHaveBeenCalledWith('/engineer/maintenance-records/new');
+    expect(screen.queryByRole('button', { name: '记录历史故障经验' })).toBeNull();
+    expect(navigateMock).not.toHaveBeenCalled();
   });
 
   it('管理员：页头不提供新建入口（2026-11-21 口径，前端隐藏不替代后端写权限）', async () => {

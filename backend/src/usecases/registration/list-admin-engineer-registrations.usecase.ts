@@ -36,7 +36,7 @@ const DEFAULT_PAGE_SIZE = 10;
  * 1. 管理员作用域断言（请求期 `admin_level` + 可信公司），先于任何输入规范化和读取；
  * 2. 分页收敛（仅 OFFSET，页大小按上限钳制）与状态筛选白名单；
  * 3. **先限域再筛选/分页**：二级传入可信公司，一级不传公司（全范围）；
- *    用户输入不参与组织范围判定；
+ *    一级可通过公司条件收窄，二级的范围不受客户端输入影响；
  * 4. 逐条补充申请人公开视图（`AdminUserView`，不含凭据）；
  * 5. 按页内公司 ID 去重后一次批量读取公司展示名，避免逐行查询。
  *
@@ -65,8 +65,9 @@ export class ListAdminEngineerRegistrationsUsecase {
     const status = normalizeEngineerRegistrationStatusFilter(command.status);
 
     try {
+      const organizationId = scope.level === 2 ? scope.organizationId : command.organizationId;
       const rawPage = await this.engineerRegistrationQueryService.listForAdminQueue({
-        ...(scope.level === 2 ? { organizationId: scope.organizationId } : {}),
+        ...(organizationId === undefined ? {} : { organizationId }),
         status,
         pagination: { page, pageSize },
       });

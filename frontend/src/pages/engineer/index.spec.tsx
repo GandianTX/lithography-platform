@@ -71,13 +71,13 @@ beforeEach(() => {
 });
 
 describe('EngineerPage', () => {
-  it('挂载工作台并展示快捷入口四项与个人信息条', () => {
+  it('挂载工作台并展示快捷入口三项与个人信息条', () => {
     render(<EngineerPage />);
 
     expect(screen.getByText('工作台桩')).toBeTruthy();
-    expect(screen.getByText('全部维修申请')).toBeTruthy();
+    expect(screen.getByText('AI 对话')).toBeTruthy();
     expect(screen.getByText('我的接单')).toBeTruthy();
-    expect(screen.getByText('历史维修记录库')).toBeTruthy();
+    expect(screen.queryByText('历史维修记录库')).toBeNull();
     expect(screen.getByText('账号设置')).toBeTruthy();
     // 个人信息条来自 session 公开模型：右侧按「标签 + 值」分栏展示
     expect(screen.getByText('陈工')).toBeTruthy();
@@ -103,12 +103,8 @@ describe('EngineerPage', () => {
   });
 
   it.each([
-    ['全部维修申请', ENGINEER_REPAIR_REQUEST_LIST_PATH],
+    ['AI 对话', '/engineer/ai'],
     ['我的接单', `${ENGINEER_REPAIR_REQUEST_LIST_PATH}?scope=MINE`],
-    // 任务 06 两个入口：历史维修记录（2026-11-21 起直达新建页）/ 工单维修总结
-    ['历史维修记录', '/engineer/maintenance-records/new'],
-    ['工单维修总结', '/engineer/work-order-summaries'],
-    ['历史维修记录库', '/reference-documents'],
     ['账号设置', '/account/settings'],
   ])('点击快捷入口「%s」前往真实路由', (label, path) => {
     render(<EngineerPage />);
@@ -118,14 +114,14 @@ describe('EngineerPage', () => {
     expect(navigateMock).toHaveBeenCalledWith(path);
   });
 
-  it('不提供 AI 故障诊断入口或任何占位文案', () => {
+  it('不提供独立维修记录或总结快捷入口', () => {
     render(<EngineerPage />);
 
     expect(screen.queryByText(/AI 故障诊断/i)).toBeNull();
-    expect(screen.queryByText(/AI/i)).toBeNull();
-    // 快捷入口卡片恰好六项（任务 06 新增两个真实入口），无额外占位入口
+    expect(screen.queryByText('工单维修总结')).toBeNull();
+    // 快捷入口卡片恰好三项，无额外占位入口
     const quickEntryCard = screen.getByText('快捷入口').closest('section.data-card');
-    expect(within(quickEntryCard as HTMLElement).getAllByRole('button')).toHaveLength(6);
+    expect(within(quickEntryCard as HTMLElement).getAllByRole('button')).toHaveLength(3);
   });
 
   it('会话缺失时资料条优雅降级，不展示角色与账号 ID', () => {

@@ -100,6 +100,7 @@ function isSameFilter(
 export function useReferenceDocumentList(
   filter: ReferenceDocumentListFilter | undefined,
   pageSize = 10,
+  organizationId?: number,
 ) {
   const [state, dispatch] = useReducer(referenceDocumentListReducer, {
     status: 'loading',
@@ -117,7 +118,10 @@ export function useReferenceDocumentList(
       dispatch({ type: 'load-start', requestId });
 
       try {
-        const result = await fetchReferenceDocuments({ page, pageSize }, targetFilter);
+        const result =
+          organizationId === undefined
+            ? await fetchReferenceDocuments({ page, pageSize }, targetFilter)
+            : await fetchReferenceDocuments({ page, pageSize }, targetFilter, organizationId);
         dispatch({
           type: 'load-ready',
           requestId,
@@ -130,7 +134,7 @@ export function useReferenceDocumentList(
         dispatch({ type: 'load-failed', requestId, message: toListUserMessage(error) });
       }
     },
-    [pageSize],
+    [organizationId, pageSize],
   );
 
   // 初次加载；filter 变化（引用按值比较）时回到第 1 页重载

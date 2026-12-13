@@ -343,6 +343,22 @@ export const ZH_CN_MESSAGES = {
   'local-settings.units.hours': '小时',
 
   // 备份与恢复（任务 09 S3/S4）
+  'workspace.navigation.maintenance': '维护工作台',
+  'workspace.navigation.documents': '维修文档',
+  'workspace.navigation.settings': '系统设置',
+  'workspace.company.people': '公司人员管理',
+  'workspace.company.data': '公司文档管理',
+  'workspace.company.select': '请先选择公司',
+  'workspace.company.loadFailed': '公司名单加载失败',
+  'workspace.company.missing': '当前账号未确认所属公司',
+  'workspace.company.unassigned': '归属待核实是独立的待分配队列，不属于当前所选公司。',
+  'workspace.navigation.company': '公司数据管理',
+  'workspace.engineer.requests': '维护需求',
+  'workspace.backup.title': '数据备份与恢复',
+  'workspace.evaluation.backToOrder': '返回工单',
+  'workspace.evaluation.title': '评价',
+  'workspace.engineer.supplement': '工程师 {id} 补档',
+  'workspace.engineer.newSupplement': '新增历史维修补档',
   'nav.local-backup.label': '备份与恢复',
   'nav.local-backup.description':
     '查看本机自动备份设置与备份记录，手动触发备份，并对本机备份包做恢复预检。',

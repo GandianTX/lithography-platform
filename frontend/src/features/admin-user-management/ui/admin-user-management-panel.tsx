@@ -167,16 +167,18 @@ function AdminUserContactCell({ row }: { row: AdminUserRow }) {
 export function AdminUserManagementPanel({
   adminLevel,
   sampleSessionIdentity,
+  organizationId,
 }: {
   adminLevel: number | null;
   /**
    * 凭据回包归属用的会话身份采样（页面注入）。
    * feature 之间不允许互相依赖，因此不在这里直接 import auth-session。
    */
+  organizationId?: number;
   sampleSessionIdentity: () => AdminUserSessionIdentity | null;
 }) {
   const { t } = useI18n();
-  const list = useAdminUserList();
+  const list = useAdminUserList(10, organizationId);
   const commands = useAdminUserCommands(list.reload);
   const dialogSession = useDialogSessionSeq<AdminUserDialogKey>();
   const [keywordDraft, setKeywordDraft] = useState('');

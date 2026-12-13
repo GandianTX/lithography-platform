@@ -127,7 +127,7 @@ function createInitialQuery(pageSize: number): AdminEngineerRegistrationListQuer
   return { page: 1, pageSize, status: null };
 }
 
-export function useAdminEngineerRegistrationList(pageSize = 10) {
+export function useAdminEngineerRegistrationList(pageSize = 10, organizationId?: number) {
   const [state, dispatch] = useReducer(listReducer, {
     lastTotal: 0,
     queryDomain: toQueryDomain(createInitialQuery(pageSize)),
@@ -150,7 +150,10 @@ export function useAdminEngineerRegistrationList(pageSize = 10) {
       dispatch({ type: 'load-start', requestId, queryDomain });
 
       try {
-        const page = await fetchAdminEngineerRegistrations(query);
+        const page =
+          organizationId === undefined
+            ? await fetchAdminEngineerRegistrations(query)
+            : await fetchAdminEngineerRegistrations(query, organizationId);
 
         if (!cancelled) {
           dispatch({ type: 'load-ready', requestId, page, queryDomain });
@@ -173,7 +176,7 @@ export function useAdminEngineerRegistrationList(pageSize = 10) {
     return () => {
       cancelled = true;
     };
-  }, [query]);
+  }, [organizationId, query]);
 
   /** 提交状态筛选：回到第 1 页并重新加载 */
   const applyFilters = useCallback(

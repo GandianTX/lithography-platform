@@ -111,10 +111,12 @@ export class OrganizationAdminResolver {
       description: '公司名称关键字；缺省表示不过滤',
     })
     keyword?: string,
+    @Args('organizationId', { type: () => Int, nullable: true }) organizationId?: number,
   ): Promise<AdminOrganizationNamePageDTO> {
     const page = await this.listAdminOrganizationNamesUsecase.execute({
       session: mapJwtToUsecaseSession(user),
       keyword: keyword ?? null,
+      ...(organizationId == null ? {} : { organizationId }),
       pagination: mapGqlToCoreParams(pagination),
     });
     return toAdminOrganizationNamePageDTO(page);
@@ -158,10 +160,12 @@ export class OrganizationAdminResolver {
       description: '是否提供维修服务；缺省表示不过滤',
     })
     isServiceProvider?: boolean,
+    @Args('organizationId', { type: () => Int, nullable: true }) organizationId?: number,
   ): Promise<AdminOrganizationPageDTO> {
     const page = await this.listAdminOrganizationsUsecase.execute({
       session: mapJwtToUsecaseSession(user),
       keyword: keyword ?? null,
+      ...(organizationId == null ? {} : { organizationId }),
       status: status ?? null,
       isManagedCompany: isManagedCompany ?? null,
       isServiceProvider: isServiceProvider ?? null,

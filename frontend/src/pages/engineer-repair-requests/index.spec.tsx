@@ -21,8 +21,12 @@ const { searchParamsMock, listPropsLog } = vi.hoisted(() => ({
 vi.mock('react-router', async (importOriginal) => {
   const actual = await importOriginal<typeof import('react-router')>();
 
-  return { ...actual, useSearchParams: () => searchParamsMock() };
+  return { ...actual, useNavigate: () => vi.fn(), useSearchParams: () => searchParamsMock() };
 });
+
+vi.mock('@/features/auth-session', () => ({
+  useAuthSession: () => ({ session: { role: 'ENGINEER', accountId: 23 } }),
+}));
 
 vi.mock('@/features/repair-request', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@/features/repair-request')>();
@@ -53,7 +57,7 @@ describe('EngineerRepairRequestsPage', () => {
     render(<EngineerRepairRequestsPage />);
 
     expect(listPropsLog).toEqual([{ initialScope: undefined }]);
-    expect(screen.getByText('工程师维修申请')).toBeTruthy();
+    expect(screen.getByText('维护需求')).toBeTruthy();
   });
 
   it.each([

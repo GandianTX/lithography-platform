@@ -4,7 +4,7 @@ import { mapJwtToUsecaseSession } from '@app-types/auth/session.types';
 import { JwtPayload } from '@app-types/jwt.types';
 import { IdentityTypeEnum } from '@app-types/models/account.types';
 import { UseGuards } from '@nestjs/common';
-import { Args, Query, Resolver } from '@nestjs/graphql';
+import { Args, Int, Query, Resolver } from '@nestjs/graphql';
 import { currentUser } from '@src/adapters/api/graphql/decorators/current-user.decorator';
 import { Roles } from '@src/adapters/api/graphql/decorators/roles.decorator';
 import { JwtAuthGuard } from '@src/adapters/api/graphql/guards/jwt-auth.guard';
@@ -45,10 +45,12 @@ export class AdminOperationRecordsResolver {
   async managementAuditEvents(
     @Args('pagination') pagination: PaginationArgs,
     @currentUser() user: JwtPayload,
+    @Args('organizationId', { type: () => Int, nullable: true }) organizationId?: number,
   ): Promise<ManagementAuditEventPaginatedDTO> {
     const page = await this.listManagementAuditEventsUsecase.execute({
       session: mapJwtToUsecaseSession(user),
       pagination: mapGqlToCoreParams(pagination),
+      ...(organizationId == null ? {} : { organizationId }),
     });
 
     return {

@@ -27,7 +27,10 @@ import { PageHeader } from '@/shared/ui/page-header';
  * - 范围完全由后端裁决（一级全公司含 NULL 行，二级限可信公司），前端不传范围参数；
  * - `operation` 为 GraphQL 枚举：非三类数据无法被协议解析，前端不做兜底放行。
  */
-export function AdminOperationRecordsPage() {
+export function AdminOperationRecordsPage({
+  organizationId,
+  embedded = false,
+}: { organizationId?: number; embedded?: boolean } = {}) {
   const { t } = useI18n();
   const { session } = useAuthSession();
   const adminScope = session ? resolveAuthSessionAdminScope(session) : 'NONE';
@@ -44,11 +47,15 @@ export function AdminOperationRecordsPage() {
     session?.accountId ?? 'anon',
     session?.adminLevel ?? 'na',
     session?.adminOrganizationId ?? 'global',
+    organizationId ?? 'unspecified',
   ].join(':');
 
   const fetcher = useCallback(
-    (page: number, pageSize: number) => fetchOperationRecords(page, pageSize),
-    [],
+    (page: number, pageSize: number) =>
+      organizationId === undefined
+        ? fetchOperationRecords(page, pageSize)
+        : fetchOperationRecords(page, pageSize, organizationId),
+    [organizationId],
   );
 
   const { state, goToPage, reload } = useOperationRecordsList<OperationRecordItem>(
@@ -66,21 +73,23 @@ export function AdminOperationRecordsPage() {
 
   return (
     <div className="page-stack">
-      <PageHeader
-        description={
-          // 无管理范围（未就绪或已失权）时不显示等级副标题：
-          // 等级文案只描述一级/二级的可见范围，对无权账号会误导。
-          !permissionConfirmed || !enabled
-            ? undefined
-            : t(
-                isLevelOne
-                  ? 'operationRecords.page.description.level1'
-                  : 'operationRecords.page.description.level2',
-              )
-        }
-        eyebrow="ADMIN AUDIT"
-        title={t('admin.operationRecords.title')}
-      />
+      {!embedded && (
+        <PageHeader
+          description={
+            // 无管理范围（未就绪或已失权）时不显示等级副标题：
+            // 等级文案只描述一级/二级的可见范围，对无权账号会误导。
+            !permissionConfirmed || !enabled
+              ? undefined
+              : t(
+                  isLevelOne
+                    ? 'operationRecords.page.description.level1'
+                    : 'operationRecords.page.description.level2',
+                )
+          }
+          eyebrow="ADMIN AUDIT"
+          title={t('admin.operationRecords.title')}
+        />
+      )}
 
       <Card title={t('operationRecords.card.title')}>
         {showForbidden ? (

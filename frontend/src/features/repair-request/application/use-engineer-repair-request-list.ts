@@ -13,6 +13,7 @@ import type {
 import { fetchEngineerRepairRequests } from '../infrastructure/engineer-repair-request-adapter';
 
 import { onEngineerRepairListsInvalidated } from './engineer-repair-list-refresh';
+import { mergeMaintenancePage } from './merge-maintenance-page';
 
 /**
  * 工程师维修申请列表流程（use case / query 状态机，收束在 feature application）。
@@ -37,13 +38,30 @@ export type EngineerRepairListCursor = {
   filter: EngineerRepairListFilter;
 };
 
+export type HistoricalSupplement = {
+  id: number;
+  title: string | null;
+  updatedAt: string;
+  status: string;
+  currentVersionNo: number;
+};
+
+export type EngineerMaintenanceRow =
+  | { kind: 'workOrder'; entry: EngineerRepairRequestListItem }
+  | { kind: 'supplement'; entry: HistoricalSupplement };
+
+export type LoadHistoricalSupplements = (
+  page: number,
+  pageSize: number,
+) => Promise<{ items: HistoricalSupplement[]; total: number }>;
+
 export type EngineerRepairListState =
   | { status: 'loading'; requestSeq: number; cursor: EngineerRepairListCursor }
   | {
       status: 'ready';
       requestSeq: number;
       cursor: EngineerRepairListCursor;
-      items: EngineerRepairRequestListItem[];
+      items: EngineerMaintenanceRow[];
       total: number;
       page: number;
       pageSize: number;
@@ -55,7 +73,7 @@ type EngineerRepairListAction =
   | {
       type: 'load-ready';
       requestId: number;
-      items: EngineerRepairRequestListItem[];
+      items: EngineerMaintenanceRow[];
       total: number;
       page: number;
       pageSize: number;
@@ -106,6 +124,7 @@ const NO_FILTER: EngineerRepairListFilter = { equipmentModelId: null, customerNi
 export function useEngineerRepairRequestList(
   initialScope: EngineerRepairListScope = 'ALL',
   pageSize = 10,
+  loadSupplements?: LoadHistoricalSupplements,
 ) {
   const [state, dispatch] = useReducer(engineerRepairListReducer, {
     status: 'loading',
@@ -124,25 +143,64 @@ export function useEngineerRepairRequestList(
       dispatch({ type: 'load-start', requestId, cursor });
 
       try {
-        const result = await fetchEngineerRepairRequests({
-          scope: cursor.scope,
-          filter: cursor.filter,
-          page: cursor.page,
-          pageSize,
-        });
+        const fetchOrders = async (page: number) => {
+          const result = await fetchEngineerRepairRequests({ ...cursor, page, pageSize });
+          return {
+            ...result,
+            items: result.items.map(
+              (entry): EngineerMaintenanceRow => ({ kind: 'workOrder', entry }),
+            ),
+          };
+        };
+        // Independent supplements do not have order scope, model, or customer filter fields.
+        // Their inclusion in the unfiltered ALL view does not broaden either source's ACL.
+        const result =
+          loadSupplements &&
+          cursor.scope === 'ALL' &&
+          !cursor.filter.equipmentModelId &&
+          !cursor.filter.customerNickname
+            ? await mergeMaintenancePage<EngineerMaintenanceRow>({
+                page: cursor.page,
+                pageSize,
+                sources: [
+                  fetchOrders,
+                  async (page) => {
+                    const historical = await loadSupplements(page, pageSize);
+                    return {
+                      total: historical.total,
+                      items: historical.items.map((entry) => ({ kind: 'supplement', entry })),
+                    };
+                  },
+                ],
+                compare: (left, right) => {
+                  const stamp = (row: EngineerMaintenanceRow) =>
+                    Date.parse(
+                      row.kind === 'workOrder' ? row.entry.createdAt : row.entry.updatedAt,
+                    );
+                  return (
+                    stamp(right) - stamp(left) ||
+                    (left.kind === right.kind
+                      ? right.entry.id - left.entry.id
+                      : left.kind === 'workOrder'
+                        ? -1
+                        : 1)
+                  );
+                },
+              })
+            : await fetchOrders(cursor.page);
         dispatch({
           type: 'load-ready',
           requestId,
           items: result.items,
           total: result.total,
-          page: result.page,
-          pageSize: result.pageSize,
+          page: cursor.page,
+          pageSize,
         });
       } catch (error) {
         dispatch({ type: 'load-failed', requestId, message: toListUserMessage(error) });
       }
     },
-    [pageSize],
+    [loadSupplements, pageSize],
   );
 
   // 初次加载：按初始范围（缺省 ALL）第 1 页无筛选加载

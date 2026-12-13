@@ -25,7 +25,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import type { TableColumnsType } from 'antd';
 import { Button, Pagination, Segmented, Select, Table, Tooltip } from 'antd';
-import { useNavigate } from 'react-router';
+import { Link, useNavigate } from 'react-router';
 
 import { isGraphQLIngressError } from '@/shared/graphql';
 import type { Translate } from '@/shared/i18n';
@@ -43,6 +43,10 @@ import {
 import { TableContainer } from '@/shared/ui/table-container';
 import { ToolbarButton, ToolbarSearchField } from '@/shared/ui/toolbar-controls';
 
+import type {
+  EngineerMaintenanceRow,
+  LoadHistoricalSupplements,
+} from '../application/use-engineer-repair-request-list';
 import { useEngineerRepairRequestList } from '../application/use-engineer-repair-request-list';
 import type {
   EngineerRepairListScope,
@@ -164,60 +168,102 @@ function GroupPrimary({ children, truncate = false }: { children: string; trunca
   );
 }
 
-function createColumns(t: Translate): TableColumnsType<EngineerRepairRequestListItem> {
+function createColumns(
+  t: Translate,
+  engineerId: number | undefined,
+): TableColumnsType<EngineerMaintenanceRow> {
   return [
     {
       key: 'application',
-      render: (_value, record) => (
-        <span className="flex min-w-0 flex-col gap-0.5">
-          {/* N12：申请编号同样是超长文本来源，截断并以 Tooltip 保留完整值 */}
-          <Tooltip title={record.requestNo}>
-            <span className="truncate font-bold font-mono text-primary text-xs">
-              {record.requestNo}
+      render: (_value, row) => {
+        if (row.kind === 'supplement') {
+          return (
+            <span className="flex min-w-0 flex-col gap-0.5">
+              <Link
+                className="text-primary text-xs"
+                onClick={(event) => event.stopPropagation()}
+                to={`/engineer/maintenance-records/${row.entry.id}`}
+              >
+                {row.entry.title ?? t('workspace.engineer.newSupplement')}
+              </Link>
+              <span className="text-text-tertiary text-xs">
+                {formatDateTimeText(row.entry.updatedAt)}
+              </span>
             </span>
-          </Tooltip>
-          <span className="text-text-tertiary text-xs">{formatDateTimeText(record.createdAt)}</span>
-        </span>
-      ),
+          );
+        }
+        const record = row.entry;
+        return (
+          <span className="flex min-w-0 flex-col gap-0.5">
+            {/* N12：申请编号同样是超长文本来源，截断并以 Tooltip 保留完整值 */}
+            <Tooltip title={record.requestNo}>
+              <span className="truncate font-bold font-mono text-primary text-xs">
+                {record.requestNo}
+              </span>
+            </Tooltip>
+            <span className="text-text-tertiary text-xs">
+              {formatDateTimeText(record.createdAt)}
+            </span>
+          </span>
+        );
+      },
       title: t('repairList.col.application'),
       width: 210,
     },
     {
       key: 'customer',
-      render: (_value, record) => (
-        <span className="flex min-w-0 flex-col gap-0.5">
-          <GroupPrimary truncate>{record.customerNickname}</GroupPrimary>
-          {/* N12：公司名同样可能是超长文本，截断并保留完整值 Tooltip */}
-          <Tooltip title={record.customerCompanyName ?? '—'}>
-            <span className="truncate text-text-secondary text-xs">
-              {record.customerCompanyName ?? '—'}
-            </span>
-          </Tooltip>
-        </span>
-      ),
+      render: (_value, row) => {
+        if (row.kind === 'supplement')
+          return (
+            <GroupPrimary>
+              {t('workspace.engineer.supplement', { id: engineerId ?? '—' })}
+            </GroupPrimary>
+          );
+        const record = row.entry;
+        return (
+          <span className="flex min-w-0 flex-col gap-0.5">
+            <GroupPrimary truncate>{record.customerNickname}</GroupPrimary>
+            {/* N12：公司名同样可能是超长文本，截断并保留完整值 Tooltip */}
+            <Tooltip title={record.customerCompanyName ?? '—'}>
+              <span className="truncate text-text-secondary text-xs">
+                {record.customerCompanyName ?? '—'}
+              </span>
+            </Tooltip>
+          </span>
+        );
+      },
       title: t('repairList.col.customer'),
       width: 170,
     },
     {
       key: 'equipment',
-      render: (_value, record) => (
-        <span className="flex min-w-0 flex-col gap-0.5">
-          <GroupPrimary truncate>
-            {`${record.equipmentModel.modelName}${t('p07.common.parenPair', {
-              value: record.equipmentModel.modelCode,
-            })}`}
-          </GroupPrimary>
-          <Tooltip title={record.errorCode}>
-            <span className="truncate text-text-secondary text-xs">{record.errorCode}</span>
-          </Tooltip>
-        </span>
-      ),
+      render: (_value, row) => {
+        if (row.kind === 'supplement') return '—';
+        const record = row.entry;
+        return (
+          <span className="flex min-w-0 flex-col gap-0.5">
+            <GroupPrimary truncate>
+              {`${record.equipmentModel.modelName}${t('p07.common.parenPair', {
+                value: record.equipmentModel.modelCode,
+              })}`}
+            </GroupPrimary>
+            <Tooltip title={record.errorCode}>
+              <span className="truncate text-text-secondary text-xs">{record.errorCode}</span>
+            </Tooltip>
+          </span>
+        );
+      },
       title: t('repairList.col.equipment'),
       width: 240,
     },
     {
       key: 'progress',
-      render: (_value, record) => <WorkOrderProgressCell record={record} />,
+      render: (_value, row) =>
+        row.kind === 'workOrder' ? (
+          <WorkOrderProgressCell record={row.entry} />
+        ) : (
+          <span>{formatDateTimeText(row.entry.updatedAt)}</span>
+        ),
       title: t('repairList.col.progress'),
       width: 240,
     },
@@ -226,14 +272,18 @@ function createColumns(t: Translate): TableColumnsType<EngineerRepairRequestList
 
 export function EngineerRepairRequestList({
   initialScope = 'ALL',
+  loadSupplements,
+  engineerId,
 }: {
   /** 初始范围（缺省 ALL）：供列表路由以状态参数恢复「我的接单」等入口 */
   initialScope?: EngineerRepairListScope;
+  loadSupplements?: LoadHistoricalSupplements;
+  engineerId?: number;
 }) {
   const navigate = useNavigate();
   const { t } = useI18n();
   const { state, scope, filter, setScope, setFilter, goToPage, reload } =
-    useEngineerRepairRequestList(initialScope);
+    useEngineerRepairRequestList(initialScope, 10, loadSupplements);
 
   // 设备型号筛选选项来自后端真实查询（与创建表单同一数据源与加载状态口径）
   const [modelsState, setModelsState] = useState<ModelOptionsState>({ status: 'loading' });
@@ -386,15 +436,20 @@ export function EngineerRepairRequestList({
         {state.status === 'ready' && state.total > 0 ? (
           <div className="flex flex-col gap-4">
             {state.items.length > 0 ? (
-              <Table<EngineerRepairRequestListItem>
-                columns={createColumns(t)}
+              <Table<EngineerMaintenanceRow>
+                columns={createColumns(t, engineerId)}
                 dataSource={state.items}
                 onRow={(record) => ({
-                  onClick: () => navigate(`${ENGINEER_REPAIR_REQUEST_DETAIL_PATH}${record.id}`),
+                  onClick: () =>
+                    navigate(
+                      record.kind === 'workOrder'
+                        ? `${ENGINEER_REPAIR_REQUEST_DETAIL_PATH}${record.entry.id}`
+                        : `/engineer/maintenance-records/${record.entry.id}`,
+                    ),
                   style: { cursor: 'pointer' },
                 })}
                 pagination={false}
-                rowKey="id"
+                rowKey={(row) => `${row.kind}:${row.entry.id}`}
                 scroll={{ x: COLUMNS_MIN_WIDTH }}
                 /* N12：客户列长昵称在自动表格布局下会把列撑到整表宽度、
                    挤走其它列（实测该列被撑到 935px、行高涨到 147px）。

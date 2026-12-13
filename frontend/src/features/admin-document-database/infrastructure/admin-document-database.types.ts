@@ -12,6 +12,7 @@
 // ---- 维修申请 ----
 
 export type AdminRepairRequestFilter = {
+  organizationId?: number;
   requestNo?: string;
   customerKeyword?: string;
   errorCode?: string;

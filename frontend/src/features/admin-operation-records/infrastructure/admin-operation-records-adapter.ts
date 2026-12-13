@@ -14,6 +14,7 @@ import type { OperationRecordItem, OperationRecordListPage } from './admin-opera
  */
 
 type PaginationVariables = {
+  organizationId?: number;
   pagination: {
     mode: 'OFFSET';
     page: number;
@@ -32,8 +33,8 @@ type OperationRecordPageData = {
 };
 
 const OPERATION_RECORDS_QUERY = `
-  query ManagementAuditEvents($pagination: PaginationArgs!) {
-    managementAuditEvents(pagination: $pagination) {
+  query ManagementAuditEvents($pagination: PaginationArgs!, $organizationId: Int) {
+    managementAuditEvents(pagination: $pagination, organizationId: $organizationId) {
       items {
         eventId
         occurredAt
@@ -64,10 +65,14 @@ const OPERATION_RECORDS_QUERY = `
 export async function fetchOperationRecords(
   page: number,
   pageSize: number,
+  organizationId?: number,
 ): Promise<OperationRecordListPage> {
   const data = await executeGraphQL<OperationRecordPageData, PaginationVariables>(
     OPERATION_RECORDS_QUERY,
-    { pagination: { mode: 'OFFSET', page, pageSize, withTotal: true } },
+    {
+      pagination: { mode: 'OFFSET', page, pageSize, withTotal: true },
+      ...(organizationId === undefined ? {} : { organizationId }),
+    },
   );
 
   const pageData = data.managementAuditEvents;

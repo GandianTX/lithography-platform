@@ -19,6 +19,26 @@ export function resolveActiveNavigationPath(
   pathname: string,
   items: readonly NavigationItem[],
 ): string | undefined {
+  const consolidatedOwners = [
+    ['/admin/users', '/admin/company-workspace/people'],
+    ['/admin/companies', '/admin/company-workspace/people'],
+    ['/admin/engineer-registrations', '/admin/company-workspace/people'],
+    ['/admin/reference-ownership', '/admin/company-workspace/people'],
+    ['/admin/orders', '/admin/company-workspace/data'],
+    ['/admin/operation-records', '/admin/company-workspace/data'],
+    ['/admin/document-database', '/admin/company-workspace/data'],
+    ['/engineer/maintenance-records', '/engineer/repair-requests'],
+    ['/engineer/work-order-summaries', '/engineer/repair-requests'],
+    ['/engineer/record-packages', '/local-backup'],
+    ['/engineer/sync-conflicts', '/local-backup'],
+  ] as const;
+  const owner = consolidatedOwners.find(
+    ([oldPath, newPath]) =>
+      isActivePathPrefix(oldPath, pathname) &&
+      !items.some((item) => item.path === oldPath) &&
+      items.some((item) => item.path === newPath),
+  );
+  if (owner) return owner[1];
   const homeItem = items.find((item) => item.path === '/');
   let bestMatch: NavigationItem | undefined;
 

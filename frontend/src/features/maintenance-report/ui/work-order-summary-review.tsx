@@ -82,7 +82,6 @@ function readSavedAiValue(
 }
 
 /** 与 editor-page 的路由常量同值（本地常量避免循环依赖） */
-const WORK_ORDER_SUMMARIES_PATH = '/engineer/work-order-summaries';
 
 /** 来源工单内容/版本冲突：需要重新核对，错误横幅内提供刷新入口 */
 const SOURCE_CONFLICT_ERROR_CODE = 'MAINTENANCE_REPORT_SUBMISSION_VERSION_CONFLICT';
@@ -519,8 +518,10 @@ function SummaryReviewBody({
                 </Button>
               </Dropdown>
             </Tooltip>
-            <Button onClick={() => void navigate(WORK_ORDER_SUMMARIES_PATH)}>
-              {t('maintenanceReport.backToList')}
+            <Button
+              onClick={() => void navigate(`/engineer/repair-requests/${entry.repairRequestId}`)}
+            >
+              {t('workspace.evaluation.backToOrder')}
             </Button>
           </Space>
         }

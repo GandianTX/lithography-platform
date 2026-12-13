@@ -1,6 +1,6 @@
 // src/app/layout/app-layout.tsx
 
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
 import {
   AppstoreOutlined,
   BugOutlined,
@@ -570,34 +570,42 @@ export function AppLayout({ children }: AppLayoutProps = {}) {
         </div>
 
         <nav aria-label={t('layout.mainNav')} className="app-sidebar-nav">
-          {navigationItems.map((item) => (
-            <Link
-              key={item.id}
-              aria-current={item.path === activeNavigationPath ? 'page' : undefined}
-              className={`app-nav-item${
-                item.path === activeNavigationPath ? ' app-nav-item--active' : ''
-              }`}
-              onClick={(event) => handleSidebarNavClick(event, item.path)}
-              title={item.description}
-              to={item.path}
-            >
-              <span aria-hidden="true">{NAV_ITEM_ICONS[item.id] ?? FALLBACK_NAV_ICON}</span>
-              {/* U06/B02/B03：默认省略号；悬浮/键盘聚焦时以受控动画展示全文。
-                  title 始终是标签全文（不是描述），触屏长按也可查看完整名称。 */}
-              <span
-                className="app-nav-item-label"
-                ref={(element) => {
-                  if (element) {
-                    navLabelElementsRef.current.set(item.id, element);
-                  } else {
-                    navLabelElementsRef.current.delete(item.id);
-                  }
-                }}
-                title={item.label}
+          {navigationItems.map((item, index) => (
+            <Fragment key={item.id}>
+              {item.groupKey &&
+              item.groupKey !== navigationItems[index - 1]?.groupKey &&
+              !isNavCollapsed ? (
+                <span className="px-3 pt-2 text-xs font-semibold text-text-secondary">
+                  {t(item.groupKey)}
+                </span>
+              ) : null}
+              <Link
+                aria-current={item.path === activeNavigationPath ? 'page' : undefined}
+                className={`app-nav-item${
+                  item.path === activeNavigationPath ? ' app-nav-item--active' : ''
+                }`}
+                onClick={(event) => handleSidebarNavClick(event, item.path)}
+                title={item.description}
+                to={item.path}
               >
-                <span className="app-nav-item-label-text">{item.label}</span>
-              </span>
-            </Link>
+                <span aria-hidden="true">{NAV_ITEM_ICONS[item.id] ?? FALLBACK_NAV_ICON}</span>
+                {/* U06/B02/B03：默认省略号；悬浮/键盘聚焦时以受控动画展示全文。
+                  title 始终是标签全文（不是描述），触屏长按也可查看完整名称。 */}
+                <span
+                  className="app-nav-item-label"
+                  ref={(element) => {
+                    if (element) {
+                      navLabelElementsRef.current.set(item.id, element);
+                    } else {
+                      navLabelElementsRef.current.delete(item.id);
+                    }
+                  }}
+                  title={item.label}
+                >
+                  <span className="app-nav-item-label-text">{item.label}</span>
+                </span>
+              </Link>
+            </Fragment>
           ))}
         </nav>
 

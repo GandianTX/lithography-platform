@@ -29,7 +29,7 @@ const MAX_PAGE_SIZE = 100;
  *   FORBIDDEN，不降级为一级；二级必须带请求期解析出的可信公司；
  * - 一级归一为 `organizationId: null`（全公司，含 NULL 公司记录），二级只用可信公司
  *   做等值过滤（NULL 行因此不可见）；
- * - 公司 ID 只来自服务端会话事实，客户端无法传入。
+ * - 客户端选择只收窄一级管理员的读取；二级范围始终来自服务端会话事实。
  *
  * 读侧口径：
  * - 仅 OFFSET 分页，排序由查询服务固定（发生时间倒序 + 事件主键倒序）；
@@ -47,6 +47,7 @@ export class ListManagementAuditEventsUsecase {
   async execute(params: {
     session: UsecaseSession;
     pagination: PaginationParams;
+    organizationId?: number;
   }): Promise<ManagementAuditEventListPage> {
     const scope = resolveOrganizationScopedAdminScope(params.session, '查看关键操作记录');
 
@@ -66,7 +67,7 @@ export class ListManagementAuditEventsUsecase {
     // 客户端漏传时会得到 total=0 导致分页控件失效。审计表为追加式且页大小上限
     // 100，统计成本可控，故此处恒为 true（协议字段保留，以便后续需要时再开放）。
     const { items, total } = await this.managementAuditEventQueryService.listEvents({
-      organizationId: scope.organizationId,
+      organizationId: scope.organizationId ?? params.organizationId ?? null,
       pagination: { page, pageSize, withTotal: true },
     });
 

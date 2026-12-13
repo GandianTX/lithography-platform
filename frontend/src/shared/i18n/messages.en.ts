@@ -359,6 +359,23 @@ export const EN_MESSAGES = {
   'local-settings.units.hours': 'hours',
 
   // 备份与恢复（任务 09 S3/S4）
+  'workspace.navigation.maintenance': 'Maintenance Workspace',
+  'workspace.navigation.documents': 'Maintenance Documents',
+  'workspace.navigation.settings': 'System Settings',
+  'workspace.company.people': 'Company Personnel',
+  'workspace.company.data': 'Company Documents',
+  'workspace.company.select': 'Select a company first',
+  'workspace.company.loadFailed': 'Could not load companies',
+  'workspace.company.missing': 'No company confirmed for this account',
+  'workspace.company.unassigned':
+    'Unassigned items are a separate queue and do not belong to the selected company.',
+  'workspace.navigation.company': 'Company Data Management',
+  'workspace.engineer.requests': 'Maintenance Requests',
+  'workspace.backup.title': 'Data Backup & Restore',
+  'workspace.evaluation.backToOrder': 'Back to Work Order',
+  'workspace.evaluation.title': 'Evaluation',
+  'workspace.engineer.supplement': 'Supplement by engineer {id}',
+  'workspace.engineer.newSupplement': 'Add Historical Supplement',
   'nav.local-backup.label': 'Backup & Restore',
   'nav.local-backup.description':
     'Review local auto-backup settings and backup records, trigger a manual backup, and precheck a local package for restore.',

@@ -41,6 +41,7 @@ export type AdminEngineerRegistrationDetailItem = {
 
 /** 组织审核队列查询命令：organizationId 由可信组织解析，绝不取客户端自报 */
 export type ListAdminEngineerRegistrationsCommand = {
+  readonly organizationId?: number;
   readonly session: UsecaseSession;
   readonly status?: EngineerRegistrationApplicationStatus | null;
   readonly pagination: PaginationParams;

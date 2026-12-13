@@ -15,7 +15,7 @@ import { PageHeader } from '@/shared/ui/page-header';
  * - 导入：指定包路径 → 安全预检（不写正式业务）→ 明确确认 → 受控逐项导入 → 逐条结果；
  * - 公司范围与是否可导入由服务端按 Session 裁决，前端不自行判定。
  */
-export function RecordPackagesPage() {
+export function RecordPackagesPage({ embedded = false }: { embedded?: boolean } = {}) {
   const { t } = useI18n();
   // 切账号时作废在途响应（旧账号的导出/预检结果不得出现在新账号的界面）
   const { session } = useAuthSession();
@@ -23,11 +23,13 @@ export function RecordPackagesPage() {
 
   return (
     <div className="page-stack record-packages-page">
-      <PageHeader
-        description={t('recordPackage.description')}
-        eyebrow={t('recordPackage.eyebrow')}
-        title={t('recordPackage.title')}
-      />
+      {!embedded && (
+        <PageHeader
+          description={t('recordPackage.description')}
+          eyebrow={t('recordPackage.eyebrow')}
+          title={t('recordPackage.title')}
+        />
+      )}
       <Tabs
         items={[
           {

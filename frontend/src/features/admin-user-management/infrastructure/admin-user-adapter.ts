@@ -45,8 +45,8 @@ import {
 } from './admin-user-management-mapper';
 
 const ADMIN_USERS_QUERY = `
-  query AdminUsers($keyword: String, $pagination: PaginationArgs!, $role: IdentityTypeEnum, $status: AccountStatus) {
-    adminUsers(keyword: $keyword, pagination: $pagination, role: $role, status: $status) {
+  query AdminUsers($organizationId: Int, $keyword: String, $pagination: PaginationArgs!, $role: IdentityTypeEnum, $status: AccountStatus) {
+    adminUsers(organizationId: $organizationId, keyword: $keyword, pagination: $pagination, role: $role, status: $status) {
       items {
         id
         loginName
@@ -148,6 +148,7 @@ type AdminResetUserPasswordToDefaultData = {
 };
 
 type AdminUsersQueryVariables = {
+  organizationId?: number;
   keyword?: string;
   pagination: {
     mode: 'OFFSET';
@@ -225,7 +226,10 @@ function toCommandFailure(
  * 管理员分页查询用户列表（服务端分页、搜索与筛选）。
  * keyword / role / status 为空时省略变量（与「未提供」语义一致，不发送显式 null）。
  */
-export async function fetchAdminUsers(query: AdminUserListQuery): Promise<AdminUserListPage> {
+export async function fetchAdminUsers(
+  query: AdminUserListQuery,
+  organizationId?: number,
+): Promise<AdminUserListPage> {
   const variables: AdminUsersQueryVariables = {
     pagination: {
       mode: 'OFFSET',
@@ -234,6 +238,7 @@ export async function fetchAdminUsers(query: AdminUserListQuery): Promise<AdminU
       withTotal: true,
     },
     ...(query.keyword ? { keyword: query.keyword } : {}),
+    ...(organizationId === undefined ? {} : { organizationId }),
     ...(query.role ? { role: query.role } : {}),
     ...(query.status ? { status: query.status } : {}),
   };

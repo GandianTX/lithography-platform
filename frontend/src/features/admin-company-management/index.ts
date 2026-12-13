@@ -6,4 +6,8 @@
  * pages 不深层 import。
  */
 
+export {
+  fetchAdminCompanies,
+  fetchAdminCompanyNames,
+} from './infrastructure/admin-company-adapter';
 export { AdminCompanyManagementPanel } from './ui/admin-company-management-panel';

@@ -198,70 +198,44 @@ describe('AppLayout（S3 壳层）', () => {
     expect(screen.queryByRole('link', { name: '历史维修记录库' })).not.toBeInTheDocument();
   });
 
-  // 2026-11-27 一级管理员重复入口收口：文档数据库已承载「历史维修记录库」与
-  // 「AI 会话记录」两个标签，侧边栏不再重复展示独立入口（页面与路由本身保留）。
-  it('一级管理员（全域）只从文档数据库进入历史维修记录库与 AI 会话记录，侧栏不重复展示', () => {
-    useAuthSessionMock.mockReturnValue(sessionFor('SUPER_ADMIN'));
-    renderLayout('/admin/users');
-
+  it.each([
+    [1, 910004],
+    [1, null],
+    [2, 910004],
+  ] as const)('管理员 %s 的侧栏收口为共同的公司人员和文档入口', (level, organizationId) => {
+    useAuthSessionMock.mockReturnValue(sessionFor('SUPER_ADMIN', level, organizationId));
+    renderLayout('/admin');
     expect(screen.getByRole('link', { name: '首页' })).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: '用户管理' })).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: '文档数据库' })).toBeInTheDocument();
-    expect(screen.queryByRole('link', { name: '历史维修记录库' })).not.toBeInTheDocument();
-    expect(screen.queryByRole('link', { name: 'AI 会话记录' })).not.toBeInTheDocument();
-    expect(screen.queryByRole('link', { name: '发起申请' })).not.toBeInTheDocument();
+    expect(screen.getByRole('link', { name: '公司人员管理' })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: '公司文档管理' })).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'AI 对话' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: '用户管理' })).not.toBeInTheDocument();
   });
 
-  it('二级管理员看到任务 08 管理入口与两个独立只读入口，未知等级不显示管理入口', () => {
-    useAuthSessionMock.mockReturnValue(sessionFor('SUPER_ADMIN', 2, 910004));
-    const view = renderLayout('/admin');
-
-    expect(screen.getByRole('link', { name: '首页' })).toBeInTheDocument();
-    // 二级管理员保持原权限设计：保留独立入口，文档数据库仍不可访问。
-    expect(screen.getByRole('link', { name: '历史维修记录库' })).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'AI 会话记录' })).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: '用户管理' })).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: '公司档案' })).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: '注册审批' })).toBeInTheDocument();
-    expect(screen.queryByRole('link', { name: '文档数据库' })).not.toBeInTheDocument();
-
-    view.unmount();
+  it('未知管理员等级不展示公司入口', () => {
     useAuthSessionMock.mockReturnValue(sessionFor('SUPER_ADMIN', null));
     renderLayout('/admin');
-
-    expect(screen.queryByRole('link', { name: '用户管理' })).not.toBeInTheDocument();
-    expect(screen.queryByRole('link', { name: '文档数据库' })).not.toBeInTheDocument();
-    // 等级缺失：文档数据库不可用，历史维修记录库入口保持可用（不因收口丢失有权功能）；
-    // AI 会话记录仍按既有管理范围失败关闭，不因本次收口而放开。
-    expect(screen.getByRole('link', { name: '历史维修记录库' })).toBeInTheDocument();
-    expect(screen.queryByRole('link', { name: 'AI 会话记录' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: '公司人员管理' })).not.toBeInTheDocument();
   });
 
-  // 边界：一级管理员缺少可信组织时（PLATFORM）文档数据库不放行，
-  // 因此两个独立入口必须保留，避免「隐藏了重复入口却没有任何替代入口」。
-  it('一级管理员缺少可信组织时保留历史维修记录库与 AI 会话记录入口（文档数据库不可用）', () => {
-    useAuthSessionMock.mockReturnValue(sessionFor('SUPER_ADMIN', 1, null));
-    renderLayout('/admin');
-
-    expect(screen.getByRole('link', { name: '历史维修记录库' })).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'AI 会话记录' })).toBeInTheDocument();
-    expect(screen.queryByRole('link', { name: '文档数据库' })).not.toBeInTheDocument();
-  });
-
-  it('工程师保留历史维修记录库入口（原有资料库与 AI 功能不变）', () => {
+  it('工程师历史维修记录库不占独立导航，维护需求与 AI 对话保留', () => {
     useAuthSessionMock.mockReturnValue(sessionFor('ENGINEER'));
     renderLayout('/engineer');
 
-    expect(screen.getByRole('link', { name: '历史维修记录库' })).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: '历史维修记录库' })).not.toBeInTheDocument();
+    expect(screen.getByRole('link', { name: '维护需求' })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'AI 对话' })).toBeInTheDocument();
     expect(screen.queryByRole('link', { name: '文档数据库' })).not.toBeInTheDocument();
   });
 
-  it('业务子路由刷新后选中态按前缀恢复（/admin/users 选中用户管理而非首页）', () => {
+  it('旧业务直链刷新后选中合并入口（/admin/users 选中公司人员管理）', () => {
     useAuthSessionMock.mockReturnValue(sessionFor('SUPER_ADMIN'));
     renderLayout('/admin/users');
 
-    expect(screen.getByRole('link', { name: '用户管理' })).toHaveAttribute('aria-current', 'page');
+    expect(screen.getByRole('link', { name: '公司人员管理' })).toHaveAttribute(
+      'aria-current',
+      'page',
+    );
     expect(screen.getByRole('link', { name: '首页' })).not.toHaveAttribute('aria-current', 'page');
   });
 
@@ -511,7 +485,7 @@ describe('AppLayout（S3 壳层）', () => {
     expect(groups).toHaveLength(1);
     expect(within(groups[0]).getAllByRole('button')).toHaveLength(2);
 
-    const usersLink = screen.getByRole('link', { name: '用户管理' });
+    const usersLink = screen.getByRole('link', { name: '公司人员管理' });
     const href = usersLink.getAttribute('href');
 
     fireEvent.click(within(groups[0]).getByRole('button', { name: 'English' }));
@@ -520,7 +494,7 @@ describe('AppLayout（S3 壳层）', () => {
     // 完整品牌名（Lithography Service Platform）仅用于登录/注册页，不得回退
     expect(screen.getByText('Lithography')).toBeInTheDocument();
     expect(screen.getByText('Service Platform')).toBeInTheDocument();
-    const englishUsersLink = screen.getByRole('link', { name: 'User management' });
+    const englishUsersLink = screen.getByRole('link', { name: 'Company Personnel' });
     expect(englishUsersLink).toHaveAttribute('href', href);
     expect(englishUsersLink).toHaveAttribute('aria-current', 'page');
     expect(screen.getByRole('group', { name: 'Interface language' })).toBeInTheDocument();

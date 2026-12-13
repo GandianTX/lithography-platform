@@ -92,15 +92,16 @@ export class ListAdminUsersUsecase {
     // - 工程师以本公司有效工程师成员关系为归属，先在本域取成员账号 ID 下推。
     // 刻意**不**用「公司内所有有效成员 ID」统一收窄：那会让「客户资料归 B、旧成员关系仍在 A」
     // 的外公司客户被列出，也会漏掉「资料归 A、但无成员关系」的客户。
-    // 组织范围只来自请求期查库结果，绝不取客户端自报。
+    // 二级范围只来自请求期查库结果；一级可以用选择器收窄自己的读取范围。
+    const organizationId = scope.level === 2 ? scope.organizationId : command.organizationId;
     const organizationScope =
-      scope.level === 1
+      organizationId === undefined
         ? undefined
         : {
-            organizationId: scope.organizationId,
+            organizationId,
             engineerAccountIds:
               await this.organizationMembershipQueryService.listActiveEngineerAccountIdsByOrganization(
-                { organizationId: scope.organizationId },
+                { organizationId },
               ),
           };
 

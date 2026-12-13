@@ -141,6 +141,7 @@ export type OrganizationNameOption = {
 
 /** 管理员公司名称名单检索条件（关键字为名称子串，空表示不过滤） */
 export type OrganizationNameOptionQuery = {
+  organizationId?: number;
   keyword?: string;
   pagination: OrganizationRegistrationOptionPagination;
 };
@@ -200,6 +201,7 @@ export type AdminOrganizationView = {
 
 /** 管理员公司档案列表检索条件（关键字与筛选为空表示不过滤） */
 export type AdminOrganizationListQuery = {
+  organizationId?: number;
   keyword?: string;
   status?: OrganizationStatus;
   isManagedCompany?: boolean;

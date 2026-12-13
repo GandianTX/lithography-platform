@@ -75,3 +75,5 @@ export { RESOLUTION_STATUS_LABELS } from './infrastructure/repair-request-read.t
 // 在 feature 内完成 concrete adapter 装配；Mock 实现与隔离函数
 // （resetMyRepairRequestMockState）均不进 barrel，仅测试从 mock-adapter 文件直连导入，
 // 保持公开 API 面与真实 adapter 一致（review 裁定 C-1）。
+
+export type { LoadHistoricalSupplements } from './application/use-engineer-repair-request-list';

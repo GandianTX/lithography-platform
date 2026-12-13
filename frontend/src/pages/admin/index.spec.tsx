@@ -57,25 +57,15 @@ describe('AdminPage（S1 管理范围）', () => {
     useAuthSessionMock.mockReset();
   });
 
-  it('1 级管理员显示用户、工单、文档库与关键操作记录入口卡', () => {
-    useAuthSessionMock.mockReturnValue(adminSession(1, 910003));
+  it.each([1, 2])('%s 级管理员从首页进入同一组整合后的入口', (level) => {
+    useAuthSessionMock.mockReturnValue(adminSession(level, 910003));
     renderPage();
 
-    expect(screen.getByRole('button', { name: '进入用户管理' })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: '进入工单管理' })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: '进入文档数据库' })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: '进入关键操作记录' })).toBeInTheDocument();
-    expect(screen.getByTestId('auth-session-panel')).toBeInTheDocument();
-  });
-
-  it('2 级管理员看到本公司用户管理与关键操作记录入口，文档数据库不开放', () => {
-    useAuthSessionMock.mockReturnValue(adminSession(2, 910004));
-    renderPage();
-
-    expect(screen.getByRole('button', { name: '进入用户管理' })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: '进入工单管理' })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: '进入关键操作记录' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: '公司人员管理' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: '公司文档管理' })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: '进入文档数据库' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: '进入关键操作记录' })).not.toBeInTheDocument();
+    expect(screen.getByTestId('auth-session-panel')).toBeInTheDocument();
   });
 
   it('缺等级或缺可信组织的管理员不渲染全域入口', () => {

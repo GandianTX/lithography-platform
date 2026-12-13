@@ -379,12 +379,14 @@ export class RegistrationResolver {
       description: '状态筛选；缺省表示全部',
     })
     status?: EngineerRegistrationApplicationStatus,
+    @Args('organizationId', { type: () => Int, nullable: true }) organizationId?: number,
   ): Promise<AdminEngineerRegistrationPageDTO> {
     const session: UsecaseSession = mapJwtToUsecaseSession(user);
     const page = await this.listAdminEngineerRegistrations.execute({
       session,
       status: status ?? null,
       pagination: mapGqlToCoreParams(pagination),
+      ...(organizationId == null ? {} : { organizationId }),
     });
     return {
       items: page.items.map((item) => toAdminEngineerRegistrationItemDTO(item)),

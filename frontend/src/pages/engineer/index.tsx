@@ -18,17 +18,9 @@ import { useI18n } from '@/shared/i18n';
 import { DataCard } from '@/shared/ui/data-card';
 import { PageHeader } from '@/shared/ui/page-header';
 
-// 工程师首页快捷入口的目标路由（全部为 app/router 注册的真实路由）：
-// - 全部维修申请：列表路由默认 ALL；
-// - 我的接单：同一列表路由以查询参数恢复 MINE 范围；
-// - 历史维修记录库 / 账号设置：既有受保护路由。
-// AI 故障诊断没有正式路由，不提供任何入口、按钮或占位。
+// 快捷入口仅保留 AI 对话、本人接单与账号设置。
 const MY_REPAIR_REQUESTS_PATH = `${ENGINEER_REPAIR_REQUEST_LIST_PATH}?scope=MINE`;
-const REFERENCE_DOCUMENTS_PATH = '/reference-documents';
 const ACCOUNT_SETTINGS_PATH = '/account/settings';
-// 任务 06 两个入口已注册真实路由：历史维修记录（2026-11-21 起直达新建页）/ 工单维修总结
-const MAINTENANCE_RECORDS_PATH = '/engineer/maintenance-records/new';
-const WORK_ORDER_SUMMARIES_PATH = '/engineer/work-order-summaries';
 
 const QUICK_ENTRIES: ReadonlyArray<{
   descriptionKey: MessageKey;
@@ -36,29 +28,14 @@ const QUICK_ENTRIES: ReadonlyArray<{
   path: string;
 }> = [
   {
-    descriptionKey: 'engineer.quick.allDescription',
-    labelKey: 'engineer.quick.all',
-    path: ENGINEER_REPAIR_REQUEST_LIST_PATH,
+    descriptionKey: 'nav.engineer-ai.description',
+    labelKey: 'nav.engineer-ai.label',
+    path: '/engineer/ai',
   },
   {
     descriptionKey: 'engineer.quick.mineDescription',
     labelKey: 'engineer.quick.mine',
     path: MY_REPAIR_REQUESTS_PATH,
-  },
-  {
-    descriptionKey: 'engineer.quick.recordsDescription',
-    labelKey: 'engineer.quick.records',
-    path: MAINTENANCE_RECORDS_PATH,
-  },
-  {
-    descriptionKey: 'engineer.quick.summaryDescription',
-    labelKey: 'engineer.quick.summary',
-    path: WORK_ORDER_SUMMARIES_PATH,
-  },
-  {
-    descriptionKey: 'engineer.quick.referenceDescription',
-    labelKey: 'engineer.quick.reference',
-    path: REFERENCE_DOCUMENTS_PATH,
   },
   {
     descriptionKey: 'engineer.quick.accountDescription',

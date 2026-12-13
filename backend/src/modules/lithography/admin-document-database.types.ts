@@ -28,6 +28,7 @@ import type { RepairProcessEntryView } from './lithography.types';
  * customerKeyword 在 usecase 层解析为账户域账号 ID 集合后转交 QueryService。
  */
 export type AdminRepairRequestListFilter = {
+  organizationId?: number;
   requestNo?: string;
   customerKeyword?: string;
   equipmentModelId?: number;

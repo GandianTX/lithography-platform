@@ -40,9 +40,13 @@ const SEARCH_DEBOUNCE_MS = 300;
  */
 type ReferenceDocumentListProps = {
   variant?: 'default' | 'knowledge-base';
+  organizationId?: number;
 };
 
-export function ReferenceDocumentList({ variant = 'default' }: ReferenceDocumentListProps) {
+export function ReferenceDocumentList({
+  variant = 'default',
+  organizationId,
+}: ReferenceDocumentListProps) {
   const { t } = useI18n();
   const navigate = useNavigate();
   const [searchText, setSearchText] = useState('');
@@ -82,7 +86,7 @@ export function ReferenceDocumentList({ variant = 'default' }: ReferenceDocument
     return Object.keys(nextFilter).length > 0 ? nextFilter : undefined;
   }, [debouncedKeyword, documentType, equipmentModelId]);
 
-  const { state, goToPage, reload } = useReferenceDocumentList(filter);
+  const { state, goToPage, reload } = useReferenceDocumentList(filter, 10, organizationId);
 
   const hasActiveFilter =
     debouncedKeyword.trim().length > 0 ||

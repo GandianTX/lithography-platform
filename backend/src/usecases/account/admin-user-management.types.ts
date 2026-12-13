@@ -32,6 +32,7 @@ import type { PaginationParams } from '@core/pagination/pagination.types';
  *   负责，本类型不预设任何字段已经合法。
  */
 export interface ListAdminUsersCommand {
+  readonly organizationId?: number;
   readonly session: UsecaseSession;
   readonly pagination: PaginationParams;
   readonly keyword?: unknown;

@@ -67,7 +67,7 @@ export function WorkOrderSummaryEntryCard({
     <div className="work-order-summary-entry-card">
       <Card
         size="small"
-        title={t('maintenanceReport.summary.title')}
+        title={t('workspace.evaluation.title')}
         extra={
           <Button
             size="small"

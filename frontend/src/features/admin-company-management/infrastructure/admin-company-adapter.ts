@@ -71,8 +71,8 @@ const ORGANIZATION_FIELDS = `
 `;
 
 const ADMIN_COMPANY_LIST_QUERY = `
-  query AdminCompanyList($keyword: String, $pagination: PaginationArgs!, $status: OrganizationStatus, $isManagedCompany: Boolean, $isServiceProvider: Boolean) {
-    adminOrganizationList(keyword: $keyword, pagination: $pagination, status: $status, isManagedCompany: $isManagedCompany, isServiceProvider: $isServiceProvider) {
+  query AdminCompanyList($organizationId: Int, $keyword: String, $pagination: PaginationArgs!, $status: OrganizationStatus, $isManagedCompany: Boolean, $isServiceProvider: Boolean) {
+    adminOrganizationList(organizationId: $organizationId, keyword: $keyword, pagination: $pagination, status: $status, isManagedCompany: $isManagedCompany, isServiceProvider: $isServiceProvider) {
       items {${ORGANIZATION_FIELDS}}
       total
       page
@@ -82,8 +82,8 @@ const ADMIN_COMPANY_LIST_QUERY = `
 `;
 
 const ADMIN_COMPANY_NAME_LIST_QUERY = `
-  query AdminCompanyNameList($keyword: String, $pagination: PaginationArgs!) {
-    adminOrganizationNameList(keyword: $keyword, pagination: $pagination) {
+  query AdminCompanyNameList($organizationId: Int, $keyword: String, $pagination: PaginationArgs!) {
+    adminOrganizationNameList(organizationId: $organizationId, keyword: $keyword, pagination: $pagination) {
       items { id name }
       total
       page
@@ -276,10 +276,12 @@ function toPaginationVariables(query: AdminCompanyListQuery): OffsetPaginationVa
 /** 一级管理员完整列表（服务端分页、关键字与状态/维修资格筛选） */
 export async function fetchAdminCompanies(
   query: AdminCompanyListQuery,
+  organizationId?: number,
 ): Promise<AdminCompanyListPage> {
   const data = await executeGraphQL<
     AdminCompanyListQueryData,
     {
+      organizationId?: number;
       isManagedCompany?: boolean;
       isServiceProvider?: boolean;
       keyword?: string;
@@ -288,6 +290,7 @@ export async function fetchAdminCompanies(
     }
   >(ADMIN_COMPANY_LIST_QUERY, {
     pagination: toPaginationVariables(query),
+    ...(organizationId === undefined ? {} : { organizationId }),
     ...(query.keyword ? { keyword: query.keyword } : {}),
     ...(query.status ? { status: query.status } : {}),
     // 「不筛选」与「筛选 false」是两个语义，只有 true 需要显式下发；
@@ -301,12 +304,14 @@ export async function fetchAdminCompanies(
 /** 二级管理员（及等级未知时）的最小名称名单，仅 id / name */
 export async function fetchAdminCompanyNames(
   query: AdminCompanyListQuery,
+  organizationId?: number,
 ): Promise<AdminCompanyListPage> {
   const data = await executeGraphQL<
     AdminCompanyNameListQueryData,
-    { keyword?: string; pagination: OffsetPaginationVariables }
+    { keyword?: string; pagination: OffsetPaginationVariables; organizationId?: number }
   >(ADMIN_COMPANY_NAME_LIST_QUERY, {
     pagination: toPaginationVariables(query),
+    ...(organizationId === undefined ? {} : { organizationId }),
     ...(query.keyword ? { keyword: query.keyword } : {}),
   });
 

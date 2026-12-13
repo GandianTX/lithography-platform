@@ -16,18 +16,20 @@ import { PageHeader } from '@/shared/ui/page-header';
  * 恢复预检是服务端的一级管理员动作：这里按会话角色决定**是否展示**该入口，
  * 只是展示性收敛——最终裁决仍在服务端（feature 之间不互相依赖，故角色在页面层解析）。
  */
-export function LocalBackupPage() {
+export function LocalBackupPage({ embedded = false }: { embedded?: boolean } = {}) {
   const { t } = useI18n();
   const { session, status } = useAuthSession();
   const canPrecheck = status === 'authenticated' && session?.role === 'SUPER_ADMIN';
 
   return (
     <div className="page-stack v44-panel-page">
-      <PageHeader
-        description={t('local-backup.description')}
-        eyebrow="Local Backup"
-        title={t('local-backup.title')}
-      />
+      {!embedded && (
+        <PageHeader
+          description={t('local-backup.description')}
+          eyebrow="Local Backup"
+          title={t('local-backup.title')}
+        />
+      )}
       <LocalBackupPanel canPrecheck={canPrecheck} />
     </div>
   );

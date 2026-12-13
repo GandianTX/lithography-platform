@@ -3,6 +3,7 @@
 import {
   createBrowserRouter,
   isRouteErrorResponse,
+  Navigate,
   redirect,
   RouterProvider,
   useRouteError,
@@ -14,6 +15,7 @@ import { AccountSettingsPage } from '@/pages/account-settings';
 import { AdminPage } from '@/pages/admin';
 import { AdminAiConversationsPage } from '@/pages/admin-ai-conversations';
 import { AdminCompaniesPage } from '@/pages/admin-companies';
+import { AdminCompanyWorkspacePage } from '@/pages/admin-company-workspace';
 import { AdminDocumentDatabasePage } from '@/pages/admin-document-database';
 import { AdminEngineerApprovalsPage } from '@/pages/admin-engineer-approvals';
 import { AdminOperationRecordsPage } from '@/pages/admin-operation-records';
@@ -27,19 +29,16 @@ import {
   CustomerRepairRequestDetailRoute,
   CustomerRepairRequestsPage,
 } from '@/pages/customer';
+import { DataProtectionPage } from '@/pages/data-protection';
 import { EngineerPage } from '@/pages/engineer';
 import { EngineerAiHistoryPage, EngineerAiPage } from '@/pages/engineer-ai';
 import {
   EngineerMaintenanceRecordEditorPage,
   EngineerMaintenanceRecordNewPage,
-  EngineerMaintenanceRecordsPage,
 } from '@/pages/engineer-maintenance-records';
 import { EngineerRepairRequestDetailPage } from '@/pages/engineer-repair-request-detail';
 import { EngineerRepairRequestsPage } from '@/pages/engineer-repair-requests';
-import {
-  EngineerWorkOrderSummariesPage,
-  EngineerWorkOrderSummaryEditorPage,
-} from '@/pages/engineer-work-order-summaries';
+import { EngineerWorkOrderSummaryEditorPage } from '@/pages/engineer-work-order-summaries';
 import { ErrorPreviewPage } from '@/pages/error-preview';
 import { LocalBackupPage } from '@/pages/local-backup';
 import { LocalSettingsPage } from '@/pages/local-settings';
@@ -186,6 +185,24 @@ const router = createBrowserRouter([
         path: 'admin/operation-records',
       },
       {
+        element: <AdminCompanyWorkspacePage workspace="people" />,
+        loader: protectedRouteLoader,
+        path: 'admin/company-workspace/people',
+      },
+      {
+        element: (
+          <AdminCompanyWorkspacePage
+            workspace="data"
+            renderAudit={(organizationId) => (
+              <AdminOperationRecordsPage embedded organizationId={organizationId} />
+            )}
+          />
+        ),
+        loader: protectedRouteLoader,
+        path: 'admin/company-workspace/data',
+      },
+
+      {
         // 工单管理直达页（任务 04）：复用 admin-document-database 的维修申请列表/
         // 详情/修订能力；路由治理沿用 protectedRouteLoader 与 /admin/** 角色策略。
         element: <AdminOrdersPage />,
@@ -254,7 +271,16 @@ const router = createBrowserRouter([
       {
         // 记录包页（任务 09 S3.1）：导出与导入 U 盘记录包。
         // 路由治理复用 protectedRouteLoader；公司范围与是否可导入由服务端按 Session 裁决。
-        element: <RecordPackagesPage />,
+        element: (
+          <DataProtectionPage
+            defaultSection="packages"
+            panels={{
+              backup: <LocalBackupPage embedded />,
+              packages: <RecordPackagesPage embedded />,
+              conflicts: <SyncConflictsPage embedded />,
+            }}
+          />
+        ),
         loader: protectedRouteLoader,
         path: 'engineer/record-packages',
       },
@@ -262,7 +288,16 @@ const router = createBrowserRouter([
         // 同步冲突页（任务 09 S2.3）：工程师与管理员的冲突处理入口（差异对照 + 裁决）。
         // 角色放行由 auth-session 的 /engineer 根路径表覆盖；可读范围与是否可裁决
         // 由服务端按 Session 裁决，前端不传公司参数。
-        element: <SyncConflictsPage />,
+        element: (
+          <DataProtectionPage
+            defaultSection="conflicts"
+            panels={{
+              backup: <LocalBackupPage embedded />,
+              packages: <RecordPackagesPage embedded />,
+              conflicts: <SyncConflictsPage embedded />,
+            }}
+          />
+        ),
         loader: protectedRouteLoader,
         path: 'engineer/sync-conflicts',
       },
@@ -270,7 +305,15 @@ const router = createBrowserRouter([
         // 备份与恢复（任务 09 S3/S4）：自动备份设置、手动备份、备份记录与恢复预检。
         // 角色与范围由 auth-session 角色路径表 /local-backup 根路径裁决（工程师与
         // 管理员放行，客户禁入）；公司/设备维度由服务端按 Session 裁决，前端不传参
-        element: <LocalBackupPage />,
+        element: (
+          <DataProtectionPage
+            panels={{
+              backup: <LocalBackupPage embedded />,
+              packages: <RecordPackagesPage embedded />,
+              conflicts: <SyncConflictsPage embedded />,
+            }}
+          />
+        ),
         loader: protectedRouteLoader,
         path: 'local-backup',
       },
@@ -312,7 +355,7 @@ const router = createBrowserRouter([
       {
         // 历史维修记录（任务 06）：独立入口，与工单维修总结共用同一套报告编辑界面。
         // 路由治理复用 protectedRouteLoader，角色判定仍由服务端 usecase 复核。
-        element: <EngineerMaintenanceRecordsPage />,
+        element: <Navigate replace to="/engineer/repair-requests" />,
         loader: protectedRouteLoader,
         path: 'engineer/maintenance-records',
       },
@@ -328,7 +371,7 @@ const router = createBrowserRouter([
       },
       {
         // 工单维修总结待填写列表：服务端只返回本人已接且已结单的工单。
-        element: <EngineerWorkOrderSummariesPage />,
+        element: <Navigate replace to="/engineer/repair-requests?scope=MINE" />,
         loader: protectedRouteLoader,
         path: 'engineer/work-order-summaries',
       },

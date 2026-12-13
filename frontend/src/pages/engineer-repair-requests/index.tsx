@@ -1,7 +1,11 @@
 // src/pages/engineer-repair-requests/index.tsx
 
-import { useSearchParams } from 'react-router';
+import { Button, Collapse } from 'antd';
+import { useNavigate, useSearchParams } from 'react-router';
 
+import { useAuthSession } from '@/features/auth-session';
+import { fetchMyMaintenanceReports } from '@/features/maintenance-report';
+import { ReferenceDocumentList } from '@/features/reference-document';
 import type { EngineerRepairListScope } from '@/features/repair-request';
 import { EngineerRepairRequestList } from '@/features/repair-request';
 
@@ -18,6 +22,12 @@ import { PageHeader } from '@/shared/ui/page-header';
  * 支持以查询参数恢复范围状态（如 /engineer/repair-requests?scope=MINE
  * 供首页「我的接单」快捷入口进入）：仅接受后端四态合法值，非法值回落默认 ALL。
  */
+async function loadHistoricalSupplements(page: number, pageSize: number) {
+  const result = await fetchMyMaintenanceReports({ page, pageSize, sourceType: 'HISTORICAL_CASE' });
+  if (result.total == null) throw new Error('Missing historical supplement count');
+  return { items: result.items, total: result.total };
+}
+
 const SCOPE_PARAM_KEY = 'scope';
 
 const SCOPE_PARAM_VALUES: readonly EngineerRepairListScope[] = [
@@ -33,6 +43,9 @@ function parseScopeParam(raw: string | null): EngineerRepairListScope | undefine
 
 export function EngineerRepairRequestsPage() {
   const { t } = useI18n();
+  const { session } = useAuthSession();
+  const engineer = session?.role === 'ENGINEER' ? session : undefined;
+  const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const initialScope = parseScopeParam(searchParams.get(SCOPE_PARAM_KEY));
 
@@ -41,9 +54,35 @@ export function EngineerRepairRequestsPage() {
       <PageHeader
         description={t('engineer.listDescription')}
         eyebrow="Repair Requests"
-        title={t('engineer.listTitle')}
+        title={t('workspace.engineer.requests')}
+        extra={
+          engineer ? (
+            <Button
+              type="primary"
+              onClick={() => void navigate('/engineer/maintenance-records/new')}
+            >
+              {t('workspace.engineer.newSupplement')}
+            </Button>
+          ) : null
+        }
       />
-      <EngineerRepairRequestList initialScope={initialScope} />
+      <EngineerRepairRequestList
+        engineerId={engineer?.accountId}
+        initialScope={initialScope}
+        key={session?.accountId ?? 'no-session'}
+        loadSupplements={engineer ? loadHistoricalSupplements : undefined}
+      />
+      {engineer && (
+        <Collapse
+          items={[
+            {
+              key: 'reference',
+              label: t('nav.reference-documents.label'),
+              children: <ReferenceDocumentList />,
+            },
+          ]}
+        />
+      )}
     </div>
   );
 }

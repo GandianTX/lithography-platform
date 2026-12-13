@@ -13,6 +13,7 @@ export type NavigationItemKind = 'stable' | 'labs' | 'sandbox';
 export type NavigationItem = {
   descriptionKey: MessageKey;
   id: string;
+  groupKey?: MessageKey;
   kind: NavigationItemKind;
   labelKey: MessageKey;
   path: string;
