@@ -24,7 +24,7 @@ import { PageHeader } from '@/shared/ui/page-header';
  *   与 V44 `V24page` 的等级文案一致；
  * - 单张白色「操作记录」卡片承载无权限／加载／错误／空态／列表多种形态，卡片结构在加载期保持不变；
  * - 会话或可信公司变化（reloadKey）触发回到第 1 页重载，旧响应由 requestSeq 隔离；
- * - 范围完全由后端裁决（一级全公司含 NULL 行，二级限可信公司），前端不传范围参数；
+ * - 范围由后端裁决：一级独立页含未归属记录，嵌入工作台时可按公司过滤；二级始终限可信公司；
  * - `operation` 为 GraphQL 枚举：非三类数据无法被协议解析，前端不做兜底放行。
  */
 export function AdminOperationRecordsPage({

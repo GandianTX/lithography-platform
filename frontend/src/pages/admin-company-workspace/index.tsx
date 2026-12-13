@@ -3,7 +3,7 @@
 import { useEffect, useState } from 'react';
 import { Alert, Button, Card, Select } from 'antd';
 import type { ReactNode } from 'react';
-import { useSearchParams } from 'react-router';
+import { Link, useSearchParams } from 'react-router';
 
 import {
   AdminCompanyManagementPanel,
@@ -178,6 +178,11 @@ function CompanyWorkspace({
               value={selectedId}
             />
           )}
+        </Card>
+      ) : null}
+      {isLevelOne && current.id === 'audit' ? (
+        <Card size="small">
+          <Link to="/admin/operation-records">{t('workspace.company.allAuditRecords')}</Link>
         </Card>
       ) : null}
       {organizationId === undefined ? (

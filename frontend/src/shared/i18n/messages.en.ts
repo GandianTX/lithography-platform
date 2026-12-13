@@ -365,6 +365,7 @@ export const EN_MESSAGES = {
   'workspace.company.people': 'Company Personnel',
   'workspace.company.data': 'Company Documents',
   'workspace.company.select': 'Select a company first',
+  'workspace.company.allAuditRecords': 'View all audit records (including unassigned)',
   'workspace.company.loadFailed': 'Could not load companies',
   'workspace.company.missing': 'No company confirmed for this account',
   'workspace.company.unassigned':

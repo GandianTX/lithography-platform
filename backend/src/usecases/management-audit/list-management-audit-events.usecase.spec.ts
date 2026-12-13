@@ -85,11 +85,12 @@ describe('ListManagementAuditEventsUsecase', () => {
     });
   });
 
-  it('二级管理员：只按请求期可信公司查询', async () => {
+  it('二级管理员：即使传入其他公司也只按请求期可信公司查询', async () => {
     const { usecase, queryService } = createHarness();
 
     await usecase.execute({
       session: createLevelTwoAdminSession({ adminOrganizationId: 700002 }),
+      organizationId: 700001,
       pagination: offsetPagination(),
     });
 

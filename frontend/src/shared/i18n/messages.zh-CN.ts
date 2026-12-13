@@ -349,6 +349,7 @@ export const ZH_CN_MESSAGES = {
   'workspace.company.people': '公司人员管理',
   'workspace.company.data': '公司文档管理',
   'workspace.company.select': '请先选择公司',
+  'workspace.company.allAuditRecords': '查看全部审计记录（含未归属）',
   'workspace.company.loadFailed': '公司名单加载失败',
   'workspace.company.missing': '当前账号未确认所属公司',
   'workspace.company.unassigned': '归属待核实是独立的待分配队列，不属于当前所选公司。',
