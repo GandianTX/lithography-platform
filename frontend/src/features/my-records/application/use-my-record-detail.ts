@@ -62,7 +62,7 @@ function myRecordDetailReducer(
  * recordId 为 null（路由参数非法）不发请求，直接进入统一 not-found 口径；
  * 请求序号防竞态：快速切换记录后旧结果不覆盖当前目标。
  */
-export function useMyRecordDetail(recordId: number | null) {
+export function useMyRecordDetail(recordId: number | null, organizationId?: number) {
   const [state, dispatch] = useReducer(myRecordDetailReducer, {
     status: 'loading',
     requestSeq: 0,
@@ -70,21 +70,27 @@ export function useMyRecordDetail(recordId: number | null) {
   const requestSeqRef = useRef(0);
   const activeReloadRef = useRef<(() => void) | null>(null);
 
-  const loadDetail = useCallback(async (targetId: number, requestSeq: number) => {
-    dispatch({ type: 'load-start', requestSeq });
+  const loadDetail = useCallback(
+    async (targetId: number, requestSeq: number) => {
+      dispatch({ type: 'load-start', requestSeq });
 
-    try {
-      const result = await fetchMyRecord(targetId);
+      try {
+        const result =
+          organizationId === undefined
+            ? await fetchMyRecord(targetId)
+            : await fetchMyRecord(targetId, organizationId);
 
-      if (result.ok) {
-        dispatch({ type: 'load-ready', requestSeq, detail: result.detail });
-      } else {
-        dispatch({ type: 'load-not-found', requestSeq, message: result.message });
+        if (result.ok) {
+          dispatch({ type: 'load-ready', requestSeq, detail: result.detail });
+        } else {
+          dispatch({ type: 'load-not-found', requestSeq, message: result.message });
+        }
+      } catch (error) {
+        dispatch({ type: 'load-failed', requestSeq, message: toUserMessage(error) });
       }
-    } catch (error) {
-      dispatch({ type: 'load-failed', requestSeq, message: toUserMessage(error) });
-    }
-  }, []);
+    },
+    [organizationId],
+  );
 
   useEffect(() => {
     requestSeqRef.current += 1;

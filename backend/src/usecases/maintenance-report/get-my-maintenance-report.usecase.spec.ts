@@ -244,6 +244,35 @@ describe('GetMyMaintenanceReportUsecase（我的资料记录详情 · 管理员�
     });
   });
 
+  it('公司工作区：一级本人资料按所选公司读取，另一家公司无法打开', async () => {
+    const { accountQueryService, queryService, usecase } = makeUsecase({
+      ownership: {
+        ownerOrganizationId: 920001,
+        maintenanceEngineerAccountId: 900090,
+        status: 'APPROVED',
+      },
+    });
+    accountQueryService.findAdminLevelByAccountId.mockResolvedValue(1);
+    await expect(
+      usecase.execute({
+        session: firstLevelAdminSession,
+        reportId: 960101,
+        organizationId: 920002,
+      }),
+    ).rejects.toMatchObject({ code: MAINTENANCE_REPORT_ERROR.NOT_FOUND });
+    expect(queryService.readReportDetail).not.toHaveBeenCalled();
+
+    await usecase.execute({
+      session: firstLevelAdminSession,
+      reportId: 960101,
+      organizationId: 920001,
+    });
+    expect(queryService.readReportDetail).toHaveBeenCalledWith(960101, undefined, {
+      maintenanceEngineerAccountId: 900090,
+      ownerOrganizationId: 920001,
+    });
+  });
+
   it('一级管理员读取他人正式记录：NOT_FOUND（页面只展示本人创建记录，他人记录走资料库/文档数据库）', async () => {
     const { usecase, queryService, accountQueryService } = makeUsecase({
       ownership: {

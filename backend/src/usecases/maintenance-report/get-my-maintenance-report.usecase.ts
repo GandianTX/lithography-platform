@@ -15,7 +15,10 @@ import {
   assertMaintenanceReportId,
   assertMyMaintenanceReportReadEntryRole,
 } from './maintenance-report-roles';
-import { resolveMyMaintenanceReportReaderScope } from './maintenance-report-reader-scope';
+import {
+  narrowMyMaintenanceReportOrganization,
+  resolveMyMaintenanceReportReaderScope,
+} from './maintenance-report-reader-scope';
 import {
   UNKNOWN_MAINTENANCE_REPORT_SYNC_STATUS,
   attachMaintenanceReportSyncStatuses,
@@ -82,9 +85,12 @@ export class GetMyMaintenanceReportUsecase {
       organizationContextService: this.organizationContextService,
     });
     const isAuthor = ownership.maintenanceEngineerAccountId === command.session.accountId;
+    const organizationId = narrowMyMaintenanceReportOrganization(
+      readerScope,
+      command.organizationId,
+    );
     const isSameOrganization =
-      readerScope.kind === 'FIRST_LEVEL_ADMIN' ||
-      ownership.ownerOrganizationId === readerScope.organizationId;
+      organizationId === undefined || ownership.ownerOrganizationId === organizationId;
     if (!isSameOrganization || !isAuthor) {
       throw new DomainError(MAINTENANCE_REPORT_ERROR.NOT_FOUND, '维修报告不存在或不可访问', {
         reportId: command.reportId,
@@ -96,9 +102,7 @@ export class GetMyMaintenanceReportUsecase {
       undefined,
       {
         maintenanceEngineerAccountId: command.session.accountId,
-        ...(readerScope.kind === 'ORGANIZATION'
-          ? { ownerOrganizationId: readerScope.organizationId }
-          : {}),
+        ...(organizationId === undefined ? {} : { ownerOrganizationId: organizationId }),
       },
     );
     if (detail === null) {
@@ -116,7 +120,7 @@ export class GetMyMaintenanceReportUsecase {
     const publishedByReportId =
       await this.referenceDocumentQueryService.listPublishedDocumentIdsByReportIds(
         [detail.report.id],
-        readerScope.kind === 'ORGANIZATION' ? readerScope.organizationId : undefined,
+        organizationId,
       );
 
     // 同步状态（任务 07 预留）：详情复用列表同一批量接口，单条一次。

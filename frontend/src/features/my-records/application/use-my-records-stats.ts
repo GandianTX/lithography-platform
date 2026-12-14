@@ -73,7 +73,7 @@ function myRecordsStatsReducer(
  * - 请求失败降级为 null（显示「—」），不影响列表主查询，也不伪造 0；
  * - 请求序号原子更新：旧请求结果不覆盖新结果。
  */
-export function useMyRecordsStats(): MyRecordsStats {
+export function useMyRecordsStats(organizationId?: number): MyRecordsStats {
   const [state, dispatch] = useReducer(myRecordsStatsReducer, {
     status: 'loading',
     requestSeq: 0,
@@ -90,7 +90,12 @@ export function useMyRecordsStats(): MyRecordsStats {
 
     const fetchTotal = async (recordKind: 'DRAFT' | 'FORMAL'): Promise<number | null> => {
       try {
-        const result = await fetchMyRecords({ page: 1, pageSize: 1, filter: { recordKind } });
+        const result = await fetchMyRecords({
+          page: 1,
+          pageSize: 1,
+          filter: { recordKind },
+          ...(organizationId === undefined ? {} : { organizationId }),
+        });
         return result.total;
       } catch {
         // 单项统计失败只降级该项为「—」，不抛出影响列表
@@ -101,7 +106,7 @@ export function useMyRecordsStats(): MyRecordsStats {
     const [draft, formal] = await Promise.all([fetchTotal('DRAFT'), fetchTotal('FORMAL')]);
 
     dispatch({ type: 'load-ready', requestSeq, draftTotal: draft, formalTotal: formal });
-  }, []);
+  }, [organizationId]);
 
   useEffect(() => {
     void load();

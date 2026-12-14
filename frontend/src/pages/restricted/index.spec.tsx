@@ -10,11 +10,13 @@
  * 这里只验证页面接线。
  */
 
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { AuthSessionIdentity, AuthSessionRestriction } from '@/features/auth-session';
 import type { MyEngineerRegistrationView } from '@/features/registration';
+
+import { RestrictedPage } from './index';
 
 const INITIATED_IDENTITY: AuthSessionIdentity = { accountId: 900101, epoch: 3 };
 
@@ -116,10 +118,11 @@ vi.mock('@/features/account-settings', () => ({
   ),
 }));
 
-async function renderRestrictedPage() {
-  const { RestrictedPage } = await import('./index');
-
-  return render(<RestrictedPage />);
+// 在测试计时开始前加载页面，避免慢 runner 上超时后动态导入继续挂载。
+async function completePasswordChange() {
+  await act(async () => {
+    fireEvent.click(screen.getByRole('button', { name: '模拟改密成功' }));
+  });
 }
 
 describe('RestrictedPage', () => {
@@ -137,7 +140,7 @@ describe('RestrictedPage', () => {
 
   it('必须改密时只展示改密表单，改密成功后清理会话并回登录页', async () => {
     mocks.clearSessionAfterPasswordChangeMock.mockResolvedValue(true);
-    await renderRestrictedPage();
+    render(<RestrictedPage />);
 
     expect(screen.getByText('请先修改登录密码')).toBeInTheDocument();
     expect(screen.queryByText('我的工程师申请')).toBeNull();
@@ -145,27 +148,27 @@ describe('RestrictedPage', () => {
     // 强制改密态不得加载账号资料
     expect(mocks.accountSettingsEnabled.current).toBe(false);
 
-    fireEvent.click(screen.getByRole('button', { name: '模拟改密成功' }));
+    await completePasswordChange();
 
-    await waitFor(() => {
-      expect(mocks.clearSessionAfterPasswordChangeMock).toHaveBeenCalledWith(INITIATED_IDENTITY);
-      expect(mocks.navigateMock).toHaveBeenCalledWith('/login', { replace: true });
-    });
+    expect(mocks.clearSessionAfterPasswordChangeMock).toHaveBeenCalledExactlyOnceWith(
+      INITIATED_IDENTITY,
+    );
+    expect(mocks.navigateMock).toHaveBeenCalledExactlyOnceWith('/login', { replace: true });
   });
 
   it('迟到响应不属于当前会话时不清理会话、不跳转', async () => {
     mocks.clearSessionAfterPasswordChangeMock.mockResolvedValue(false);
-    await renderRestrictedPage();
+    render(<RestrictedPage />);
 
-    fireEvent.click(screen.getByRole('button', { name: '模拟改密成功' }));
+    await completePasswordChange();
 
-    await waitFor(() => {
-      expect(mocks.clearSessionAfterPasswordChangeMock).toHaveBeenCalledWith(INITIATED_IDENTITY);
-    });
+    expect(mocks.clearSessionAfterPasswordChangeMock).toHaveBeenCalledExactlyOnceWith(
+      INITIATED_IDENTITY,
+    );
     expect(mocks.navigateMock).not.toHaveBeenCalled();
   });
 
-  it('工程师待审时展示申请信息与本人资料维护，不暴露审批写入口', async () => {
+  it('工程师待审时展示申请信息与本人资料维护，不暴露审批写入口', () => {
     mocks.restriction.current = 'ENGINEER_PENDING';
     mocks.application.current = {
       applicationId: 7001,
@@ -177,7 +180,7 @@ describe('RestrictedPage', () => {
       reviewedAt: null,
       reviewComment: null,
     };
-    await renderRestrictedPage();
+    render(<RestrictedPage />);
 
     expect(screen.getByText('工程师申请审核中')).toBeInTheDocument();
     expect(screen.getByText('我的工程师申请')).toBeInTheDocument();
@@ -191,7 +194,7 @@ describe('RestrictedPage', () => {
     expect(screen.queryByRole('button', { name: /批准|拒绝|审核通过/ })).toBeNull();
   });
 
-  it('工程师申请被拒时展示拒绝原因', async () => {
+  it('工程师申请被拒时展示拒绝原因', () => {
     mocks.restriction.current = 'ENGINEER_REJECTED';
     mocks.application.current = {
       applicationId: 7002,
@@ -203,23 +206,23 @@ describe('RestrictedPage', () => {
       reviewedAt: '2026-11-14T11:00:00.000Z',
       reviewComment: '资料不完整，请补充后重新提交',
     };
-    await renderRestrictedPage();
+    render(<RestrictedPage />);
 
     expect(screen.getByText('工程师申请未通过')).toBeInTheDocument();
     expect(screen.getByText('已拒绝')).toBeInTheDocument();
     expect(screen.getByText('资料不完整，请补充后重新提交')).toBeInTheDocument();
   });
 
-  it('申请资格尚未生效时展示对应原因', async () => {
+  it('申请资格尚未生效时展示对应原因', () => {
     mocks.restriction.current = 'ENGINEER_INACTIVE';
-    await renderRestrictedPage();
+    render(<RestrictedPage />);
 
     expect(screen.getByText('工程师资格尚未生效')).toBeInTheDocument();
   });
 
-  it('所属公司不可用时展示公司停用说明，保留本人资料与改密、不展示工程师申请卡片', async () => {
+  it('所属公司不可用时展示公司停用说明，保留本人资料与改密、不展示工程师申请卡片', () => {
     mocks.restriction.current = 'ADMIN_ORGANIZATION_INACTIVE';
-    await renderRestrictedPage();
+    render(<RestrictedPage />);
 
     expect(screen.getByText('所属公司不可用')).toBeInTheDocument();
     expect(

@@ -68,10 +68,12 @@ const STATUS_TAG_COLORS: Record<string, string> = {
  */
 export function MyRecordsList({
   activeRole,
+  organizationId,
   renderExportAction,
   onOpenConflict,
 }: {
   activeRole?: string;
+  organizationId?: number;
   onOpenConflict?: (conflictId: string, reload: () => void) => ReactNode;
   /**
    * 来源页导出入口（任务 09 S3 补丁 P1）。
@@ -91,7 +93,7 @@ export function MyRecordsList({
     keywordInput: string;
     titleKeyword: string;
     page: number;
-  }>('my-records');
+  }>(organizationId === undefined ? 'my-records' : `my-records:company:${organizationId}`);
   const [initial] = useState(snapshot);
   const [recordKind, setRecordKind] = useState<MyRecordRecordKind>(initial?.recordKind ?? 'ALL');
   const [sourceType, setSourceType] = useState<MyRecordSourceType | undefined>(initial?.sourceType);
@@ -107,12 +109,12 @@ export function MyRecordsList({
     return Object.keys(next).length > 0 ? next : undefined;
   }, [recordKind, sourceType, titleKeyword]);
 
-  const { state, goToPage, reload } = useMyRecordsList(filter, 10, initial?.page);
+  const { state, goToPage, reload } = useMyRecordsList(filter, 10, initial?.page, organizationId);
   useEffect(() => {
     if (state.status === 'ready')
       save({ recordKind, sourceType, keywordInput, titleKeyword, page: state.page });
   }, [state, save, recordKind, sourceType, keywordInput, titleKeyword]);
-  const stats = useMyRecordsStats();
+  const stats = useMyRecordsStats(organizationId);
 
   const statusLabel = (status: MyRecordStatus): string => t(resolveStatusLabelKey(status));
 
@@ -214,7 +216,9 @@ export function MyRecordsList({
           >
             <Button
               onClick={() =>
-                void navigate(buildMyRecordDetailPath(record.id), { state: entryState })
+                void navigate(buildMyRecordDetailPath(record.id, organizationId), {
+                  state: entryState,
+                })
               }
               size="small"
               type="link"
@@ -330,7 +334,9 @@ export function MyRecordsList({
               onRow={(record) => ({
                 onClick: () => {
                   if (!isDraftRecordStatus(record.status)) {
-                    void navigate(buildMyRecordDetailPath(record.id), { state: entryState });
+                    void navigate(buildMyRecordDetailPath(record.id, organizationId), {
+                      state: entryState,
+                    });
                   }
                 },
                 style: { cursor: isDraftRecordStatus(record.status) ? 'default' : 'pointer' },

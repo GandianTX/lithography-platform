@@ -5,6 +5,7 @@ import { Alert, Button, Card, Select } from 'antd';
 import type { ReactNode } from 'react';
 import { Link, useSearchParams } from 'react-router';
 
+import { MyRecordsWorkspace } from '@/widgets/my-records-workspace';
 import {
   AdminCompanyManagementPanel,
   fetchAdminCompanies,
@@ -123,6 +124,7 @@ function CompanyWorkspace({
         ]
       : [
           { id: 'documents', label: t('adminDocDb.tabs.referenceDocuments') },
+          { id: 'my-records', label: t('myRecords.title') },
           { id: 'orders', label: t('nav.admin-orders.label') },
           { id: 'audit', label: t('nav.admin-operation-records.label') },
         ];
@@ -221,6 +223,8 @@ function CompanyWorkspace({
             <AdminEngineerApprovalPanel adminLevel={adminLevel} organizationId={organizationId} />
           ) : current.id === 'documents' ? (
             <ReferenceDocumentList organizationId={organizationId} variant="knowledge-base" />
+          ) : current.id === 'my-records' ? (
+            <MyRecordsWorkspace organizationId={organizationId} />
           ) : current.id === 'orders' ? (
             <AdminRepairRequestsTab organizationId={organizationId} />
           ) : (

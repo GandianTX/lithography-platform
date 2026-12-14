@@ -168,10 +168,12 @@ export type MaintenanceReportPagination = {
 export type GetMaintenanceReportCommand = {
   session: UsecaseSession;
   reportId: number;
+  organizationId?: number;
 };
 
 export type ListMyMaintenanceReportsCommand = {
   session: UsecaseSession;
+  organizationId?: number;
   pagination?: MaintenanceReportPagination;
   /** 可选来源过滤（任务 06 兼容形态）：HISTORICAL_CASE / WORK_ORDER_SUMMARY */
   sourceType?: string;

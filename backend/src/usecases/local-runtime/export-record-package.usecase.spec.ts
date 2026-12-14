@@ -10,6 +10,10 @@
  * - **恢复期冻结**：该公司数据区正在恢复时不得导出；
  * - **参数受控**：资源类型不在白名单、目标目录非法 => 失败关闭。
  */
+import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+
 import { RECORD_PACKAGE_ERROR } from '@core/common/errors/domain-error';
 import { AccountQueryService } from '@src/modules/account/queries/account.query.service';
 import { LocalWriteHoldService } from '@src/modules/lithography/local-write-hold.service';
@@ -188,6 +192,104 @@ describe('ExportRecordPackageUsecase（记录包导出）', () => {
     });
 
     expect(exportPackage.mock.calls[0][0].organizationId).toBe(9);
+  });
+
+  it('按管理员当前公司实际写出本人报告包，二级跨公司拒绝且无产物', async () => {
+    const root = mkdtempSync(join(tmpdir(), 'record-package-admin-scope-'));
+    const reports = [
+      { id: 12, ownerOrganizationId: 4, recordUuid: '33333333-4bb8-4d87-9abb-15a86e8dad12' },
+      { id: 23, ownerOrganizationId: 9, recordUuid: '33333333-4bb8-4d87-9abb-15a86e8dad23' },
+    ].map((row) => ({
+      ...row,
+      createdByAccountId: 21,
+      maintenanceEngineerAccountId: 21,
+      currentVersionNo: 1,
+      repairRequestId: null,
+      equipmentModelId: null,
+      status: 'APPROVED',
+    }));
+    const service = new RecordPackageExportService(
+      {} as never,
+      {} as never,
+      {
+        findOne: ({ where }: { where: { id: number } }) =>
+          Promise.resolve(reports.find((row) => row.id === where.id) ?? null),
+      } as never,
+      {
+        findOne: () =>
+          Promise.resolve({
+            schemaVersion: 1,
+            versionNo: 1,
+            changeKind: 'INITIAL',
+            payloadSnapshot: { title: '隔离测试报告' },
+          }),
+      } as never,
+      { find: () => Promise.resolve([]) } as never,
+      {} as never,
+      {} as never,
+      {
+        readInstallation: () => Promise.resolve({ installationId: 'record-package-test' }),
+      } as never,
+      {
+        findOrganizationIdentityById: ({ organizationId }: { organizationId: number }) =>
+          Promise.resolve({ organizationCode: 'TEST-' + organizationId }),
+      } as never,
+      {} as never,
+    );
+    const make = (scope: Scope) =>
+      new ExportRecordPackageUsecase(
+        { resolve: () => Promise.resolve(scope) } as never,
+        service,
+        { findCrossInstallationIdentityByAccountId: () => Promise.resolve(null) } as never,
+        { assertCompanyWritable: () => Promise.resolve() } as never,
+      );
+    const run = (
+      usecase: ExportRecordPackageUsecase,
+      organizationId: number,
+      recordId: number,
+      folder: string,
+    ) =>
+      usecase.execute({
+        session,
+        targetPath: join(root, folder),
+        organizationId,
+        resourceType: 'MAINTENANCE_REPORT',
+        recordIds: [recordId],
+      });
+    try {
+      const levelOne = make({ role: 'ADMIN_LEVEL_1', organizationId: null, adminLevel: 1 });
+      const levelTwo = make({ role: 'ADMIN_LEVEL_2', organizationId: 4, adminLevel: 2 });
+      for (const { usecase, organizationId, recordId, folder } of [
+        { usecase: levelOne, organizationId: 4, recordId: 12, folder: 'first-company' },
+        { usecase: levelOne, organizationId: 9, recordId: 23, folder: 'switched-company' },
+        { usecase: levelTwo, organizationId: 4, recordId: 12, folder: 'own-company' },
+      ]) {
+        const result = await run(usecase, organizationId, recordId, folder);
+        expect(result).toMatchObject({
+          organizationId,
+          itemExported: 1,
+          items: [expect.objectContaining({ recordId, outcome: 'EXPORTED' })],
+        });
+        const manifest: unknown = JSON.parse(
+          readFileSync(join(root, folder, 'manifest.json'), 'utf8'),
+        );
+        expect(manifest).toMatchObject({
+          organization_id: organizationId,
+          items: [
+            expect.objectContaining({
+              resource_type: 'MAINTENANCE_REPORT',
+              content_snapshot: expect.objectContaining({ record_id: recordId }),
+            }),
+          ],
+        });
+      }
+      await expect(run(levelTwo, 9, 23, 'rejected-company')).rejects.toMatchObject({
+        code: RECORD_PACKAGE_ERROR.FOREIGN_COMPANY,
+      });
+      expect(existsSync(join(root, 'rejected-company'))).toBe(false);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
   });
 
   it('恢复期冻结：该数据区正在恢复时不得导出', async () => {

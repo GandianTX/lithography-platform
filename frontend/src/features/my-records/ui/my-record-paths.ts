@@ -3,8 +3,9 @@
 /** 本人记录路由（与 app/router 注册保持一致，单一真源） */
 export const MY_RECORDS_LIST_PATH = '/engineer/records';
 
-export function buildMyRecordDetailPath(recordId: number): string {
-  return `${MY_RECORDS_LIST_PATH}/${recordId}`;
+export function buildMyRecordDetailPath(recordId: number, organizationId?: number): string {
+  const path = `${MY_RECORDS_LIST_PATH}/${recordId}`;
+  return organizationId === undefined ? path : `${path}?company=${organizationId}`;
 }
 
 /** 已发布正式资料跳转到历史维修记录详情（仅在有标识时由调用方渲染入口） */

@@ -258,6 +258,27 @@ describe('ListMyMaintenanceReportsUsecase（我的资料记录）', () => {
     );
   });
 
+  it('公司工作区：一级选择公司后，列表和总数按本人及所选公司收窄', async () => {
+    const { accountQueryService, queryService, usecase } = makeUsecase();
+    accountQueryService.findAdminLevelByAccountId.mockResolvedValue(1);
+    await usecase.execute({ session: firstLevelAdminSession, organizationId: 920001 });
+    expect(queryService.listMine).toHaveBeenCalledWith(
+      firstLevelAdminSession.accountId,
+      920001,
+      expect.anything(),
+      expect.anything(),
+    );
+  });
+
+  it('公司工作区：二级指定其他公司时不读取列表', async () => {
+    const { accountQueryService, queryService, usecase } = makeUsecase();
+    accountQueryService.findAdminLevelByAccountId.mockResolvedValue(2);
+    await expect(
+      usecase.execute({ session: adminSession, organizationId: ORG_ID + 1 }),
+    ).rejects.toMatchObject({ code: MAINTENANCE_REPORT_ERROR.NOT_FOUND });
+    expect(queryService.listMine).not.toHaveBeenCalled();
+  });
+
   it('一级管理员没有本人记录：空列表/total=0 正常返回（不是组织错误、不放行他人记录）', async () => {
     const { usecase, organizationContextService, accountQueryService } = makeUsecase({
       page: { items: [], total: 0, page: 1, pageSize: 10 },

@@ -71,6 +71,54 @@ describe('来源页记录包导出对话框', () => {
     expect(await screen.findByText(/报告尚无冻结版本/)).toBeTruthy();
   });
 
+  it('公司工作台导出使用当前公司的 ID 和当前记录', async () => {
+    exportRecordPackage.mockClear();
+    exportRecordPackage.mockResolvedValue({
+      packageId: 'pkg-selected',
+      packagePath: '/mnt/usb/pkg-selected',
+      itemTotal: 1,
+      itemExported: 1,
+      items: [],
+    });
+    const dialog = (organizationId: number, recordId: number) => (
+      <RecordPackageExportDialog
+        key={organizationId}
+        onClose={() => undefined}
+        open
+        organizationId={organizationId}
+        recordIds={[recordId]}
+        resourceType="MAINTENANCE_REPORT"
+      />
+    );
+    const { rerender } = render(dialog(10, 12));
+    const submit = () => {
+      fireEvent.change(screen.getByPlaceholderText('/media/usb/package'), {
+        target: { value: '/mnt/usb/pkg-selected' },
+      });
+      fireEvent.click(screen.getByRole('button', { name: '导出到目录' }));
+    };
+
+    submit();
+    expect(exportRecordPackage).toHaveBeenNthCalledWith(1, {
+      organizationId: 10,
+      recordIds: [12],
+      resourceType: 'MAINTENANCE_REPORT',
+      targetPath: '/mnt/usb/pkg-selected',
+    });
+    await screen.findByText(/：pkg-selected$/);
+    rerender(dialog(20, 23));
+    expect(screen.queryByText(/：pkg-selected$/)).not.toBeInTheDocument();
+    submit();
+
+    expect(exportRecordPackage).toHaveBeenNthCalledWith(2, {
+      organizationId: 20,
+      recordIds: [23],
+      resourceType: 'MAINTENANCE_REPORT',
+      targetPath: '/mnt/usb/pkg-selected',
+    });
+    await screen.findByText(/：pkg-selected$/);
+  });
+
   it('未填目标目录时不给导出按钮', () => {
     render(
       <RecordPackageExportDialog

@@ -419,10 +419,12 @@ export class MaintenanceReportResolver {
     @currentUser() user: JwtPayload,
     @Args('filter', { nullable: true, description: '筛选条件（均可选）' })
     filter?: MaintenanceReportFilterInput,
+    @Args('organizationId', { type: () => Int, nullable: true }) organizationId?: number,
   ): Promise<MyRecordPaginatedDTO> {
     const mapped = mapGqlToCoreParams(pagination);
     const page = await this.listMyMaintenanceReportsUsecase.execute({
       session: mapJwtToUsecaseSession(user),
+      ...(organizationId == null ? {} : { organizationId }),
       pagination:
         mapped.mode === 'OFFSET'
           ? {
@@ -463,10 +465,12 @@ export class MaintenanceReportResolver {
   async myMaintenanceRecordDetail(
     @Args({ name: 'id', type: () => Int, description: '维修报告 ID' }) id: number,
     @currentUser() user: JwtPayload,
+    @Args('organizationId', { type: () => Int, nullable: true }) organizationId?: number,
   ): Promise<MyRecordDetailDTO> {
     const detail = await this.getMyMaintenanceReportUsecase.execute({
       session: mapJwtToUsecaseSession(user),
       reportId: id,
+      ...(organizationId == null ? {} : { organizationId }),
     });
     return {
       ...detail,

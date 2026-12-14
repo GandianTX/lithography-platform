@@ -13,7 +13,7 @@ import type {
 /**
  * 我的资料记录真实 GraphQL 数据访问层。
  *
- * 权限口径（服务端唯一真源）：仅工程师本人可读；管理员不能借本入口读取他人草稿，
+ * 权限口径（服务端唯一真源）：只读本人资料；管理员不能借本入口读取他人资料，
  * 客户由守卫拒绝。前端只做展示，不承担授权判断。
  *
  * 错误口径：transport/auth/network 失败按共享错误模型上抛 GraphQLIngressError；
@@ -21,8 +21,8 @@ import type {
  */
 
 const MY_RECORDS_QUERY = `
-  query MyMaintenanceRecordList($pagination: PaginationArgs!, $filter: MaintenanceReportFilterInput) {
-    myMaintenanceRecordList(pagination: $pagination, filter: $filter) {
+  query MyMaintenanceRecordList($pagination: PaginationArgs!, $filter: MaintenanceReportFilterInput, $organizationId: Int) {
+    myMaintenanceRecordList(pagination: $pagination, filter: $filter, organizationId: $organizationId) {
       items {
         id
         sourceType
@@ -48,8 +48,8 @@ const MY_RECORDS_QUERY = `
 `;
 
 const MY_RECORD_DETAIL_QUERY = `
-  query MyMaintenanceRecordDetail($id: Int!) {
-    myMaintenanceRecordDetail(id: $id) {
+  query MyMaintenanceRecordDetail($id: Int!, $organizationId: Int) {
+    myMaintenanceRecordDetail(id: $id, organizationId: $organizationId) {
       report {
         id
         sourceType
@@ -157,6 +157,7 @@ type MyRecordDetailData = {
 };
 
 type MyRecordsVariables = {
+  organizationId?: number;
   pagination: {
     mode: 'OFFSET';
     page: number;
@@ -178,6 +179,7 @@ export async function fetchMyRecords(params: {
   page: number;
   pageSize: number;
   filter?: MyRecordListFilter;
+  organizationId?: number;
 }): Promise<MyRecordListPage> {
   const filter = params.filter;
   const hasFilter =
@@ -186,6 +188,7 @@ export async function fetchMyRecords(params: {
       filter.recordKind !== undefined ||
       filter.titleKeyword !== undefined);
   const variables: MyRecordsVariables = {
+    ...(params.organizationId === undefined ? {} : { organizationId: params.organizationId }),
     pagination: {
       mode: 'OFFSET',
       page: params.page,
@@ -214,11 +217,15 @@ export async function fetchMyRecords(params: {
 }
 
 /** 查询本人记录详情；他人/跨公司/不存在/角色拒绝统一 not-found */
-export async function fetchMyRecord(id: number): Promise<MyRecordDetailResult> {
+export async function fetchMyRecord(
+  id: number,
+  organizationId?: number,
+): Promise<MyRecordDetailResult> {
   try {
-    const data = await executeGraphQL<MyRecordDetailData, { id: number }>(MY_RECORD_DETAIL_QUERY, {
-      id,
-    });
+    const data = await executeGraphQL<MyRecordDetailData, { id: number; organizationId?: number }>(
+      MY_RECORD_DETAIL_QUERY,
+      { id, ...(organizationId === undefined ? {} : { organizationId }) },
+    );
 
     return { ok: true, detail: data.myMaintenanceRecordDetail };
   } catch (error) {
