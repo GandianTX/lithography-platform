@@ -13,12 +13,19 @@ function isActivePathPrefix(prefix: string, pathname: string): boolean {
  * 按 pathname 计算菜单选中态：业务子路由命中其菜单项，最长前缀优先
  * （/admin/users 选中「用户管理」而非前缀更短的「文档数据库」；
  * /customer/repair-requests/new 选中「发起申请」而非「我的申请」）。
- * 无业务项命中时回落到首页（角色主页即首页工作台，含根路径重定向后的落点）。
+ * 优先保留进入详情前的有效菜单；无归属时不误选首页，只有主页路由才匹配首页。
  */
 export function resolveActiveNavigationPath(
   pathname: string,
   items: readonly NavigationItem[],
+  sourcePaths: readonly string[] = [],
 ): string | undefined {
+  for (const source of [...sourcePaths].reverse()) {
+    const sourcePath = source.split(/[?#]/, 1)[0];
+    if (sourcePath === pathname) continue;
+    const entry = resolveActiveNavigationPath(sourcePath, items);
+    if (entry && entry !== '/') return entry;
+  }
   const consolidatedOwners = [
     ['/admin/users', '/admin/company-workspace/people'],
     ['/admin/companies', '/admin/company-workspace/people'],
@@ -27,6 +34,11 @@ export function resolveActiveNavigationPath(
     ['/admin/orders', '/admin/company-workspace/data'],
     ['/admin/operation-records', '/admin/company-workspace/data'],
     ['/admin/document-database', '/admin/company-workspace/data'],
+    ['/admin/reference-revise', '/admin/company-workspace/data'],
+    ['/admin/ai-conversations', '/admin/company-workspace/data'],
+    ['/engineer/ai', '/admin/company-workspace/data'],
+    ['/reference-documents', '/admin/company-workspace/data'],
+    ['/engineer/records', '/admin/company-workspace/data'],
     ['/engineer/maintenance-records', '/engineer/repair-requests'],
     ['/reference-documents', '/engineer/repair-requests'],
     ['/engineer/work-order-summaries', '/engineer/repair-requests'],
@@ -53,5 +65,8 @@ export function resolveActiveNavigationPath(
     }
   }
 
-  return (bestMatch ?? homeItem)?.path;
+  const isHome = ['/', '/admin', '/engineer', '/customer'].includes(
+    pathname.replace(/\/$/, '') || '/',
+  );
+  return bestMatch?.path ?? (isHome ? homeItem?.path : undefined);
 }

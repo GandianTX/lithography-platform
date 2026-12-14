@@ -5,6 +5,7 @@ import { useNavigate } from 'react-router';
 import { AdminRepairRequestsTab } from '@/features/admin-document-database';
 
 import { useI18n } from '@/shared/i18n';
+import { usePageEntryState } from '@/shared/navigation';
 import { PageHeader } from '@/shared/ui/page-header';
 
 /**
@@ -17,6 +18,7 @@ import { PageHeader } from '@/shared/ui/page-header';
 export function AdminOrdersPage() {
   const { t } = useI18n();
   const navigate = useNavigate();
+  const entryState = usePageEntryState();
 
   return (
     <div className="kb-page">
@@ -27,7 +29,7 @@ export function AdminOrdersPage() {
         variant="knowledge-base"
       />
       <AdminRepairRequestsTab
-        onOpenDetail={(requestId) => navigate(`/admin/orders/${requestId}`)}
+        onOpenDetail={(requestId) => navigate(`/admin/orders/${requestId}`, { state: entryState })}
         viewStateKey="admin-orders-list-view"
       />
     </div>

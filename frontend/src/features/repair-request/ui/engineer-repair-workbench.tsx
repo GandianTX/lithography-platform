@@ -19,6 +19,7 @@ import { Button } from 'antd';
 import { useNavigate } from 'react-router';
 
 import { useI18n } from '@/shared/i18n';
+import { usePageEntryState } from '@/shared/navigation';
 import { DataCard } from '@/shared/ui/data-card';
 import { EmptyState } from '@/shared/ui/empty-state';
 import { ErrorState } from '@/shared/ui/error-state';
@@ -136,6 +137,7 @@ function RecentItemButton({
 
 export function EngineerRepairWorkbench() {
   const navigate = useNavigate();
+  const entryState = usePageEntryState();
   const { t } = useI18n();
   const { state, selectedItem, select, reload } = useEngineerWorkbenchValue();
 
@@ -233,7 +235,11 @@ export function EngineerRepairWorkbench() {
 
             <div>
               <Button
-                onClick={() => navigate(`${ENGINEER_REPAIR_REQUEST_DETAIL_PATH}${selectedItem.id}`)}
+                onClick={() =>
+                  navigate(`${ENGINEER_REPAIR_REQUEST_DETAIL_PATH}${selectedItem.id}`, {
+                    state: entryState,
+                  })
+                }
                 type="primary"
               >
                 {t('workbench.viewDetail')}

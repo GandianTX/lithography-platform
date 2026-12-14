@@ -7,8 +7,8 @@
  * 守住：本人记录按状态区分草稿/正式、两类草稿续填直达任务 06 真实路由（独立历史
  * 记录→编辑器、工单总结→只读核对页）、草稿与正式都有「查看记录」入口、管理员不可
  * 续填且无新建入口、服务端 total 原样展示、筛选与标题搜索下推（服务端全量口径）、
- * 顶部统计事实化（草稿/已入库为服务端全量 total；待同步/版本冲突未接入显示「—」）、
- * 同步状态列真实展示（任务 09 未接入为「未接入同步」，不从保存成功推断已同步，
+ * 顶部统计事实化（草稿/已入库为服务端全量 total；无个人汇总口径的同步项不显示占位卡）、
+ * 同步状态列真实展示（任务 09 未接入为「同步状态不可用」，不从保存成功推断已同步，
  * 无路由不出现「处理冲突」）与失败重试。
  */
 
@@ -29,7 +29,17 @@ vi.mock('../infrastructure/my-records-adapter', async (importOriginal) => {
 vi.mock('react-router', async (importOriginal) => {
   const actual = await importOriginal<typeof import('react-router')>();
 
-  return { ...actual, useNavigate: () => navigateMock };
+  return {
+    ...actual,
+    useLocation: () => ({
+      pathname: '/test-entry',
+      search: '',
+      hash: '',
+      state: null,
+      key: expect.getState().currentTestName ?? 'test',
+    }),
+    useNavigate: () => navigateMock,
+  };
 });
 
 const navigateMock = vi.fn();
@@ -141,9 +151,17 @@ describe('MyRecordsList', () => {
       expect(within(formalRow).queryByRole('button', { name: '继续填写' })).toBeNull();
 
       fireEvent.click(within(draftRow).getByRole('button', { name: '继续填写' }));
-      expect(navigateMock).toHaveBeenCalledWith('/engineer/maintenance-records/960001');
+      expect(
+        navigateMock.mock.calls.some(
+          ([target]) => target === '/engineer/maintenance-records/960001',
+        ),
+      ).toBe(true);
       fireEvent.click(within(summaryRow).getByRole('button', { name: '继续核对' }));
-      expect(navigateMock).toHaveBeenCalledWith('/engineer/work-order-summaries/950001');
+      expect(
+        navigateMock.mock.calls.some(
+          ([target]) => target === '/engineer/work-order-summaries/950001',
+        ),
+      ).toBe(true);
     },
   );
 
@@ -162,23 +180,25 @@ describe('MyRecordsList', () => {
       // 正式记录行内：查看记录 → 只读详情；已发布成品入口
       const formalRow = screen.getByText('正式记录').closest('tr') as HTMLElement;
       fireEvent.click(within(formalRow).getByRole('button', { name: '查看记录' }));
-      expect(navigateMock).toHaveBeenCalledWith('/engineer/records/960002');
+      expect(
+        navigateMock.mock.calls.some(([target]) => target === '/engineer/records/960002'),
+      ).toBe(true);
       fireEvent.click(within(formalRow).getByRole('button', { name: '查看正式资料' }));
-      expect(navigateMock).toHaveBeenCalledWith('/reference-documents/970001');
+      expect(
+        navigateMock.mock.calls.some(([target]) => target === '/reference-documents/970001'),
+      ).toBe(true);
 
       expect(fetchMyRecordsMock).toHaveBeenCalledWith({ page: 1, pageSize: 10, filter: undefined });
     },
   );
 
-  it('顶部统计：草稿/已入库为服务端全量 total；待同步/版本冲突未接入显示「—」', async () => {
+  it('顶部统计：草稿/已入库为服务端全量 total；无个人汇总口径的同步项不显示占位卡', async () => {
     mockPages(buildPage([buildItem()]), { draft: 3, formal: 12 });
     render(<MyRecordsList activeRole="ENGINEER" />);
 
     // 统计卡标题与全量数字
     expect(await screen.findByText('光刻机 Z 轴异常处理')).toBeTruthy();
     expect(screen.getByText('已入库')).toBeTruthy();
-    expect(screen.getByText('待同步')).toBeTruthy();
-    expect(screen.getByText('版本冲突')).toBeTruthy();
     const draftCard = screen
       .getByText('草稿', { selector: '.ant-card-head-title' })
       .closest('.ant-card') as HTMLElement;
@@ -187,16 +207,13 @@ describe('MyRecordsList', () => {
       .getByText('已入库', { selector: '.ant-card-head-title' })
       .closest('.ant-card') as HTMLElement;
     expect(formalCard.textContent).toContain('12');
-    // 任务 09 未接入：显示「—」与未接入提示，不伪造数字
-    const pendingCard = screen
-      .getByText('待同步', { selector: '.ant-card-head-title' })
-      .closest('.ant-card') as HTMLElement;
-    expect(pendingCard.textContent).toContain('—');
-    expect(pendingCard.textContent).toContain('任务 09 未接入');
-    const conflictCard = screen
-      .getByText('版本冲突', { selector: '.ant-card-head-title' })
-      .closest('.ant-card') as HTMLElement;
-    expect(conflictCard.textContent).toContain('—');
+    expect(
+      screen.queryByText('待同步', { selector: '.ant-card-head-title' }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByText('版本冲突', { selector: '.ant-card-head-title' }),
+    ).not.toBeInTheDocument();
+    expect(screen.queryByText('任务 09 未接入')).not.toBeInTheDocument();
     // 统计请求按 recordKind 全量下推（pageSize=1），不带来源筛选
     expect(fetchMyRecordsMock).toHaveBeenCalledWith({
       page: 1,
@@ -330,7 +347,7 @@ describe('MyRecordsList', () => {
     expect(listCallCount).toBe(2);
   });
 
-  it('任务 09 未接入：同步状态列真实展示「未接入同步」，不渲染「处理冲突」占位入口', async () => {
+  it('读取器不可用：同步状态列真实展示「同步状态不可用」，不渲染「处理冲突」占位入口', async () => {
     mockPages(
       buildPage([
         buildItem({ id: 960003, title: '未接入记录' }),
@@ -338,7 +355,7 @@ describe('MyRecordsList', () => {
           id: 960004,
           title: '冲突替身记录',
           // 替身数据：若任务 09 已装配且授权，后端才可能返回此类值；
-          // 本轮无已接入路由，前端不得出现「处理冲突」按钮
+          // 本用例不装配冲突处理动作，不得出现占位按钮
           syncStatus: {
             status: 'CONFLICT',
             message: '本机与云端版本不一致',
@@ -366,11 +383,11 @@ describe('MyRecordsList', () => {
     expect(await screen.findByText('未接入记录')).toBeTruthy();
     // 同步状态列展示（2026-11-22 用户要求：列表要有同步状态列；antd 横向滚动会渲染测量副本）
     expect(screen.getAllByText('同步状态').length).toBeGreaterThan(0);
-    // 后端适配层真实展示值：未装配为「未接入同步」，替身 SYNCED/CONFLICT 如实透传
-    expect(screen.getByText('未接入同步')).toBeTruthy();
+    // 后端适配层真实展示值：未装配为「同步状态不可用」，替身 SYNCED/CONFLICT 如实透传
+    expect(screen.getByText('同步状态不可用')).toBeTruthy();
     expect(screen.getByText('已同步')).toBeTruthy();
     expect(screen.getByText('存在冲突')).toBeTruthy();
-    // 「处理冲突」按钮需要真实冲突 + 有权处理 + 已接入路由三者齐备；本轮无路由不渲染
+    // 「处理冲突」按钮需要真实冲突 + 有权处理 + 已接入路由三者齐备；未传入真实处理动作时不渲染
     expect(screen.queryByRole('button', { name: '处理冲突' })).toBeNull();
     expect(screen.queryByText('处理冲突')).toBeNull();
   });

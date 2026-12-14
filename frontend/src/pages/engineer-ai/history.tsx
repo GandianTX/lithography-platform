@@ -9,11 +9,14 @@ import type { AiConversationListItem } from '@/features/ai-conversation';
 import { useAiDiagnosisWorkspace } from '@/features/ai-conversation';
 
 import { useI18n } from '@/shared/i18n';
+import { usePageReturn } from '@/shared/navigation';
+import { PageBackButton } from '@/shared/ui/page-header';
 
 /** 本人问答记录：只读列表，来源固定、可回到对应会话继续查看 */
 export function EngineerAiHistoryPage() {
   const { t } = useI18n();
   const navigate = useNavigate();
+  const back = usePageReturn('/engineer/ai', t('ai.shell.backToChat'));
   const workspace = useAiDiagnosisWorkspace();
   const { conversations, conversationsTotal, loading, loadingMore } = workspace;
 
@@ -89,7 +92,10 @@ export function EngineerAiHistoryPage() {
   return (
     <div className="ai-shell ai-shell--workspace ai-shell--history">
       <header className="ai-shell-header">
-        <h1 className="ai-shell-title">{t('ai.shell.title')}</h1>
+        <div className="page-header-title-row">
+          <PageBackButton {...back} />
+          <h1 className="ai-shell-title">{t('ai.shell.title')}</h1>
+        </div>
         <nav aria-label={t('ai.shell.navLabel')} className="ai-shell-nav">
           <Link className="ai-shell-tab" to="/engineer/ai">
             {t('ai.shell.navChat')}
@@ -152,11 +158,6 @@ export function EngineerAiHistoryPage() {
                 {t('ai.record.loadMore')}
               </Button>
             ) : null}
-            {/* N08：Demo「参考 03」的「返回对话」位于列表底部右侧（与已加载计数同一行），
-                保留原有跳转路由。 */}
-            <Link className="ai-record-back" to="/engineer/ai">
-              {t('ai.shell.backToChat')}
-            </Link>
           </div>
         </div>
       </section>

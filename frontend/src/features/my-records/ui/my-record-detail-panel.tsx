@@ -5,6 +5,7 @@ import { Alert, Button, Card, Descriptions, Skeleton, Table, Tag } from 'antd';
 import { useNavigate } from 'react-router';
 
 import { useI18n } from '@/shared/i18n';
+import { usePageEntryState } from '@/shared/navigation';
 import { formatDateTimeText } from '@/shared/ui/format-date-time';
 
 import { resolveTask06DraftEditorEntry } from '../application/task-06-editor-entry';
@@ -18,7 +19,7 @@ import type {
 import { isDraftRecordStatus } from '../infrastructure/my-records.types';
 
 import { MY_RECORD_SOURCE_LABEL_KEYS, resolveStatusLabelKey } from './my-record-labels';
-import { buildPublishedDocumentPath, MY_RECORDS_LIST_PATH } from './my-record-paths';
+import { buildPublishedDocumentPath } from './my-record-paths';
 
 const STATUS_TAG_COLORS: Record<string, string> = {
   DRAFT: 'default',
@@ -34,8 +35,8 @@ import { MyRecordSyncStatusBadge } from './my-record-sync-status';
  * 本人记录只读详情：正式记录查看冻结后的内容，草稿记录不在此编辑（进入任务 06 编辑器）。
  *
  * 草稿续填入口按来源类型经任务 06 对接点指向真实路由；activeRole 非 ENGINEER
- * 或后端 canEdit=false（含已正式提交记录）时不显示入口。任务 09 同步适配层未接入，
- * 本面板不提供任何「已同步」展示或冲突处理入口。
+ * 或后端 canEdit=false（含已正式提交记录）时不显示入口。同步状态按后端事实展示，
+ * 只有来源页装配了冲突动作且后端授权时才显示处理入口。
  * 附件仅展示安全元数据：任务 11 的文件授权下载尚未合入本仓库，这里不提供虚假下载入口。
  */
 export function MyRecordDetailPanel({
@@ -49,6 +50,7 @@ export function MyRecordDetailPanel({
 }) {
   const { t } = useI18n();
   const navigate = useNavigate();
+  const entryState = usePageEntryState();
   const { state, reload } = useMyRecordDetail(recordId);
 
   if (state.status === 'loading') {
@@ -65,9 +67,6 @@ export function MyRecordDetailPanel({
                 {t('common.retry')}
               </Button>
             ) : null}
-            <Button onClick={() => void navigate(MY_RECORDS_LIST_PATH)} size="small">
-              {t('myRecords.action.back')}
-            </Button>
           </div>
         }
         showIcon
@@ -227,7 +226,7 @@ export function MyRecordDetailPanel({
             editor.available && detail.canEdit ? (
               <Button
                 onClick={() => {
-                  if (editor.path !== null) void navigate(editor.path);
+                  if (editor.path !== null) void navigate(editor.path, { state: entryState });
                 }}
                 size="small"
                 type="primary"
@@ -246,13 +245,12 @@ export function MyRecordDetailPanel({
         title={detail.report.title ?? t('myRecords.titleFallback')}
         extra={
           <div className="flex gap-2">
-            <Button onClick={() => void navigate(MY_RECORDS_LIST_PATH)} size="small">
-              {t('myRecords.action.back')}
-            </Button>
             {detail.publishedDocumentId !== null ? (
               <Button
                 onClick={() =>
-                  void navigate(buildPublishedDocumentPath(detail.publishedDocumentId as number))
+                  void navigate(buildPublishedDocumentPath(detail.publishedDocumentId as number), {
+                    state: entryState,
+                  })
                 }
                 size="small"
                 type="primary"

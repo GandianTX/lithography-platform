@@ -14,6 +14,7 @@ import { Button, Card, Space, Tag } from 'antd';
 import { useNavigate } from 'react-router';
 
 import { useI18n } from '@/shared/i18n';
+import { usePageEntryState } from '@/shared/navigation';
 
 import type { MyWorkOrderSummaryEntry } from '../infrastructure/maintenance-report.types';
 import { fetchMyWorkOrderSummary } from '../infrastructure/maintenance-report-adapter';
@@ -36,6 +37,7 @@ export function WorkOrderSummaryEntryCard({
 }) {
   const { t } = useI18n();
   const navigate = useNavigate();
+  const entryState = usePageEntryState();
   const [state, setState] = useState<EntryState>({ kind: 'loading' });
 
   useEffect(() => {
@@ -72,7 +74,11 @@ export function WorkOrderSummaryEntryCard({
           <Button
             size="small"
             type={reportStatus === null ? 'primary' : 'default'}
-            onClick={() => void navigate(`${WORK_ORDER_SUMMARIES_PATH}/${repairRequestId}`)}
+            onClick={() =>
+              void navigate(`${WORK_ORDER_SUMMARIES_PATH}/${repairRequestId}`, {
+                state: entryState,
+              })
+            }
           >
             {reportStatus === null
               ? t('maintenanceReport.summary.start')

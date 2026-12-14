@@ -101,13 +101,14 @@ export function useReferenceDocumentList(
   filter: ReferenceDocumentListFilter | undefined,
   pageSize = 10,
   organizationId?: number,
+  initialPage = 1,
 ) {
   const [state, dispatch] = useReducer(referenceDocumentListReducer, {
     status: 'loading',
     requestSeq: 0,
   });
   const requestIdRef = useRef(0);
-  const cursorRef = useRef({ filter, page: 1, pageSize });
+  const cursorRef = useRef({ filter, page: initialPage, pageSize });
 
   const loadList = useCallback(
     async (targetFilter: ReferenceDocumentListFilter | undefined, page: number) => {
@@ -148,9 +149,9 @@ export function useReferenceDocumentList(
     }
 
     if (state.status === 'loading' && state.requestSeq === 0) {
-      void loadList(filter, 1);
+      void loadList(filter, initialPage);
     }
-  }, [filter, loadList, state.status, state.requestSeq]);
+  }, [filter, initialPage, loadList, state.status, state.requestSeq]);
 
   const goToPage = useCallback(
     (page: number) => {

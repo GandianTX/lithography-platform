@@ -45,6 +45,13 @@ vi.mock('react-router', async (importOriginal) => {
   const actual = await importOriginal<typeof import('react-router')>();
   return {
     ...actual,
+    useLocation: () => ({
+      pathname: '/test-entry',
+      search: '',
+      hash: '',
+      state: null,
+      key: expect.getState().currentTestName ?? 'test',
+    }),
     useNavigate: () => navigateMock,
   };
 });
@@ -469,7 +476,9 @@ describe('WorkOrderSummaryReviewPage（只读核对，一次正式提交）', ()
   });
 
   it('未知错误：通用文案兜底，不显示原始异常，也不显示「刷新并重新核对」，评价保留', async () => {
-    submitReportMock.mockRejectedValueOnce(new Error('conflict'));
+    submitReportMock
+      .mockRejectedValueOnce(new Error('conflict'))
+      .mockRejectedValueOnce(new Error('retry unavailable'));
     renderPage();
 
     const submitButton = await screen.findByRole('button', { name: '正式提交' });
@@ -487,6 +496,7 @@ describe('WorkOrderSummaryReviewPage（只读核对，一次正式提交）', ()
     await waitFor(() => {
       expect(submitReportMock).toHaveBeenCalledTimes(2);
     });
+    expect(submitReportMock.mock.calls[1]?.[0]).toEqual(submitReportMock.mock.calls[0]?.[0]);
     expect(fetchMyWorkOrderSummaryMock).toHaveBeenCalledTimes(1);
   });
 

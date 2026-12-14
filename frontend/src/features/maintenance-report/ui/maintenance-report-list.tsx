@@ -10,6 +10,7 @@ import { useNavigate } from 'react-router';
 
 import { isGraphQLIngressError } from '@/shared/graphql';
 import { useI18n } from '@/shared/i18n';
+import { usePageEntryState, usePageViewMemory } from '@/shared/navigation';
 import { formatDateTimeText } from '@/shared/ui/format-date-time';
 import { PageHeader } from '@/shared/ui/page-header';
 
@@ -31,9 +32,12 @@ const PAGE_SIZE = 20;
 export function MaintenanceReportList({ embedded = false }: { embedded?: boolean } = {}) {
   const { t } = useI18n();
   const navigate = useNavigate();
+  const entryState = usePageEntryState(embedded ? '#historical-supplements' : undefined);
   const [items, setItems] = useState<MaintenanceReportSummary[]>([]);
   const [total, setTotal] = useState<number | null>(null);
-  const [page, setPage] = useState(1);
+  const { snapshot, save } = usePageViewMemory<number>('maintenance-supplements');
+  const [page, setPage] = useState(snapshot ?? 1);
+  useEffect(() => save(page), [page, save]);
   const [reloadToken, setReloadToken] = useState(0);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -140,7 +144,9 @@ export function MaintenanceReportList({ embedded = false }: { embedded?: boolean
         <Space size="small" wrap>
           <Button
             size="small"
-            onClick={() => void navigate(`${MAINTENANCE_RECORDS_PATH}/${record.id}`)}
+            onClick={() =>
+              void navigate(`${MAINTENANCE_RECORDS_PATH}/${record.id}`, { state: entryState })
+            }
           >
             {record.status === 'DRAFT'
               ? t('maintenanceReport.summary.resume')
@@ -178,7 +184,12 @@ export function MaintenanceReportList({ embedded = false }: { embedded?: boolean
           title={t('maintenanceReport.historical.title')}
           description={t('maintenanceReport.historical.subtitle')}
           extra={
-            <Button type="primary" onClick={() => void navigate(`${MAINTENANCE_RECORDS_PATH}/new`)}>
+            <Button
+              type="primary"
+              onClick={() =>
+                void navigate(`${MAINTENANCE_RECORDS_PATH}/new`, { state: entryState })
+              }
+            >
               {t('maintenanceReport.historical.new')}
             </Button>
           }

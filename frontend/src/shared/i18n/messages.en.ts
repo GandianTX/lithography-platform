@@ -365,6 +365,9 @@ export const EN_MESSAGES = {
   'workspace.company.people': 'Company Personnel',
   'workspace.company.data': 'Company Documents',
   'workspace.company.select': 'Select a company first',
+  'workspace.company.backToAudit': 'Back to operation records',
+  'workspace.company.backToData': 'Back to company documents',
+  'workspace.customer.backToRequests': 'Back to my requests',
   'workspace.company.allAuditRecords': 'View all audit records (including unassigned)',
   'workspace.company.loadFailed': 'Could not load companies',
   'workspace.company.missing': 'No company confirmed for this account',
@@ -546,7 +549,7 @@ export const EN_MESSAGES = {
   'local-backup.reason.cloudReceiptUnparsable': 'Cloud receipt cannot be parsed',
   'local-backup.reason.cloudReceiptNotSuccess': 'Cloud receipt is not in a success state',
   // Sync status reason codes (task 09 S1)
-  'sync-status.reason.notConnected': 'Business sync is not connected yet',
+  'sync-status.reason.notConnected': 'Business sync status is currently unavailable',
   'sync-status.reason.identityUntrusted': 'Record identity cannot be verified; status unknown',
   'sync-status.reason.versionUntrusted': 'Record version cannot be verified; status unknown',
   'sync-status.reason.applicabilityUnknown': 'Cannot confirm whether this record applies to sync',
@@ -1673,9 +1676,6 @@ export const EN_MESSAGES = {
   'myRecords.action.back': 'Back to list',
   'myRecords.stats.draft': 'Drafts',
   'myRecords.stats.formal': 'Published',
-  'myRecords.stats.pendingSync': 'Pending sync',
-  'myRecords.stats.conflict': 'Version conflicts',
-  'myRecords.stats.notConnectedHint': 'Task 09 not connected',
   'myRecords.searchPlaceholder': 'Search record titles',
   'myRecords.titleFallback': 'Untitled record',
   'myRecords.workOrderMissing':
@@ -1741,7 +1741,7 @@ export const EN_MESSAGES = {
   'myRecords.sync.column': 'Sync status',
   'myRecords.sync.authorizationInvalid':
     'The original record owner\u2019s authorization is invalid',
-  'myRecords.sync.notConnected': 'Sync not connected',
+  'myRecords.sync.notConnected': 'Sync status unavailable',
   'myRecords.sync.unknown': 'Sync status unknown',
   'myRecords.sync.notApplicable': 'Local sync not applicable',
   'myRecords.sync.noTask': 'No sync task for this version',
@@ -1992,7 +1992,6 @@ export const EN_MESSAGES = {
   // 2026-11-21: list action renamed and per-row source work order link added
   'maintenanceReport.summary.start': 'Verify work order & evaluation',
   'maintenanceReport.summary.sourceWorkOrder': 'Source work order',
-  'maintenanceReport.myHistory': 'My history records',
   'maintenanceReport.preview.view': 'View preview',
   'maintenanceReport.step.basic': 'Basic info',
   'maintenanceReport.step.fault': 'Initial fault & reset',
@@ -2362,7 +2361,7 @@ export const EN_MESSAGES = {
   'refDocRevise.issue.reasonNotAllowed':
     'The current repair outcome does not allow an interruption / unrepairable reason.',
   'syncConflict.title': 'Sync conflicts',
-  'syncConflict.eyebrow': 'Task 09 · Conflict handling',
+  'syncConflict.eyebrow': 'Local and cloud',
   'syncConflict.description':
     'Records whose local and cloud versions differ: review the diff, then keep the local copy, use the cloud copy, or handle it later.',
   'syncConflict.filter.pendingOnly': 'Pending only',
@@ -2421,7 +2420,7 @@ export const EN_MESSAGES = {
     'The source record is being processed and its content is frozen',
   'syncConflict.readOnly.SOURCE_CLOSED': 'The source record is closed and its content is read-only',
   'recordPackage.title': 'Record packages',
-  'recordPackage.eyebrow': 'Task 09 · USB record packages',
+  'recordPackage.eyebrow': 'Offline data transfer',
   'recordPackage.description':
     'Export authorised records of this company as a USB record package, or safely check and import a record package.',
   'recordPackage.tab.export': 'Export',

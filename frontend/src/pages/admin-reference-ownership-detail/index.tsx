@@ -9,6 +9,7 @@ import {
 } from '@/features/reference-document';
 
 import { useI18n } from '@/shared/i18n';
+import { usePageReturn } from '@/shared/navigation';
 import { PageHeader } from '@/shared/ui/page-header';
 
 /**
@@ -22,6 +23,10 @@ import { PageHeader } from '@/shared/ui/page-header';
  */
 export function AdminReferenceOwnershipDetailPage() {
   const { t } = useI18n();
+  const back = usePageReturn(
+    '/admin/company-workspace/people?section=archive',
+    t('refDocDetail.action.backToList'),
+  );
   const { documentId } = useParams();
   const auth = useAuthSession();
   const viewer =
@@ -32,6 +37,7 @@ export function AdminReferenceOwnershipDetailPage() {
   return (
     <div className="page-stack">
       <PageHeader
+        back={back}
         description={t('pendingOwnership.detail.description')}
         eyebrow="Reference Ownership Detail"
         title={t('pendingOwnership.detail.title')}

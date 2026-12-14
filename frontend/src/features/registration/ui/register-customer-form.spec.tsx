@@ -100,7 +100,7 @@ describe('RegisterCustomerForm', () => {
     vi.restoreAllMocks();
   });
 
-  it('字段顺序与 V44 一致，底部为注册并开通与返回登录动作', () => {
+  it('字段顺序与 V44 一致，底部为注册并开通动作由表单保留，返回由页头负责', () => {
     renderForm();
 
     expect(getFieldLabelOrder()).toEqual([
@@ -112,7 +112,7 @@ describe('RegisterCustomerForm', () => {
       '自家公司名称',
     ]);
     expect(screen.getByRole('button', { name: '注册并开通' })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: '返回登录' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: '返回登录' })).not.toBeInTheDocument();
   });
 
   it('选择名单内公司时只提交 organizationId，成功后进入结果区', async () => {

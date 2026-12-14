@@ -7,6 +7,7 @@ import { useNavigate } from 'react-router';
 
 import type { MessageKey, Translate } from '@/shared/i18n';
 import { useI18n } from '@/shared/i18n';
+import { usePageEntryState, usePageReturn } from '@/shared/navigation';
 import { formatDateTimeText } from '@/shared/ui/format-date-time';
 import { useMessageFeedback } from '@/shared/ui/message-feedback';
 
@@ -116,6 +117,7 @@ export function ReferenceDocumentDetailPanel({
   variant?: ReferenceDocumentDetailPanelVariant;
 }) {
   const navigate = useNavigate();
+  const entryState = usePageEntryState();
   const notify = useMessageFeedback();
   const { t } = useI18n();
   const { state, reload } = useReferenceDocumentDetail(documentId, variant);
@@ -128,24 +130,14 @@ export function ReferenceDocumentDetailPanel({
     variant === 'pending-ownership'
       ? ADMIN_PENDING_OWNERSHIP_LIST_PATH
       : REFERENCE_DOCUMENTS_LIST_PATH;
+  const back = usePageReturn(backPath, t('refDocDetail.action.backToList'));
 
   if (state.status === 'loading') {
     return <Skeleton active paragraph={{ rows: 8 }} />;
   }
 
   if (state.status === 'not-found') {
-    return (
-      <Alert
-        action={
-          <Button onClick={() => navigate(backPath)} size="small">
-            {t('refDocDetail.action.backToList')}
-          </Button>
-        }
-        showIcon
-        title={state.message}
-        type="warning"
-      />
-    );
+    return <Alert showIcon title={state.message} type="warning" />;
   }
 
   if (state.status === 'failed') {
@@ -210,9 +202,6 @@ export function ReferenceDocumentDetailPanel({
       <Card
         extra={
           <div className="flex flex-wrap gap-2">
-            <Button onClick={() => navigate(backPath)} size="small">
-              {t('refDocDetail.action.backToList')}
-            </Button>
             {detail.hasFile ? (
               <Button
                 loading={downloading}
@@ -395,8 +384,8 @@ export function ReferenceDocumentDetailPanel({
         detail={detail}
         expectedVersion={detail.effectiveRevisionNo}
         onChanged={reload}
-        onDeleted={() => navigate(backPath)}
-        onRevise={() => navigate(buildAdminReferenceRevisePath(detail.id))}
+        onDeleted={back.onClick}
+        onRevise={() => navigate(buildAdminReferenceRevisePath(detail.id), { state: entryState })}
         t={t}
         viewer={viewer}
       />

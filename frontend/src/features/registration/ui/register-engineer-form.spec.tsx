@@ -79,7 +79,7 @@ describe('RegisterEngineerForm', () => {
     cleanup();
   });
 
-  it('字段顺序与 V44 一致，底部为提交与返回登录动作', () => {
+  it('字段顺序与 V44 一致，底部为提交动作由表单保留，返回由页头负责', () => {
     renderForm();
 
     expect(getFieldLabelOrder()).toEqual([
@@ -93,7 +93,7 @@ describe('RegisterEngineerForm', () => {
       '申请说明（选填）',
     ]);
     expect(screen.getByRole('button', { name: /提交注册申请/ })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: '返回登录' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: '返回登录' })).not.toBeInTheDocument();
   });
 
   it('姓名与联系电话必填，未填写时不发起请求', async () => {

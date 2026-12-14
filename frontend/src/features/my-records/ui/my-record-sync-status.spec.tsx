@@ -31,10 +31,10 @@ const renderBadge = (view: MyRecordSyncStatusView, conflictAction?: ReactNode) =
   render(<MyRecordSyncStatusBadge view={view} conflictAction={conflictAction} />);
 
 describe('MyRecordSyncStatusBadge', () => {
-  it('任务 09 未接入：如实展示「未接入同步」，不显示已同步', () => {
+  it('读取器不可用：如实展示「同步状态不可用」，不显示已同步', () => {
     renderBadge(makeView());
 
-    expect(screen.getByText('未接入同步')).toBeTruthy();
+    expect(screen.getByText('同步状态不可用')).toBeTruthy();
     expect(screen.queryByText('已同步')).toBeNull();
   });
 

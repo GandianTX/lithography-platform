@@ -24,7 +24,6 @@ import type { IntakeAnalysisCustomerView } from '../infrastructure/repair-reques
 
 import { CustomerRepairRequestDetailPanel } from './customer-repair-request-detail-panel';
 
-const onBackToListMock = vi.fn();
 const onDeleteMock = vi.fn();
 const onRetryAnalysisMock = vi.fn();
 
@@ -54,7 +53,7 @@ function makeDetail(overrides?: Partial<RepairRequestDetail>): RepairRequestDeta
 }
 
 /**
- * 以给定 view state 渲染详情面板（deleting / onBackToList 可选）。
+ * 以给定 view state 渲染详情面板（deleting 可选）。
  *
  * 面板无会话依赖，纯 props 驱动；反馈端口注入 no-op notify（原件下载反馈
  * 由 widget 编排层承担），返回入口与删除/重试命令均以回调断言，
@@ -62,13 +61,12 @@ function makeDetail(overrides?: Partial<RepairRequestDetail>): RepairRequestDeta
  */
 function renderPanel(
   state: CustomerRepairRequestDetailState,
-  options: { deleting?: boolean; onBackToList?: () => void } = {},
+  options: { deleting?: boolean } = {},
 ) {
   return render(
     <CustomerRepairRequestDetailPanel
       deleting={options.deleting ?? false}
       notify={() => undefined}
-      onBackToList={options.onBackToList}
       onDelete={onDeleteMock}
       onRetryAnalysis={onRetryAnalysisMock}
       retryPending={false}
@@ -92,7 +90,6 @@ const deleteButton = () =>
   screen.getByRole('button', { name: /删\s*除\s*申\s*请/ }) as HTMLButtonElement;
 
 beforeEach(() => {
-  onBackToListMock.mockReset();
   onDeleteMock.mockReset();
   onRetryAnalysisMock.mockReset();
 });
@@ -160,16 +157,12 @@ describe('CustomerRepairRequestDetailPanel', () => {
   });
 
   it('不存在 / 非本人 / 已删除统一呈现不可查看态（warning）与返回入口', () => {
-    renderPanel(
-      { status: 'failed', message: '维修申请不存在或不可查看。', notFound: true },
-      { onBackToList: onBackToListMock },
-    );
+    renderPanel({ status: 'failed', message: '维修申请不存在或不可查看。', notFound: true });
 
     expect(screen.getByText('维修申请不存在或不可查看。')).toBeTruthy();
     expect(document.querySelector('.ant-alert-warning')).not.toBeNull();
 
-    fireEvent.click(screen.getByRole('button', { name: '返回历史列表' }));
-    expect(onBackToListMock).toHaveBeenCalledTimes(1);
+    expect(screen.queryByRole('button', { name: '返回历史列表' })).toBeNull();
   });
 
   it('加载失败（transport 等）展示错误态，区别于不存在', () => {
@@ -183,13 +176,6 @@ describe('CustomerRepairRequestDetailPanel', () => {
     expect(document.querySelector('.ant-alert-error')).not.toBeNull();
     // 列表态内联详情不传返回入口：失败态不出现返回按钮
     expect(screen.queryByRole('button', { name: '返回历史列表' })).toBeNull();
-  });
-
-  it('就绪态提供 onBackToList 时底部渲染返回入口并可回调', () => {
-    renderPanel({ status: 'ready', detail: makeDetail() }, { onBackToList: onBackToListMock });
-
-    fireEvent.click(screen.getByRole('button', { name: '返回历史列表' }));
-    expect(onBackToListMock).toHaveBeenCalledTimes(1);
   });
 
   // S0 任务书：0 条回复时整个回复模块不渲染 —— 不得出现标题、计数或占位。

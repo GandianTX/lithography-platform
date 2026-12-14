@@ -76,7 +76,11 @@ function filterKey(filter: MyRecordListFilter | undefined): string {
  * - 请求序号原子更新：旧请求结果不覆盖新结果；
  * - 服务端按同一归属谓词计算 total，前端不二次推断。
  */
-export function useMyRecordsList(filter: MyRecordListFilter | undefined, pageSize = 10) {
+export function useMyRecordsList(
+  filter: MyRecordListFilter | undefined,
+  pageSize = 10,
+  initialPage = 1,
+) {
   const [state, dispatch] = useReducer(myRecordsListReducer, {
     status: 'loading',
     requestSeq: 0,
@@ -84,7 +88,7 @@ export function useMyRecordsList(filter: MyRecordListFilter | undefined, pageSiz
     pageSize,
   } as MyRecordsListState);
   const requestSeqRef = useRef(0);
-  const cursorRef = useRef({ filter, page: 1, pageSize });
+  const cursorRef = useRef({ filter, page: initialPage, pageSize });
 
   const loadList = useCallback(
     async (targetFilter: MyRecordListFilter | undefined, page: number) => {
@@ -129,9 +133,9 @@ export function useMyRecordsList(filter: MyRecordListFilter | undefined, pageSiz
     }
 
     if (state.status === 'loading' && state.requestSeq === 0) {
-      void loadList(filter, 1);
+      void loadList(filter, initialPage);
     }
-  }, [filter, loadList, state.status, state.requestSeq]);
+  }, [filter, initialPage, loadList, state.status, state.requestSeq]);
 
   const goToPage = useCallback(
     (page: number) => {

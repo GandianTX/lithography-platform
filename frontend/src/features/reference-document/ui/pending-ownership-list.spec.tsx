@@ -23,6 +23,13 @@ vi.mock('react-router', async (importOriginal) => {
 
   return {
     ...actual,
+    useLocation: () => ({
+      pathname: '/test-entry',
+      search: '',
+      hash: '',
+      state: null,
+      key: expect.getState().currentTestName ?? 'test',
+    }),
     useNavigate: () => navigateMock,
   };
 });
@@ -84,7 +91,9 @@ describe('PendingOwnershipReferenceDocumentList（任务 07 R061-01）', () => {
     expect(screen.getByText('共 1 条')).toBeTruthy();
 
     fireEvent.click(screen.getByText('来源不明的维护笔记'));
-    expect(navigateMock).toHaveBeenCalledWith('/admin/reference-ownership/970101');
+    expect(
+      navigateMock.mock.calls.some(([target]) => target === '/admin/reference-ownership/970101'),
+    ).toBe(true);
     // 不发普通资料库查询（专用清单查询）
     expect(fetchListMock).toHaveBeenCalledTimes(1);
   });

@@ -1,6 +1,6 @@
 // src/pages/admin-operation-records/index.tsx
 
-import { useCallback } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { Alert, Button, Card, Empty, Pagination, Skeleton } from 'antd';
 
 import {
@@ -12,6 +12,7 @@ import {
 import { resolveAuthSessionAdminScope, useAuthSession } from '@/features/auth-session';
 
 import { useI18n } from '@/shared/i18n';
+import { usePageReturn, usePageViewMemory } from '@/shared/navigation';
 import { PageHeader } from '@/shared/ui/page-header';
 
 /**
@@ -32,6 +33,10 @@ export function AdminOperationRecordsPage({
   embedded = false,
 }: { organizationId?: number; embedded?: boolean } = {}) {
   const { t } = useI18n();
+  const back = usePageReturn(
+    '/admin/company-workspace/data?section=audit',
+    t('workspace.company.backToAudit'),
+  );
   const { session } = useAuthSession();
   const adminScope = session ? resolveAuthSessionAdminScope(session) : 'NONE';
   const enabled = adminScope !== 'NONE';
@@ -50,6 +55,9 @@ export function AdminOperationRecordsPage({
     organizationId ?? 'unspecified',
   ].join(':');
 
+  const { snapshot, save } = usePageViewMemory<number>(`audit:${reloadKey}`);
+  const [initialPage] = useState(snapshot);
+
   const fetcher = useCallback(
     (page: number, pageSize: number) =>
       organizationId === undefined
@@ -63,9 +71,14 @@ export function AdminOperationRecordsPage({
     reloadKey,
     {
       enabled,
+      initialPage,
       failureMessage: t('operationRecords.loadFailed'),
     },
   );
+
+  useEffect(() => {
+    if (enabled && state.status === 'ready') save(state.page);
+  }, [enabled, save, state]);
 
   // 失权（会话切换到无权账号、等级缺失）时一律不渲染既有数据，避免上一账号的内容外泄。
   const showForbidden = permissionConfirmed && !enabled;
@@ -75,6 +88,7 @@ export function AdminOperationRecordsPage({
     <div className="page-stack">
       {!embedded && (
         <PageHeader
+          back={back}
           description={
             // 无管理范围（未就绪或已失权）时不显示等级副标题：
             // 等级文案只描述一级/二级的可见范围，对无权账号会误导。

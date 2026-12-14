@@ -36,6 +36,13 @@ vi.mock('react-router', async (importOriginal) => {
 
   return {
     ...actual,
+    useLocation: () => ({
+      pathname: '/test-entry',
+      search: '',
+      hash: '',
+      state: null,
+      key: expect.getState().currentTestName ?? 'test',
+    }),
     useNavigate: () => navigateMock,
   };
 });
@@ -168,7 +175,9 @@ describe('ReferenceDocumentList', () => {
 
     fireEvent.click(screen.getByText('历史维修记录 970001'));
 
-    expect(navigateMock).toHaveBeenCalledWith('/reference-documents/970001');
+    expect(
+      navigateMock.mock.calls.some(([target]) => target === '/reference-documents/970001'),
+    ).toBe(true);
   });
 
   it('标题搜索防抖后按关键词请求', async () => {

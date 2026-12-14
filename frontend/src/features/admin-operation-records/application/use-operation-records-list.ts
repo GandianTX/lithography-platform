@@ -93,11 +93,13 @@ export function useOperationRecordsList<TItem>(
   reloadKey: string,
   options?: {
     pageSize?: number;
+    initialPage?: number;
     enabled?: boolean;
     failureMessage?: string;
   },
 ) {
   const pageSize = options?.pageSize ?? 10;
+  const initialPage = options?.initialPage ?? 1;
   const enabled = options?.enabled ?? true;
   const [state, dispatch] = useReducer(createOperationRecordsReducer<TItem>(), {
     status: 'loading',
@@ -149,10 +151,11 @@ export function useOperationRecordsList<TItem>(
       appliedKeyRef.current !== reloadKey ||
       (state.status === 'loading' && state.requestSeq === 0)
     ) {
+      const firstLoad = appliedKeyRef.current === null;
       appliedKeyRef.current = reloadKey;
-      void loadPage(1);
+      void loadPage(firstLoad ? initialPage : 1);
     }
-  }, [enabled, reloadKey, loadPage, state.status, state.requestSeq]);
+  }, [enabled, initialPage, reloadKey, loadPage, state.status, state.requestSeq]);
 
   const goToPage = useCallback(
     (page: number) => {

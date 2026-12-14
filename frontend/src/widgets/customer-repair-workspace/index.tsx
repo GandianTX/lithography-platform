@@ -1,8 +1,8 @@
 // src/widgets/customer-repair-workspace/index.tsx
 
-import { useLayoutEffect, useRef } from 'react';
+import { useEffect, useLayoutEffect, useRef } from 'react';
 import { Alert, Button } from 'antd';
-import { useNavigate } from 'react-router';
+import { useLocation, useNavigate } from 'react-router';
 
 import { isAuthSessionRoleAllowedAt, useAuthSession } from '@/features/auth-session';
 import {
@@ -16,6 +16,12 @@ import {
 } from '@/features/repair-request';
 
 import { useI18n } from '@/shared/i18n';
+import {
+  usePageEntryState,
+  usePageOriginState,
+  usePageReturn,
+  usePageViewMemory,
+} from '@/shared/navigation';
 import { DataCard } from '@/shared/ui/data-card';
 import { EmptyState } from '@/shared/ui/empty-state';
 import { ErrorState } from '@/shared/ui/error-state';
@@ -82,14 +88,12 @@ function WorkspaceDetailPane({
   deleteViaDetailFlow,
   deletingFromList,
   detailId,
-  onBackToList,
   onDeleteFromList,
   onNavigateToList,
 }: {
   deleteViaDetailFlow: boolean;
   deletingFromList: boolean;
   detailId: number;
-  onBackToList?: () => void;
   onDeleteFromList: (id: number) => void;
   onNavigateToList: () => void;
 }) {
@@ -115,7 +119,6 @@ function WorkspaceDetailPane({
     <CustomerRepairRequestDetailPanel
       deleting={deleteViaDetailFlow ? deleting : deletingFromList}
       notify={notify}
-      onBackToList={onBackToList}
       onDelete={handleDelete}
       onRetryAnalysis={() => void retryAnalysis()}
       retryPending={retryPending}
@@ -176,7 +179,7 @@ function ListPlaceholderPane({
  * onDelete 不可达）。不挂载 WorkspaceDetailPane 即不创建详情 hook、不发详情 Query、
  * 不暴露删除命令；左栏列表不受影响，仍由其自身 hook 正常加载。
  */
-function InvalidDetailPane({ onBackToList }: { onBackToList: () => void }) {
+function InvalidDetailPane() {
   const { t } = useI18n();
   const notify = useMessageFeedback();
 
@@ -184,7 +187,6 @@ function InvalidDetailPane({ onBackToList }: { onBackToList: () => void }) {
     <CustomerRepairRequestDetailPanel
       deleting={false}
       notify={notify}
-      onBackToList={onBackToList}
       onDelete={() => undefined}
       onRetryAnalysis={() => undefined}
       retryPending={false}
@@ -260,11 +262,23 @@ function CreatePane({
 
 export function CustomerRepairWorkspace({ mode, requestId }: CustomerRepairWorkspaceProps) {
   const navigate = useNavigate();
+  const location = useLocation();
   const notify = useMessageFeedback();
   const { t } = useI18n();
   const { session, status } = useAuthSession();
-  const { state, deletingId, deleteRequest, goToPage, retry } =
-    useCustomerRepairRequestList(notify);
+  const { snapshot, save } = usePageViewMemory<{ page: number; pageSize: number }>(
+    `customer-requests:${session?.accountId ?? 'none'}`,
+  );
+  const { state, deletingId, deleteRequest, goToPage, retry } = useCustomerRepairRequestList(
+    notify,
+    snapshot?.pageSize,
+    snapshot?.page,
+  );
+  useEffect(() => {
+    if (mode === 'history-list' && state.status === 'ready') {
+      save({ page: state.data.page, pageSize: state.data.pageSize });
+    }
+  }, [mode, save, state]);
 
   // 与路由层同一判断函数对齐（2026-08-29 裁定：拒绝清单禁止超管进创建页）：
   // 被拒角色的页头按钮置灰并附文字说明，右栏 create 态不渲染可用表单。
@@ -316,7 +330,11 @@ export function CustomerRepairWorkspace({ mode, requestId }: CustomerRepairWorks
     };
   }, [mode, requestId]);
 
-  const navigateToCreate = () => navigate(CUSTOMER_CREATE_PATH);
+  const entryState = usePageEntryState();
+  const originState = usePageOriginState();
+  const back = usePageReturn(REPAIR_REQUESTS_LIST_PATH, t('workspace.customer.backToRequests'));
+  const listSource = mode === 'history-list' ? entryState : originState;
+  const navigateToCreate = () => navigate(CUSTOMER_CREATE_PATH, { state: listSource });
   const navigateToList = () => navigate(REPAIR_REQUESTS_LIST_PATH);
 
   const handleCreateButton = () => {
@@ -334,7 +352,7 @@ export function CustomerRepairWorkspace({ mode, requestId }: CustomerRepairWorks
   };
 
   const handleSelect = (id: number) => {
-    navigate(repairRequestDetailPath(id));
+    navigate(repairRequestDetailPath(id), { state: listSource });
   };
 
   const handleDeleteFromList = (id: number) => {
@@ -361,6 +379,7 @@ export function CustomerRepairWorkspace({ mode, requestId }: CustomerRepairWorks
   return (
     <div className="page-stack">
       <PageHeader
+        back={mode === 'history-list' || location.pathname === '/customer' ? undefined : back}
         description={t('customer.headerDescription')}
         eyebrow="Customer Workspace"
         extra={
@@ -399,16 +418,17 @@ export function CustomerRepairWorkspace({ mode, requestId }: CustomerRepairWorks
               onCreated={() => retry()}
               onOpenMyRequests={handleOpenMyRequests}
               onOpenSettings={() => navigate(ACCOUNT_SETTINGS_PATH)}
-              onViewCreated={(record) => navigate(repairRequestDetailPath(record.id))}
+              onViewCreated={(record) =>
+                navigate(repairRequestDetailPath(record.id), { state: listSource })
+              }
             />
           ) : mode === 'history-detail' && detailTargetId === null ? (
-            <InvalidDetailPane onBackToList={navigateToList} />
+            <InvalidDetailPane />
           ) : detailTargetId !== null ? (
             <WorkspaceDetailPane
               deleteViaDetailFlow={mode === 'history-detail'}
               deletingFromList={deletingId === detailTargetId}
               detailId={detailTargetId}
-              onBackToList={mode === 'history-detail' ? navigateToList : undefined}
               onDeleteFromList={handleDeleteFromList}
               onNavigateToList={navigateToList}
             />

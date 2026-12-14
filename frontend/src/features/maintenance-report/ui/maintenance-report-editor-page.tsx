@@ -15,6 +15,7 @@ import { useBlocker, useNavigate } from 'react-router';
 
 import { isGraphQLIngressError, readGraphQLErrorDetail } from '@/shared/graphql';
 import { useI18n } from '@/shared/i18n';
+import { usePageOriginState, usePageReturn } from '@/shared/navigation';
 import { PageHeader } from '@/shared/ui/page-header';
 
 import {
@@ -134,9 +135,13 @@ function ReportEditorRoute({
 
 function InvalidWorkOrderPage() {
   const { t } = useI18n();
+  const back = usePageReturn(
+    '/engineer/repair-requests?scope=MINE',
+    t('maintenanceReport.backToList'),
+  );
   return (
     <Space orientation="vertical" size="middle" style={{ width: '100%' }}>
-      <PageHeader title={t('maintenanceReport.summary.title')} />
+      <PageHeader back={back} title={t('maintenanceReport.summary.title')} />
       <Alert showIcon title={t('maintenanceReport.invalidWorkOrderId')} type="error" />
     </Space>
   );
@@ -258,10 +263,14 @@ function ReportLoader({
       ? t('maintenanceReport.historical.title')
       : t('maintenanceReport.summary.title');
 
+  const back = usePageReturn(
+    mode === 'HISTORICAL_CASE' ? MAINTENANCE_WORKSPACE_PATH : WORK_ORDER_SUMMARIES_PATH,
+    t('maintenanceReport.backToList'),
+  );
   if (state.kind === 'loading') {
     return (
       <Space orientation="vertical" size="middle" style={{ width: '100%' }}>
-        <PageHeader description={t('maintenanceReport.loading')} title={title} />
+        <PageHeader back={back} description={t('maintenanceReport.loading')} title={title} />
         <Spin />
       </Space>
     );
@@ -270,7 +279,7 @@ function ReportLoader({
   if (state.kind === 'failed') {
     return (
       <Space orientation="vertical" size="middle" style={{ width: '100%' }}>
-        <PageHeader title={title} />
+        <PageHeader back={back} title={title} />
         <Alert showIcon title={state.message} type="error" />
         <Button onClick={onRetry}>{t('maintenanceReport.retry')}</Button>
       </Space>
@@ -306,6 +315,11 @@ function EditorBody({
 }) {
   const { t } = useI18n();
   const navigate = useNavigate();
+  const originState = usePageOriginState();
+  const back = usePageReturn(
+    mode === 'HISTORICAL_CASE' ? MAINTENANCE_WORKSPACE_PATH : WORK_ORDER_SUMMARIES_PATH,
+    t('maintenanceReport.backToList'),
+  );
   const [models, setModels] = useState<EquipmentModelOption[]>([]);
   const [modelsFailed, setModelsFailed] = useState(false);
   const [saveMessage, setSaveMessage] = useState<string | null>(null);
@@ -386,8 +400,11 @@ function EditorBody({
   useEffect(() => {
     if (createdReportId === null || !navigateAfterCreate.current) return;
     navigateAfterCreate.current = false;
-    navigate(`${MAINTENANCE_RECORDS_PATH}/${createdReportId}`, { replace: true });
-  }, [createdReportId, navigate]);
+    navigate(`${MAINTENANCE_RECORDS_PATH}/${createdReportId}`, {
+      replace: true,
+      state: originState,
+    });
+  }, [createdReportId, navigate, originState]);
 
   // 附件集合（R062/R050）：本地跟随服务端事实刷新，不经过表单重载，
   // 避免附件操作把未保存的表单编辑丢弃
@@ -682,6 +699,7 @@ function EditorBody({
   return (
     <Space orientation="vertical" size="large" style={{ width: '100%' }}>
       <PageHeader
+        back={back}
         title={
           mode === 'HISTORICAL_CASE'
             ? t('maintenanceReport.historical.title')
@@ -726,19 +744,6 @@ function EditorBody({
                 </Button>
               </Dropdown>
             </Tooltip>
-            <Button
-              onClick={() =>
-                void navigate(
-                  mode === 'HISTORICAL_CASE'
-                    ? MAINTENANCE_WORKSPACE_PATH
-                    : WORK_ORDER_SUMMARIES_PATH,
-                )
-              }
-            >
-              {mode === 'HISTORICAL_CASE' && loaded.reportId === null
-                ? t('maintenanceReport.myHistory')
-                : t('maintenanceReport.backToList')}
-            </Button>
           </Space>
         }
       />

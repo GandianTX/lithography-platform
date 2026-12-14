@@ -1,6 +1,6 @@
 // src/features/my-records/ui/my-records-list.tsx
 
-import { type ReactNode, useMemo, useState } from 'react';
+import { type ReactNode, useEffect, useMemo, useState } from 'react';
 import type { TableColumnsType } from 'antd';
 import { Tag } from 'antd';
 import {
@@ -18,6 +18,7 @@ import {
 import { useNavigate } from 'react-router';
 
 import { useI18n } from '@/shared/i18n';
+import { usePageEntryState, usePageViewMemory } from '@/shared/navigation';
 import { formatDateTimeText } from '@/shared/ui/format-date-time';
 
 import { resolveTask06DraftEditorEntry } from '../application/task-06-editor-entry';
@@ -47,15 +48,13 @@ const STATUS_TAG_COLORS: Record<string, string> = {
 /**
  * 我的资料记录列表（任务 07，布局对齐 Demo V44 的 V24MyRecords）。
  *
- * - 顶部统计区（Demo 对齐）：草稿/已入库为服务端同一归属谓词的全量 total；
- *   待同步/版本冲突在任务 09 未接入前无真实统计接口，显示「—」并标注未接入，
- *   不使用 Demo 演示假数据，也不用当前页数量冒充总数；
+ * - 顶部只显示服务端按本人归属统计的草稿与已入库总数；同步状态按记录展示，不用当前页数量冒充汇总；
  * - 标题搜索：Input.Search 提交后下推 titleKeyword，由后端在本人归属谓词内
  *   全量 LIKE 匹配（不做客户端当页过滤——后端不支持全量搜索时不得声称搜索全部）；
  * - 只渲染后端真实字段：标题/来源、填写状态、版本、同步状态、更新时间、已发布成品；
- * - 同步状态列展示后端适配层真实展示值（任务 09 未装配恒 NOT_CONNECTED），
+ * - 同步状态列展示后端适配层的结果，
  *   不从保存/提交成功推断「已同步」；「处理冲突」按钮仅在真实冲突 + 有权处理 +
- *   已接入路由三者齐备时出现（本轮无路由，不渲染占位入口）；
+ *   调用方已提供处理动作时才出现，不渲染占位入口；
  * - 未完成记录提供「继续填写／继续核对」：按来源类型经任务 06 对接点指向真实路由
  *   （独立历史记录→报告编辑器，工单总结→只读核对页）；activeRole 非 ENGINEER 时
  *   入口不可用（管理员不能借任务 07 续填，后端写入口仅工程师）；草稿同时提供
@@ -85,10 +84,19 @@ export function MyRecordsList({
 }) {
   const { t } = useI18n();
   const navigate = useNavigate();
-  const [recordKind, setRecordKind] = useState<MyRecordRecordKind>('ALL');
-  const [sourceType, setSourceType] = useState<MyRecordSourceType | undefined>(undefined);
-  const [keywordInput, setKeywordInput] = useState('');
-  const [titleKeyword, setTitleKeyword] = useState('');
+  const entryState = usePageEntryState();
+  const { snapshot, save } = usePageViewMemory<{
+    recordKind: MyRecordRecordKind;
+    sourceType?: MyRecordSourceType;
+    keywordInput: string;
+    titleKeyword: string;
+    page: number;
+  }>('my-records');
+  const [initial] = useState(snapshot);
+  const [recordKind, setRecordKind] = useState<MyRecordRecordKind>(initial?.recordKind ?? 'ALL');
+  const [sourceType, setSourceType] = useState<MyRecordSourceType | undefined>(initial?.sourceType);
+  const [keywordInput, setKeywordInput] = useState(initial?.keywordInput ?? '');
+  const [titleKeyword, setTitleKeyword] = useState(initial?.titleKeyword ?? '');
 
   const filter = useMemo<MyRecordListFilter | undefined>(() => {
     const next: MyRecordListFilter = {};
@@ -99,7 +107,11 @@ export function MyRecordsList({
     return Object.keys(next).length > 0 ? next : undefined;
   }, [recordKind, sourceType, titleKeyword]);
 
-  const { state, goToPage, reload } = useMyRecordsList(filter);
+  const { state, goToPage, reload } = useMyRecordsList(filter, 10, initial?.page);
+  useEffect(() => {
+    if (state.status === 'ready')
+      save({ recordKind, sourceType, keywordInput, titleKeyword, page: state.page });
+  }, [state, save, recordKind, sourceType, keywordInput, titleKeyword]);
   const stats = useMyRecordsStats();
 
   const statusLabel = (status: MyRecordStatus): string => t(resolveStatusLabelKey(status));
@@ -108,16 +120,12 @@ export function MyRecordsList({
     t(MY_RECORD_SOURCE_LABEL_KEYS[source]);
 
   const statCards: Array<{
-    hint: boolean;
     key: string;
     title: string;
     value: number | null;
   }> = [
-    { hint: false, key: 'draft', title: t('myRecords.stats.draft'), value: stats.draftTotal },
-    { hint: false, key: 'formal', title: t('myRecords.stats.formal'), value: stats.formalTotal },
-    // 任务 09 未接入：无真实统计接口，恒显示「—」+ 未接入提示（不使用 Demo 假数据）
-    { hint: true, key: 'pendingSync', title: t('myRecords.stats.pendingSync'), value: null },
-    { hint: true, key: 'conflict', title: t('myRecords.stats.conflict'), value: null },
+    { key: 'draft', title: t('myRecords.stats.draft'), value: stats.draftTotal },
+    { key: 'formal', title: t('myRecords.stats.formal'), value: stats.formalTotal },
   ];
 
   const columns: TableColumnsType<MyRecordSummary> = [
@@ -205,7 +213,9 @@ export function MyRecordsList({
             onClick={(event) => event.stopPropagation()}
           >
             <Button
-              onClick={() => void navigate(buildMyRecordDetailPath(record.id))}
+              onClick={() =>
+                void navigate(buildMyRecordDetailPath(record.id), { state: entryState })
+              }
               size="small"
               type="link"
             >
@@ -214,7 +224,7 @@ export function MyRecordsList({
             {renderExportAction === undefined ? null : renderExportAction(record)}
             {draftEntry?.available === true && draftEntry.path !== null ? (
               <Button
-                onClick={() => void navigate(draftEntry.path as string)}
+                onClick={() => void navigate(draftEntry.path as string, { state: entryState })}
                 size="small"
                 type="primary"
               >
@@ -224,7 +234,9 @@ export function MyRecordsList({
             {record.publishedDocumentId !== null ? (
               <Button
                 onClick={() =>
-                  void navigate(buildPublishedDocumentPath(record.publishedDocumentId as number))
+                  void navigate(buildPublishedDocumentPath(record.publishedDocumentId as number), {
+                    state: entryState,
+                  })
                 }
                 size="small"
                 type="link"
@@ -244,16 +256,9 @@ export function MyRecordsList({
         {statCards.map((card) => (
           <div key={card.key} className="min-w-36 flex-1">
             <Card size="small" title={card.title}>
-              <div className="flex items-baseline gap-2">
-                <span className="my-records-stat-value">
-                  {card.value === null ? '—' : card.value}
-                </span>
-                {card.hint ? (
-                  <span className="text-text-secondary text-xs">
-                    {t('myRecords.stats.notConnectedHint')}
-                  </span>
-                ) : null}
-              </div>
+              <span className="my-records-stat-value">
+                {card.value === null ? '—' : card.value}
+              </span>
             </Card>
           </div>
         ))}
@@ -325,7 +330,7 @@ export function MyRecordsList({
               onRow={(record) => ({
                 onClick: () => {
                   if (!isDraftRecordStatus(record.status)) {
-                    void navigate(buildMyRecordDetailPath(record.id));
+                    void navigate(buildMyRecordDetailPath(record.id), { state: entryState });
                   }
                 },
                 style: { cursor: isDraftRecordStatus(record.status) ? 'default' : 'pointer' },

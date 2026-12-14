@@ -1,7 +1,6 @@
 // src/pages/reference-document-detail/index.tsx
 
-import { Button } from 'antd';
-import { useNavigate, useParams } from 'react-router';
+import { useParams } from 'react-router';
 
 import { useAuthSession } from '@/features/auth-session';
 import {
@@ -10,6 +9,7 @@ import {
 } from '@/features/reference-document';
 
 import { useI18n } from '@/shared/i18n';
+import { usePageReturn } from '@/shared/navigation';
 import { PageHeader } from '@/shared/ui/page-header';
 
 /**
@@ -24,25 +24,25 @@ import { PageHeader } from '@/shared/ui/page-header';
 export function ReferenceDocumentDetailPage() {
   const { t } = useI18n();
   const { documentId } = useParams();
-  const navigate = useNavigate();
   const auth = useAuthSession();
   const viewer =
     auth.status === 'authenticated'
       ? { role: auth.session.role, adminLevel: auth.session.adminLevel }
       : { role: null, adminLevel: null };
 
+  const back = usePageReturn(
+    viewer.role === 'ENGINEER'
+      ? '/engineer/repair-requests#history-library'
+      : '/admin/company-workspace/data?section=documents',
+    t('workspace.engineer.backToLibrary'),
+  );
+
   return (
     <div className="page-stack">
       <PageHeader
+        back={back}
         description={t('referenceDocuments.detail.description')}
         eyebrow={t('referenceDocuments.detail.eyebrow')}
-        extra={
-          viewer.role === 'ENGINEER' ? (
-            <Button onClick={() => void navigate('/engineer/repair-requests#history-library')}>
-              {t('workspace.engineer.backToLibrary')}
-            </Button>
-          ) : null
-        }
         title={t('referenceDocuments.detail.title')}
       />
       <ReferenceDocumentDetailPanel

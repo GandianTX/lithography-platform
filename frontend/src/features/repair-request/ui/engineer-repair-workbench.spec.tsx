@@ -39,7 +39,17 @@ const navigateMock = vi.fn();
 vi.mock('react-router', async (importOriginal) => {
   const actual = await importOriginal<typeof import('react-router')>();
 
-  return { ...actual, useNavigate: () => navigateMock };
+  return {
+    ...actual,
+    useLocation: () => ({
+      pathname: '/test-entry',
+      search: '',
+      hash: '',
+      state: null,
+      key: expect.getState().currentTestName ?? 'test',
+    }),
+    useNavigate: () => navigateMock,
+  };
 });
 
 const fetchMock = vi.mocked(engineerRepairRequestAdapter.fetchEngineerRepairRequests);
@@ -185,7 +195,9 @@ describe('EngineerRepairWorkbench', () => {
 
     fireEvent.click(screen.getByRole('button', { name: '查看详情并处理' }));
 
-    expect(navigateMock).toHaveBeenCalledWith('/engineer/repair-requests/21');
+    expect(
+      navigateMock.mock.calls.some(([target]) => target === '/engineer/repair-requests/21'),
+    ).toBe(true);
   });
 
   it('任一范围查询失败整体进入失败态，重试成功后恢复真实数据', async () => {

@@ -11,6 +11,7 @@ import type { EngineerRepairListScope } from '@/features/repair-request';
 import { EngineerRepairRequestList } from '@/features/repair-request';
 
 import { useI18n } from '@/shared/i18n';
+import { usePageEntryState } from '@/shared/navigation';
 import { DataCard } from '@/shared/ui/data-card';
 import { PageHeader } from '@/shared/ui/page-header';
 
@@ -32,6 +33,7 @@ export function EngineerRepairRequestsPage() {
   const { session } = useAuthSession();
   const engineer = session?.role === 'ENGINEER' ? session : undefined;
   const navigate = useNavigate();
+  const entryState = usePageEntryState('#historical-supplements');
   const { hash } = useLocation();
   const [searchParams] = useSearchParams();
   const initialScope = SCOPE_PARAM_VALUES.find((value) => value === searchParams.get('scope'));
@@ -64,7 +66,9 @@ export function EngineerRepairRequestsPage() {
               extra={
                 <Button
                   type="primary"
-                  onClick={() => void navigate('/engineer/maintenance-records/new')}
+                  onClick={() =>
+                    void navigate('/engineer/maintenance-records/new', { state: entryState })
+                  }
                 >
                   {t('workspace.engineer.newSupplement')}
                 </Button>

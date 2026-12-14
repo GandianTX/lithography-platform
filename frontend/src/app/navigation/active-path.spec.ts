@@ -52,14 +52,32 @@ describe('resolveActiveNavigationPath', () => {
   });
 
   it('带边界匹配：相似前缀不误命中', () => {
-    expect(resolveActiveNavigationPath('/customer-abc', ITEMS)).toBe('/');
-    expect(resolveActiveNavigationPath('/admin-users', ITEMS)).toBe('/');
+    expect(resolveActiveNavigationPath('/customer-abc', ITEMS)).toBeUndefined();
+    expect(resolveActiveNavigationPath('/admin-users', ITEMS)).toBeUndefined();
   });
 
   it('角色主页等无业务菜单项的路径回落到首页', () => {
     expect(resolveActiveNavigationPath('/engineer', ITEMS)).toBe('/');
     expect(resolveActiveNavigationPath('/customer', ITEMS)).toBe('/');
-    expect(resolveActiveNavigationPath('/login', ITEMS)).toBe('/');
+    expect(resolveActiveNavigationPath('/login', ITEMS)).toBeUndefined();
+  });
+
+  it('从不同入口打开详情时保留来源菜单，深链使用页面的默认归属', () => {
+    const adminItems = [
+      item('home', '/'),
+      item('docs', '/admin/company-workspace/data'),
+      item('people', '/admin/company-workspace/people'),
+    ];
+    expect(resolveActiveNavigationPath('/admin/reference-revise/21', adminItems)).toBe(
+      '/admin/company-workspace/data',
+    );
+    expect(
+      resolveActiveNavigationPath('/admin/reference-revise/21', adminItems, [
+        '/reference-documents/21',
+        '/admin/company-workspace/people?section=archive&company=7',
+      ]),
+    ).toBe('/admin/company-workspace/people');
+    expect(resolveActiveNavigationPath('/unknown', adminItems)).toBeUndefined();
   });
 
   it('菜单项缺失首页时无业务命中的结果为 undefined', () => {

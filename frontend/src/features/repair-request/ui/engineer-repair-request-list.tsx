@@ -30,6 +30,7 @@ import { useNavigate } from 'react-router';
 import { isGraphQLIngressError } from '@/shared/graphql';
 import type { Translate } from '@/shared/i18n';
 import { useI18n } from '@/shared/i18n';
+import { usePageEntryState, usePageViewMemory } from '@/shared/navigation';
 import { EmptyState } from '@/shared/ui/empty-state';
 import { ErrorState } from '@/shared/ui/error-state';
 import { FilterBar } from '@/shared/ui/filter-bar';
@@ -231,9 +232,19 @@ export function EngineerRepairRequestList({
   initialScope?: EngineerRepairListScope;
 }) {
   const navigate = useNavigate();
+  const entryState = usePageEntryState();
   const { t } = useI18n();
+  const { snapshot, save } = usePageViewMemory<{
+    scope: EngineerRepairListScope;
+    filter: { equipmentModelId: number | null; customerNickname: string | null };
+    page: number;
+  }>('engineer-repair-list');
+  const [restored] = useState(snapshot);
   const { state, scope, filter, setScope, setFilter, goToPage, reload } =
-    useEngineerRepairRequestList(initialScope);
+    useEngineerRepairRequestList(initialScope, 10, restored);
+  useEffect(() => {
+    if (state.status === 'ready') save({ scope, filter, page: state.page });
+  }, [state, scope, filter, save]);
 
   // 设备型号筛选选项来自后端真实查询（与创建表单同一数据源与加载状态口径）
   const [modelsState, setModelsState] = useState<ModelOptionsState>({ status: 'loading' });
@@ -253,8 +264,10 @@ export function EngineerRepairRequestList({
   }, [loadModels]);
 
   // 主搜索（客户昵称）草稿：输入即时回显，防抖值才提交筛选，不逐字符发查询
-  const [nicknameDraft, setNicknameDraft] = useState('');
-  const [debouncedNickname, setDebouncedNickname] = useState('');
+  const [nicknameDraft, setNicknameDraft] = useState(restored?.filter.customerNickname ?? '');
+  const [debouncedNickname, setDebouncedNickname] = useState(
+    restored?.filter.customerNickname ?? '',
+  );
   // 筛选展开区：设备型号与清除筛选收进展开区，常驻行只留四态与主搜索
   const [filterOpen, setFilterOpen] = useState(false);
 
@@ -390,7 +403,10 @@ export function EngineerRepairRequestList({
                 columns={createColumns(t)}
                 dataSource={state.items}
                 onRow={(record) => ({
-                  onClick: () => navigate(`${ENGINEER_REPAIR_REQUEST_DETAIL_PATH}${record.id}`),
+                  onClick: () =>
+                    navigate(`${ENGINEER_REPAIR_REQUEST_DETAIL_PATH}${record.id}`, {
+                      state: entryState,
+                    }),
                   style: { cursor: 'pointer' },
                 })}
                 pagination={false}

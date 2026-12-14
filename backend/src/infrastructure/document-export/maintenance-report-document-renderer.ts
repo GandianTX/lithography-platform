@@ -22,6 +22,7 @@ import type {
   MaintenanceReportExportRenderer,
 } from '@src/usecases/maintenance-report/ports/maintenance-report-export-renderer.contract';
 
+const AI_NOT_USED_NOTE = '不适用：本次报告未使用 AI 辅助排查。';
 const DOCX_DEFAULT_FONT = 'SimSun';
 const DOCX_BODY_SIZE = 21; // half-points ≈ 10.5pt
 
@@ -251,7 +252,7 @@ function buildDocxAiSection(document: MaintenanceReportExportDocument): docx.Par
   if (document.ai.status === 'NOT_USED') {
     paragraphs.push(
       new docx.Paragraph({
-        text: '不适用：本次报告未使用 AI 辅助排查（真实会话评价依赖任务 05 联调，未接入时不作评价）。',
+        text: AI_NOT_USED_NOTE,
       }),
     );
     return paragraphs;
@@ -430,9 +431,7 @@ function writePdfAiSection(
 ): void {
   writePdfSectionHeading(doc, 'AI 辅助排查评价附录');
   if (document.ai.status === 'NOT_USED') {
-    doc.text(
-      '不适用：本次报告未使用 AI 辅助排查（真实会话评价依赖任务 05 联调，未接入时不作评价）。',
-    );
+    doc.text(AI_NOT_USED_NOTE);
     return;
   }
   doc.text(

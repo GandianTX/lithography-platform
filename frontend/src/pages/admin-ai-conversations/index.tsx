@@ -3,6 +3,7 @@
 import { AdminAiConversationsTab } from '@/features/admin-document-database';
 
 import { useI18n } from '@/shared/i18n';
+import { usePageReturn } from '@/shared/navigation';
 import { PageHeader } from '@/shared/ui/page-header';
 
 /**
@@ -17,9 +18,11 @@ import { PageHeader } from '@/shared/ui/page-header';
  */
 export function AdminAiConversationsPage() {
   const { t } = useI18n();
+  const back = usePageReturn('/admin/company-workspace/data', t('workspace.company.backToData'));
   return (
     <div className="kb-page">
       <PageHeader
+        back={back}
         description={t('adminPage.conversations.description')}
         eyebrow="AI Diagnostics"
         title={t('adminPage.conversations.title')}

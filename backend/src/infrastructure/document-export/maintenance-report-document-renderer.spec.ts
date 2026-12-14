@@ -15,18 +15,21 @@ import { MaintenanceReportDocumentRenderer } from './maintenance-report-document
 import type { MaintenanceReportExportDocument } from '@src/usecases/maintenance-report/ports/maintenance-report-export-renderer.contract';
 import { MaintenanceReportExportFormat } from '@app-types/models/maintenance-report.types';
 
-/** 环境字体探测：本机存在 Noto CJK 时才跑 PDF 内容断言（DOCX 不依赖字体） */
+/** 环境字体探测：已配置字体或本机有默认 CJK 字体时才跑 PDF 内容断言（DOCX 不依赖字体） */
 const PDF_FONT_CANDIDATES = [
   { path: '/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc', face: 'NotoSansCJKsc-Regular' },
   { path: '/usr/share/fonts/truetype/droid/DroidSansFallbackFull.ttf' },
 ];
-const hasPdfFont = PDF_FONT_CANDIDATES.some((candidate) => existsSync(candidate.path));
 
 /**
  * 使用真实注册的配置工厂构造 ConfigService（默认字体候选来自 config.module.ts），
  * 而不是测试内自建替身：这里断言的字体解析路径与运行时一致。
  */
 const configService = new ConfigService(documentExportConfig());
+const hasPdfFont = [
+  configService.get<string>('documentExport.pdfFontPath', ''),
+  ...PDF_FONT_CANDIDATES.map(({ path }) => path),
+].some((path) => path.length > 0 && existsSync(path));
 
 const renderer = new MaintenanceReportDocumentRenderer(configService);
 
@@ -151,6 +154,7 @@ describe('MaintenanceReportDocumentRenderer DOCX', () => {
     expect(text).toContain('对应排查步骤：第 3 步');
     expect(text).toContain('报错代码：ERR-204');
     expect(text).toContain('不适用：本次报告未使用 AI 辅助排查');
+    expect(text).not.toContain('任务 05 联调');
     expect(text).toContain('附件1：故障照片.png');
     expect(text).toContain('附件2：检测报告.pdf');
     // 不截断：长文起止都在
@@ -186,6 +190,7 @@ describe('MaintenanceReportDocumentRenderer PDF', () => {
       expect(text).toContain('初始故障');
       expect(text).toContain('对应排查步骤：第 3 步');
       expect(text).toContain('不适用：本次报告未使用 AI 辅助排查');
+      expect(text).not.toContain('任务 05 联调');
       expect(text).toContain('附件1：故障照片.png');
       // 隐藏分支标记不应出现（文档模型只包含有效分支）
       expect(text).not.toContain('已切走的旧分支');

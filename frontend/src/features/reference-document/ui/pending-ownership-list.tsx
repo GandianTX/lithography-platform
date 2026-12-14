@@ -1,10 +1,12 @@
 // src/features/reference-document/ui/pending-ownership-list.tsx
 
+import { useEffect, useState } from 'react';
 import type { TableColumnsType } from 'antd';
 import { Alert, Button, Card, Empty, Pagination, Skeleton, Table } from 'antd';
 import { useNavigate } from 'react-router';
 
 import { type MessageKey, type Translate, useI18n } from '@/shared/i18n';
+import { usePageEntryState, usePageViewMemory } from '@/shared/navigation';
 import { formatDateTimeText } from '@/shared/ui/format-date-time';
 
 import { usePendingOwnershipList } from '../application/use-pending-ownership-list';
@@ -100,7 +102,13 @@ function toColumns(t: Translate): TableColumnsType<ReferenceDocumentListItem> {
 export function PendingOwnershipReferenceDocumentList() {
   const { t } = useI18n();
   const navigate = useNavigate();
-  const { state, goToPage, reload } = usePendingOwnershipList();
+  const entryState = usePageEntryState();
+  const { snapshot, save } = usePageViewMemory<number>('pending-document-ownership');
+  const [initialPage] = useState(snapshot);
+  const { state, goToPage, reload } = usePendingOwnershipList(10, initialPage);
+  useEffect(() => {
+    if (state.status === 'ready') save(state.page);
+  }, [save, state]);
   const columns = toColumns(t);
 
   return (
@@ -132,7 +140,8 @@ export function PendingOwnershipReferenceDocumentList() {
                 columns={columns}
                 dataSource={state.items}
                 onRow={(record) => ({
-                  onClick: () => navigate(buildPendingOwnershipDetailPath(record.id)),
+                  onClick: () =>
+                    navigate(buildPendingOwnershipDetailPath(record.id), { state: entryState }),
                   style: { cursor: 'pointer' },
                 })}
                 pagination={false}

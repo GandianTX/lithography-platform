@@ -37,6 +37,7 @@ import {
 
 import type { AssistantRouteCandidate } from '@/entities/assistant-session';
 
+import { readPageOrigins } from '@/shared/navigation';
 import { LanguageSwitch } from '@/shared/ui/language-switch';
 
 import { EngineerApprovalGate } from './engineer-approval-gate';
@@ -179,8 +180,13 @@ export function AppLayout({ children }: AppLayoutProps = {}) {
     [activeRole, adminScope, t],
   );
   const activeNavigationPath = useMemo(
-    () => resolveActiveNavigationPath(location.pathname, navigationItems),
-    [location.pathname, navigationItems],
+    () =>
+      resolveActiveNavigationPath(
+        location.pathname,
+        navigationItems,
+        readPageOrigins(location.state).map(({ path }) => path),
+      ),
+    [location.pathname, location.state, navigationItems],
   );
   const activeGroup = navigationItems.find((item) => item.path === activeNavigationPath)?.groupKey;
   const groupedSidebar = navigationItems.some((item) => item.groupKey !== undefined);

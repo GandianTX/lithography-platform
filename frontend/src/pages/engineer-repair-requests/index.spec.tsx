@@ -87,7 +87,9 @@ describe('EngineerRepairRequestsPage', () => {
     expect(orders.queryByRole('button', { name: '新增历史维修补档' })).toBeNull();
     expect(supplements.getByText('补档列表组件')).toBeTruthy();
     fireEvent.click(supplements.getByRole('button', { name: '新增历史维修补档' }));
-    expect(navigateMock).toHaveBeenCalledWith('/engineer/maintenance-records/new');
+    expect(
+      navigateMock.mock.calls.some(([target]) => target === '/engineer/maintenance-records/new'),
+    ).toBe(true);
   });
 
   it('资料详情返回后展开正式资料，资料不混入补档区', () => {
