@@ -10,6 +10,8 @@ import { useAuthSession } from '@/features/auth-session';
 import { MaintenanceReportEditorPage, MaintenanceReportList } from '@/features/maintenance-report';
 
 import { useI18n } from '@/shared/i18n';
+import { usePageReturn } from '@/shared/navigation';
+import { PageHeader } from '@/shared/ui/page-header';
 
 export function EngineerMaintenanceRecordsPage() {
   return <MaintenanceReportList />;
@@ -37,8 +39,18 @@ export function EngineerMaintenanceRecordEditorPage() {
   const { reportId } = useParams<{ reportId: string }>();
   const parsed = reportId === undefined ? Number.NaN : Number(reportId);
 
+  const back = usePageReturn(
+    '/engineer/repair-requests#historical-supplements',
+    t('maintenanceReport.backToList'),
+  );
+
   if (!Number.isInteger(parsed) || parsed <= 0) {
-    return <Alert showIcon title={t('maintenanceReport.invalidReportId')} type="error" />;
+    return (
+      <div className="page-stack">
+        <PageHeader back={back} title={t('maintenanceReport.historical.title')} />
+        <Alert showIcon title={t('maintenanceReport.invalidReportId')} type="error" />
+      </div>
+    );
   }
 
   return (

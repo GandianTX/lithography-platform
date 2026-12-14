@@ -77,13 +77,13 @@ function pendingOwnershipListReducer(
   }
 }
 
-export function usePendingOwnershipList(pageSize = 10) {
+export function usePendingOwnershipList(pageSize = 10, initialPage = 1) {
   const [state, dispatch] = useReducer(pendingOwnershipListReducer, {
     status: 'loading',
     requestSeq: 0,
   });
   const requestIdRef = useRef(0);
-  const pageCursorRef = useRef(1);
+  const pageCursorRef = useRef(initialPage);
 
   const loadList = useCallback(
     async (page: number) => {
@@ -113,9 +113,9 @@ export function usePendingOwnershipList(pageSize = 10) {
   // 初次加载
   useEffect(() => {
     if (state.status === 'loading' && state.requestSeq === 0) {
-      void loadList(1);
+      void loadList(initialPage);
     }
-  }, [loadList, state.status, state.requestSeq]);
+  }, [initialPage, loadList, state.status, state.requestSeq]);
 
   const goToPage = useCallback(
     (page: number) => {

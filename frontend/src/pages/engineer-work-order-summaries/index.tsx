@@ -19,6 +19,8 @@ import {
 } from '@/features/repair-request';
 
 import { useI18n } from '@/shared/i18n';
+import { usePageReturn } from '@/shared/navigation';
+import { PageHeader } from '@/shared/ui/page-header';
 
 export function EngineerWorkOrderSummariesPage() {
   return (
@@ -39,8 +41,18 @@ export function EngineerWorkOrderSummaryEditorPage() {
   const { repairRequestId } = useParams<{ repairRequestId: string }>();
   const parsed = repairRequestId === undefined ? Number.NaN : Number(repairRequestId);
 
+  const back = usePageReturn(
+    '/engineer/repair-requests?scope=MINE',
+    t('maintenanceReport.backToList'),
+  );
+
   if (!Number.isInteger(parsed) || parsed <= 0) {
-    return <Alert showIcon title={t('maintenanceReport.invalidWorkOrderId')} type="error" />;
+    return (
+      <div className="page-stack">
+        <PageHeader back={back} title={t('maintenanceReport.summary.title')} />
+        <Alert showIcon title={t('maintenanceReport.invalidWorkOrderId')} type="error" />
+      </div>
+    );
   }
 
   return (

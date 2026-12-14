@@ -3,9 +3,10 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Alert, Button, Card, Empty, Pagination, Select, Skeleton } from 'antd';
 import type { ReactNode } from 'react';
-import { useNavigate } from 'react-router';
+import { useLocation, useNavigate } from 'react-router';
 
 import { type MessageKey, useI18n } from '@/shared/i18n';
+import { usePageEntryState, usePageViewMemory } from '@/shared/navigation';
 import { formatDateTimeText } from '@/shared/ui/format-date-time';
 import { ToolbarButton, ToolbarSearchField } from '@/shared/ui/toolbar-controls';
 
@@ -49,10 +50,23 @@ export function ReferenceDocumentList({
 }: ReferenceDocumentListProps) {
   const { t } = useI18n();
   const navigate = useNavigate();
-  const [searchText, setSearchText] = useState('');
-  const [debouncedKeyword, setDebouncedKeyword] = useState('');
-  const [documentType, setDocumentType] = useState<string | undefined>(undefined);
-  const [equipmentModelId, setEquipmentModelId] = useState<number | undefined>(undefined);
+  const entryState = usePageEntryState(
+    useLocation().pathname === '/engineer/repair-requests' ? '#history-library' : undefined,
+  );
+  const { snapshot, save } = usePageViewMemory<{
+    searchText: string;
+    keyword: string;
+    documentType?: string;
+    equipmentModelId?: number;
+    page: number;
+  }>(`reference-list:${organizationId ?? 'default'}`);
+  const [initial] = useState(snapshot);
+  const [searchText, setSearchText] = useState(initial?.searchText ?? '');
+  const [debouncedKeyword, setDebouncedKeyword] = useState(initial?.keyword ?? '');
+  const [documentType, setDocumentType] = useState<string | undefined>(initial?.documentType);
+  const [equipmentModelId, setEquipmentModelId] = useState<number | undefined>(
+    initial?.equipmentModelId,
+  );
   const [filterOpen, setFilterOpen] = useState(false);
   const models = useReferenceEquipmentModels();
 
@@ -86,7 +100,22 @@ export function ReferenceDocumentList({
     return Object.keys(nextFilter).length > 0 ? nextFilter : undefined;
   }, [debouncedKeyword, documentType, equipmentModelId]);
 
-  const { state, goToPage, reload } = useReferenceDocumentList(filter, 10, organizationId);
+  const { state, goToPage, reload } = useReferenceDocumentList(
+    filter,
+    10,
+    organizationId,
+    initial?.page,
+  );
+  useEffect(() => {
+    if (state.status === 'ready')
+      save({
+        searchText,
+        keyword: debouncedKeyword,
+        documentType,
+        equipmentModelId,
+        page: state.page,
+      });
+  }, [state, save, searchText, debouncedKeyword, documentType, equipmentModelId]);
 
   const hasActiveFilter =
     debouncedKeyword.trim().length > 0 ||
@@ -250,7 +279,8 @@ export function ReferenceDocumentList({
           {state.items.length > 0 ? (
             <div className={`${scope}-table-scope reference-grouped-list`}>
               {state.items.map((item) => {
-                const openDetail = () => navigate(buildReferenceDocumentDetailPath(item.id));
+                const openDetail = () =>
+                  navigate(buildReferenceDocumentDetailPath(item.id), { state: entryState });
 
                 return (
                   <div

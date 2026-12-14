@@ -31,7 +31,18 @@ const { executeGraphQLMock, navigateMock, paramsMock } = vi.hoisted(() => ({
 vi.mock('react-router', async (importOriginal) => {
   const actual = await importOriginal<typeof import('react-router')>();
 
-  return { ...actual, useNavigate: () => navigateMock, useParams: () => paramsMock };
+  return {
+    ...actual,
+    useLocation: () => ({
+      pathname: '/test-entry',
+      search: '',
+      hash: '',
+      state: null,
+      key: expect.getState().currentTestName ?? 'test',
+    }),
+    useNavigate: () => navigateMock,
+    useParams: () => paramsMock,
+  };
 });
 
 vi.mock('@/features/auth-session', () => ({

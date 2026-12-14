@@ -24,6 +24,7 @@ import { EngineerRepairRequestDetailPanel } from '@/features/repair-request';
 import { SourceSyncConflictAction } from '@/features/sync-conflict';
 
 import { useI18n } from '@/shared/i18n';
+import { usePageReturn } from '@/shared/navigation';
 import { PageHeader } from '@/shared/ui/page-header';
 
 function parseRequestId(raw: string | undefined): number | null {
@@ -38,6 +39,7 @@ function parseRequestId(raw: string | undefined): number | null {
 export function EngineerRepairRequestDetailPage() {
   const { requestId } = useParams<{ requestId: string }>();
   const { t } = useI18n();
+  const back = usePageReturn('/engineer/repair-requests', t('engineerDetail.backToList'));
   const { session, status } = useAuthSession();
   const parsedRequestId = parseRequestId(requestId);
   // 请求外的窄身份（不含凭据）：账号 + 会话代次，随 auth-session 生命周期变化。
@@ -65,6 +67,7 @@ export function EngineerRepairRequestDetailPage() {
   return (
     <div className="page-stack">
       <PageHeader
+        back={back}
         description={t('engineer.detailDescription')}
         extra={
           parsedRequestId !== null && canHandleAsEngineer ? (

@@ -146,7 +146,7 @@ async function expectRejectedDetailPage(): Promise<void> {
   expect(document.querySelector('.ant-skeleton')).toBeNull();
 
   // 返回入口存在；左栏列表 hook 照常发请求
-  expect(screen.getByRole('button', { name: '返回历史列表' })).toBeTruthy();
+  expect(screen.getByRole('button', { name: '返回我的申请' })).toBeTruthy();
   await waitFor(() => expect(fetchListMock).toHaveBeenCalledWith({ page: 1, pageSize: 10 }));
 
   // 详情 Query 与删除 Mutation 均为 0（非法值在路由边界已被拒绝）
@@ -191,7 +191,7 @@ describe('客户详情路由组合：非法 ID 进入 I/O 前被拒绝', () => {
       '不得出现「无限重渲染」告警',
     ).toBe(false);
 
-    fireEvent.click(screen.getByRole('button', { name: '返回历史列表' }));
+    fireEvent.click(screen.getByRole('button', { name: '返回我的申请' }));
     expect(await screen.findByTestId('list-route-probe')).toBeTruthy();
 
     consoleErrorSpy.mockRestore();
@@ -202,7 +202,7 @@ describe('客户详情路由组合：非法 ID 进入 I/O 前被拒绝', () => {
 
     await expectRejectedDetailPage();
 
-    fireEvent.click(screen.getByRole('button', { name: '返回历史列表' }));
+    fireEvent.click(screen.getByRole('button', { name: '返回我的申请' }));
     expect(await screen.findByTestId('list-route-probe')).toBeTruthy();
   });
 

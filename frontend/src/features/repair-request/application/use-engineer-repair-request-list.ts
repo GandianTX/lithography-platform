@@ -106,11 +106,12 @@ const NO_FILTER: EngineerRepairListFilter = { equipmentModelId: null, customerNi
 export function useEngineerRepairRequestList(
   initialScope: EngineerRepairListScope = 'ALL',
   pageSize = 10,
+  restored?: EngineerRepairListCursor,
 ) {
   const [state, dispatch] = useReducer(engineerRepairListReducer, {
     status: 'loading',
     requestSeq: 0,
-    cursor: { scope: initialScope, page: 1, filter: NO_FILTER },
+    cursor: restored ?? { scope: initialScope, page: 1, filter: NO_FILTER },
   } as EngineerRepairListState);
   const requestIdRef = useRef(0);
   // 事件回调与失效刷新需要「最新光标」：ref 只在事件期读取，渲染一律读 state.cursor
@@ -147,8 +148,8 @@ export function useEngineerRepairRequestList(
 
   // 初次加载：按初始范围（缺省 ALL）第 1 页无筛选加载
   useEffect(() => {
-    void loadList({ scope: initialScope, page: 1, filter: NO_FILTER });
-  }, [initialScope, loadList]);
+    void loadList(restored ?? { scope: initialScope, page: 1, filter: NO_FILTER });
+  }, [initialScope, loadList, restored]);
 
   // 接单成功 / 冲突后由接单流程宣告失效，挂载中的列表按当前参数刷新
   useEffect(

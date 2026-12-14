@@ -18,7 +18,6 @@ import type {
 } from '../infrastructure/engineer-repair-request.types';
 
 import { EngineerRepairRequestDetailPanel } from './engineer-repair-request-detail-panel';
-import { ENGINEER_REPAIR_REQUEST_LIST_PATH } from './engineer-repair-request-paths';
 
 const { flowMock, navigateMock } = vi.hoisted(() => ({
   flowMock: vi.fn(),
@@ -115,7 +114,7 @@ describe('工程师详情面板的接单冲突反馈', () => {
     navigateMock.mockReset();
   });
 
-  it('接单冲突后重查变为不可访问：仍优先展示冲突提示，并保留返回列表引导', () => {
+  it('接单冲突后重查变为不可访问：仍优先展示冲突提示，不重复渲染页头返回', () => {
     setFlow(
       {
         message: NOT_ACCESSIBLE_MESSAGE,
@@ -132,7 +131,7 @@ describe('工程师详情面板的接单冲突反馈', () => {
     expect(screen.getByText(CONFLICT_MESSAGE)).toBeTruthy();
     // 统一不可访问反馈与返回引导仍然保留
     expect(screen.getByText(NOT_ACCESSIBLE_MESSAGE)).toBeTruthy();
-    expect(screen.getByRole('button', { name: '返回维修申请列表' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: '返回维修申请列表' })).not.toBeInTheDocument();
     // 旧详情不继续展示，自然不残留可点击的接单按钮
     // antd 对两个汉字的按钮插入间距，accessible name 为「接 单」，必须用正则匹配
     expect(screen.queryByRole('button', { name: /接\s*单/ })).toBeNull();
@@ -153,7 +152,7 @@ describe('工程师详情面板的接单冲突反馈', () => {
 
     expect(screen.getByText(NOT_ACCESSIBLE_MESSAGE)).toBeTruthy();
     expect(screen.queryByText(CONFLICT_MESSAGE)).toBeNull();
-    expect(screen.getByRole('button', { name: '返回维修申请列表' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: '返回维修申请列表' })).not.toBeInTheDocument();
   });
 });
 
@@ -179,23 +178,19 @@ describe('工程师详情面板的返回列表入口', () => {
     ['可接单工程师、未接单', true, READY_DETAIL],
     ['只读账号、未接单', false, READY_DETAIL],
     ['可接单工程师、已接单', true, ACCEPTED_DETAIL],
-  ])(
-    'ready 状态（%s）：展示返回列表入口且点击后前往列表路径',
-    (_label, canHandleAsEngineer, detail) => {
-      setFlow({ detail, requestSeq: 1, status: 'ready' }, null);
+  ])('ready 状态（%s）：不在面板重复展示返回按钮', (_label, canHandleAsEngineer, detail) => {
+    setFlow({ detail, requestSeq: 1, status: 'ready' }, null);
 
-      render(
-        <EngineerRepairRequestDetailPanel
-          canHandleAsEngineer={canHandleAsEngineer}
-          requestId={123}
-        />,
-      );
+    render(
+      <EngineerRepairRequestDetailPanel
+        canHandleAsEngineer={canHandleAsEngineer}
+        requestId={123}
+      />,
+    );
 
-      // 路径断言复用切片路径唯一真源，不在测试里重写字面量
-      fireEvent.click(screen.getByRole('button', { name: '返回维修申请列表' }));
-      expect(navigateMock).toHaveBeenCalledWith(ENGINEER_REPAIR_REQUEST_LIST_PATH);
-    },
-  );
+    // 路径断言复用切片路径唯一真源，不在测试里重写字面量
+    expect(screen.queryByRole('button', { name: '返回维修申请列表' })).not.toBeInTheDocument();
+  });
 });
 
 /**
@@ -272,7 +267,7 @@ describe('工程师详情面板的三态可见性与字段展示', () => {
     expect(screen.queryByRole('button', { name: /接\s*单/ })).toBeNull();
     expect(screen.queryByLabelText('回复正文')).toBeNull();
     expect(screen.queryByRole('button', { name: /提交回复/ })).toBeNull();
-    expect(screen.getByRole('button', { name: '返回维修申请列表' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: '返回维修申请列表' })).not.toBeInTheDocument();
   });
 
   it('SUPER_ADMIN + TAKEN_BY_OTHER：只读查看且提示账号口径', () => {
@@ -644,7 +639,7 @@ describe('工程师详情面板的单卡片结构', () => {
     expect(card.contains(screen.getByText('未结单'))).toBe(true);
     expect(card.contains(screen.getByRole('button', { name: /接\s*单/ }))).toBe(true);
     // 返回列表入口固定在卡片底部（仍在卡片内）
-    expect(card.contains(screen.getByRole('button', { name: '返回维修申请列表' }))).toBe(true);
+    expect(screen.queryByRole('button', { name: '返回维修申请列表' })).not.toBeInTheDocument();
     // 未接单不提供回复表单
     expect(screen.queryByLabelText('回复正文')).toBeNull();
   });
@@ -810,7 +805,7 @@ describe('工程师详情面板的单卡片结构', () => {
     expect(screen.queryByLabelText('回复正文')).toBeNull();
     expect(screen.queryByRole('button', { name: /接\s*单/ })).toBeNull();
     expect(screen.queryByRole('button', { name: /提交回复/ })).toBeNull();
-    expect(card.contains(screen.getByRole('button', { name: '返回维修申请列表' }))).toBe(true);
+    expect(screen.queryByRole('button', { name: '返回维修申请列表' })).not.toBeInTheDocument();
   });
 
   it.each([
@@ -841,7 +836,7 @@ describe('工程师详情面板的单卡片结构', () => {
 
     expect(card.contains(screen.getByText('你已接单该维修申请，后续请跟进处理。'))).toBe(true);
     expect(card.contains(screen.getByLabelText('回复正文'))).toBe(true);
-    expect(card.contains(screen.getByRole('button', { name: '返回维修申请列表' }))).toBe(true);
+    expect(screen.queryByRole('button', { name: '返回维修申请列表' })).not.toBeInTheDocument();
   });
 });
 

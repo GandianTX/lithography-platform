@@ -95,13 +95,17 @@ function toViewState(machine: CustomerRepairRequestListMachine): CustomerRepairR
   }
 }
 
-export function useCustomerRepairRequestList(notify: NotifyFeedback, pageSize = PAGE_SIZE) {
+export function useCustomerRepairRequestList(
+  notify: NotifyFeedback,
+  pageSize = PAGE_SIZE,
+  initialPage = 1,
+) {
   const [machine, dispatch] = useReducer(customerRepairRequestListReducer, {
     status: 'loading',
     requestSeq: 0,
   });
   const requestSeqRef = useRef(0);
-  const cursorRef = useRef<RepairRequestListPagination>({ page: 1, pageSize });
+  const cursorRef = useRef<RepairRequestListPagination>({ page: initialPage, pageSize });
   /**
    * 分页意图代际：游标**真的变化**时推进一次。
    *

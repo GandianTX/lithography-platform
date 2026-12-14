@@ -73,6 +73,13 @@ vi.mock('react-router', async (importOriginal) => {
 
   return {
     ...actual,
+    useLocation: () => ({
+      pathname: '/test-entry',
+      search: '',
+      hash: '',
+      state: null,
+      key: expect.getState().currentTestName ?? 'test',
+    }),
     useNavigate: () => navigateMock,
   };
 });
@@ -764,7 +771,9 @@ describe('ReferenceDocumentManagementSection（任务 07 R053/R058–R061 入口
     fireEvent.click(await screen.findByRole('button', { name: '管理修订' }));
 
     // 独立管理修订页（任务 07）：详情页只做入口导航，修订表单在独立页
-    expect(navigateMock).toHaveBeenCalledWith('/admin/reference-revise/970002');
+    expect(
+      navigateMock.mock.calls.some(([target]) => target === '/admin/reference-revise/970002'),
+    ).toBe(true);
     expect(vi.mocked(referenceDocumentAdapter.reviseReferenceDocument)).not.toHaveBeenCalled();
   });
 

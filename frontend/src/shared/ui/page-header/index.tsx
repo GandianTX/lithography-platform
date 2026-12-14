@@ -2,7 +2,12 @@
 
 import type { ReactNode } from 'react';
 
+import { type PageBackAction, PageBackButton } from './back-button';
+
+export { PageBackButton } from './back-button';
+
 type PageHeaderProps = {
+  back?: PageBackAction;
   description?: ReactNode;
   eyebrow?: ReactNode;
   extra?: ReactNode;
@@ -29,6 +34,7 @@ const VARIANT_CLASS_NAMES: Record<NonNullable<PageHeaderProps['variant']>, strin
 };
 
 export function PageHeader({
+  back,
   description,
   eyebrow,
   extra,
@@ -39,7 +45,14 @@ export function PageHeader({
     <div className={`page-header${VARIANT_CLASS_NAMES[variant]}`}>
       <div className="page-header-content">
         {eyebrow ? <p className="page-eyebrow">{eyebrow}</p> : null}
-        <h1 className="page-title">{title}</h1>
+        {back ? (
+          <div className="page-header-title-row">
+            <PageBackButton {...back} />
+            <h1 className="page-title">{title}</h1>
+          </div>
+        ) : (
+          <h1 className="page-title">{title}</h1>
+        )}
         {description ? <p className="page-description">{description}</p> : null}
       </div>
       {extra ? <div className="page-header-extra">{extra}</div> : null}

@@ -23,6 +23,7 @@ import {
 } from '@/features/reference-document';
 
 import { useI18n } from '@/shared/i18n';
+import { usePageEntryState } from '@/shared/navigation';
 import { WorkspaceSectionNav } from '@/shared/ui/workspace-section-nav';
 
 type Workspace = 'people' | 'data';
@@ -88,6 +89,7 @@ function CompanyWorkspace({
   workspace: Workspace;
 }) {
   const { t } = useI18n();
+  const entryState = usePageEntryState();
   const [params, setParams] = useSearchParams();
   const [companies, setCompanies] = useState<Companies>({ status: 'loading' });
   const [attempt, setAttempt] = useState(0);
@@ -182,7 +184,9 @@ function CompanyWorkspace({
       ) : null}
       {isLevelOne && current.id === 'audit' ? (
         <Card size="small">
-          <Link to="/admin/operation-records">{t('workspace.company.allAuditRecords')}</Link>
+          <Link state={entryState} to="/admin/operation-records">
+            {t('workspace.company.allAuditRecords')}
+          </Link>
         </Card>
       ) : null}
       {organizationId === undefined ? (

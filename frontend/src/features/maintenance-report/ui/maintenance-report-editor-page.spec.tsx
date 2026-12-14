@@ -25,6 +25,13 @@ vi.mock('react-router', async (importOriginal) => {
   const actual = await importOriginal<typeof import('react-router')>();
   return {
     ...actual,
+    useLocation: () => ({
+      pathname: '/test-entry',
+      search: '',
+      hash: '',
+      state: null,
+      key: expect.getState().currentTestName ?? 'test',
+    }),
     useNavigate: () => navigateMock,
     useBlocker: () => ({ state: 'idle' }),
   };
@@ -367,16 +374,20 @@ describe('MaintenanceReportEditorPage 返回入口（2026-11-21）', () => {
     expect(await screen.findByRole('textbox', { name: '客户厂家' })).toHaveValue(value);
   });
 
-  it('新建历史记录页头部入口为「我的历史记录」，点击进入「维护需求」列表', async () => {
+  it('新建历史记录页头部入口为「返回列表」，点击进入「维护需求」列表', async () => {
     render(<MaintenanceReportEditorPage mode="HISTORICAL_CASE" engineerName="李工" />);
     await waitFor(() => {
-      expect(screen.getByRole('button', { name: '我的历史记录' })).toBeTruthy();
+      expect(screen.getByRole('button', { name: '返回列表' })).toBeTruthy();
     });
 
-    fireEvent.click(screen.getByRole('button', { name: '我的历史记录' }));
+    fireEvent.click(screen.getByRole('button', { name: '返回列表' }));
 
     // 进入合并后的「维护需求」列表，不再进入旧任务 06 列表
-    expect(navigateMock).toHaveBeenCalledWith('/engineer/repair-requests#historical-supplements');
+    expect(
+      navigateMock.mock.calls.some(
+        ([target]) => target === '/engineer/repair-requests#historical-supplements',
+      ),
+    ).toBe(true);
     expect(navigateMock).not.toHaveBeenCalledWith('/engineer/maintenance-records');
     expect(navigateMock).not.toHaveBeenCalledWith('/engineer/maintenance-records/new');
   });
@@ -391,7 +402,11 @@ describe('MaintenanceReportEditorPage 返回入口（2026-11-21）', () => {
 
     fireEvent.click(screen.getByRole('button', { name: '返回列表' }));
 
-    expect(navigateMock).toHaveBeenCalledWith('/engineer/repair-requests#historical-supplements');
+    expect(
+      navigateMock.mock.calls.some(
+        ([target]) => target === '/engineer/repair-requests#historical-supplements',
+      ),
+    ).toBe(true);
   });
 });
 

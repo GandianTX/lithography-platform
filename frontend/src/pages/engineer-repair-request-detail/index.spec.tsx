@@ -39,7 +39,18 @@ const { navigateMock, useParamsMock, authSessionViewMock, sessionIdentityMock, p
 vi.mock('react-router', async (importOriginal) => {
   const actual = await importOriginal<typeof import('react-router')>();
 
-  return { ...actual, useNavigate: () => navigateMock, useParams: () => useParamsMock() };
+  return {
+    ...actual,
+    useLocation: () => ({
+      pathname: '/test-entry',
+      search: '',
+      hash: '',
+      state: null,
+      key: expect.getState().currentTestName ?? 'test',
+    }),
+    useNavigate: () => navigateMock,
+    useParams: () => useParamsMock(),
+  };
 });
 
 // 只提供会话角色输入（与客户首页测试同一先例），放行判断等其余实现保留真实

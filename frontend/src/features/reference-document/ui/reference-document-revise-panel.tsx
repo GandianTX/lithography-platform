@@ -14,10 +14,10 @@
 
 import { useState } from 'react';
 import { Alert, Button, Card, Input, Select, Skeleton } from 'antd';
-import { useNavigate } from 'react-router';
 
 import type { Translate } from '@/shared/i18n';
 import { useI18n } from '@/shared/i18n';
+import { usePageReturn } from '@/shared/navigation';
 import { MaintenanceRecordEditor } from '@/shared/ui/maintenance-record-editor';
 import { useMessageFeedback } from '@/shared/ui/message-feedback';
 
@@ -60,7 +60,6 @@ export function ReferenceDocumentRevisePanel({
   documentId: number | null;
   viewer: ReferenceDocumentViewer;
 }) {
-  const navigate = useNavigate();
   const notify = useMessageFeedback();
   const { t } = useI18n();
 
@@ -68,6 +67,10 @@ export function ReferenceDocumentRevisePanel({
 
   const isLevelOneAdmin = viewer.role === 'SUPER_ADMIN' && viewer.adminLevel === 1;
   const backPath = documentId === null ? null : buildReferenceDocumentDetailPath(documentId);
+  const back = usePageReturn(
+    backPath ?? '/admin/company-workspace/data?section=documents',
+    t('refDocRevise.action.backToDetail'),
+  );
   // 非一级管理员不发起编辑初值请求（页面仅提示无权限）；服务端仍最终裁决
   const { state, reload } = useReferenceDocumentEditableContent(
     isLevelOneAdmin ? documentId : null,
@@ -94,20 +97,7 @@ export function ReferenceDocumentRevisePanel({
   }
 
   if (!isLevelOneAdmin) {
-    return (
-      <Alert
-        showIcon
-        title={t('refDocRevise.error.levelOneOnly')}
-        type="warning"
-        action={
-          backPath !== null ? (
-            <Button onClick={() => navigate(backPath)} size="small">
-              {t('refDocRevise.action.backToDetail')}
-            </Button>
-          ) : null
-        }
-      />
-    );
+    return <Alert showIcon title={t('refDocRevise.error.levelOneOnly')} type="warning" />;
   }
 
   if (state.status === 'loading') {
@@ -122,11 +112,6 @@ export function ReferenceDocumentRevisePanel({
             <Button onClick={reload} size="small">
               {t('common.retry')}
             </Button>
-            {backPath !== null ? (
-              <Button onClick={() => navigate(backPath)} size="small">
-                {t('refDocRevise.action.backToDetail')}
-              </Button>
-            ) : null}
           </div>
         }
         showIcon
@@ -135,13 +120,6 @@ export function ReferenceDocumentRevisePanel({
       />
     );
   }
-
-  const handleCancel = (): void => {
-    // 取消：只返回资料详情，不发出请求、不改变任何状态
-    if (backPath !== null) {
-      navigate(backPath);
-    }
-  };
 
   if (editState === null) {
     return <Skeleton active paragraph={{ rows: 8 }} />;
@@ -217,7 +195,7 @@ export function ReferenceDocumentRevisePanel({
         return;
       }
       notify({ text: t('refDocRevise.success.saved'), type: 'success' });
-      navigate(backPath as string);
+      back.onClick();
     } finally {
       setBusy(false);
     }
@@ -251,7 +229,7 @@ export function ReferenceDocumentRevisePanel({
         return;
       }
       notify({ text: t('refDocRevise.success.saved'), type: 'success' });
-      navigate(backPath as string);
+      back.onClick();
     } finally {
       setBusy(false);
     }
@@ -260,11 +238,6 @@ export function ReferenceDocumentRevisePanel({
   return (
     <div className="reference-document-revise flex flex-col gap-4">
       <Card
-        extra={
-          <Button onClick={handleCancel} size="small">
-            {t('refDocRevise.action.backToDetail')}
-          </Button>
-        }
         title={
           editState.mode === 'STRUCTURED'
             ? t('refDocRevise.title.structured', { title: editState.content.title })
@@ -408,9 +381,6 @@ export function ReferenceDocumentRevisePanel({
             <div className="flex flex-col gap-3">
               {reasonInput}
               <div className="flex flex-wrap justify-end gap-2">
-                <Button disabled={busy} onClick={handleCancel}>
-                  {t('common.cancel')}
-                </Button>
                 <Button loading={busy} onClick={() => void handleSaveStructured()} type="primary">
                   {t('refDocRevise.action.save')}
                 </Button>
@@ -454,9 +424,6 @@ export function ReferenceDocumentRevisePanel({
             </div>
             {reasonInput}
             <div className="flex flex-wrap justify-end gap-2">
-              <Button disabled={busy} onClick={handleCancel}>
-                {t('common.cancel')}
-              </Button>
               <Button loading={busy} onClick={() => void handleSaveFlat()} type="primary">
                 {t('refDocRevise.action.saveFlat')}
               </Button>

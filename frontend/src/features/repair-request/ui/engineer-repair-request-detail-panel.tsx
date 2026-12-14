@@ -44,8 +44,7 @@
  *   页面最底部追加只读版本历史卡片；
  * - 维修记录草稿门禁：维修记录分区上报「未保存变更 / 写入未落定」，
  *   结单区在打开确认与最终提交前拦截，保留输入且不发出结单请求；
- * - 详情就绪后始终提供「返回维修申请列表」入口（与接单状态、查看者角色无关），
- *   且固定前往列表路径，保证从地址栏直达详情页也能稳定返回；该入口固定在主卡片底部；
+ * - 统一返回由页面标题提供，加载失败时也可返回；
  * - 附件不属于维修申请功能：不渲染附件区域，也不渲染「暂无附件」类占位；
  * - 本仓库无 markdown 渲染依赖，contentMd 按保留换行的纯文本展示；
  * - 故障描述、补充说明、回复正文与只读/空态提示统一取应用正文基准 text-sm
@@ -54,7 +53,6 @@
 
 import { type ReactNode, useCallback, useEffect, useState } from 'react';
 import { Alert, Button, Descriptions, Form, Input, Popconfirm, Select, Timeline } from 'antd';
-import { useNavigate } from 'react-router';
 
 import { type MessageKey, useI18n } from '@/shared/i18n';
 import { DataCard } from '@/shared/ui/data-card';
@@ -89,7 +87,6 @@ import {
 import { EngineerRepairLegacyProcessSection } from './engineer-repair-legacy-process-section';
 import { EngineerRepairMaintenanceSection } from './engineer-repair-maintenance-section';
 import { EngineerRepairCloseSection } from './engineer-repair-process-section';
-import { ENGINEER_REPAIR_REQUEST_LIST_PATH } from './engineer-repair-request-paths';
 import { EngineerRepairVersionHistory } from './engineer-repair-version-history';
 import { AcceptanceViewStatusTag, ResolutionTag } from './repair-request-status-tags';
 
@@ -310,7 +307,6 @@ export function EngineerRepairRequestDetailPanel({
    *  仅作为通知回调透传，页面层用它触发总结入口资格重查；面板自身不感知总结卡片。 */
   onClosureReadbackConfirmed?: () => void;
 }) {
-  const navigate = useNavigate();
   const scopeKeyValue = scopeKey ?? 'default';
   const { t } = useI18n();
   const {
@@ -386,14 +382,7 @@ export function EngineerRepairRequestDetailPanel({
           <AcceptFeedbackAlert result={lastAcceptResult} />
 
           {state.reason === 'not-accessible' ? (
-            <ErrorState
-              action={
-                <Button onClick={() => navigate(ENGINEER_REPAIR_REQUEST_LIST_PATH)} type="primary">
-                  {t('engineerDetail.backToList')}
-                </Button>
-              }
-              title={state.message}
-            />
+            <ErrorState title={state.message} />
           ) : (
             <ErrorState
               action={
@@ -684,16 +673,6 @@ export function EngineerRepairRequestDetailPanel({
             writeEligible={canWriteRequest}
           />
         ) : null}
-
-        {/*
-         * 卡片底部常驻返回入口：不依赖接单状态与查看者角色，
-         * 固定前往列表路径（不用 navigate(-1)），从地址栏直达详情页也能稳定返回。
-         */}
-        <div className="mt-5 border-t border-border pt-4">
-          <Button onClick={() => navigate(ENGINEER_REPAIR_REQUEST_LIST_PATH)}>
-            {t('engineerDetail.backToList')}
-          </Button>
-        </div>
       </DataCard>
 
       {/*

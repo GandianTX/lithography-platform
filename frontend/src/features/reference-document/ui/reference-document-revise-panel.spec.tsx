@@ -47,6 +47,13 @@ vi.mock('react-router', async (importOriginal) => {
 
   return {
     ...actual,
+    useLocation: () => ({
+      pathname: '/test-entry',
+      search: '',
+      hash: '',
+      state: null,
+      key: expect.getState().currentTestName ?? 'test',
+    }),
     useNavigate: () => navigateMock,
   };
 });
@@ -222,7 +229,7 @@ describe('ReferenceDocumentRevisePanel（结构化模式）', () => {
     });
     expect('stepNo' in input.structured!.steps[0]!).toBe(false);
     expect(await screen.findByText('管理修订已保存，生效版本已更新。')).toBeTruthy();
-    expect(navigateMock).toHaveBeenCalledWith('/reference-documents/970100');
+    expect(navigateMock).toHaveBeenCalledWith('/reference-documents/970100', { replace: true });
   });
 
   it('厂家与机型：修改厂家文本、改选机型 B 时载荷分别携带对应字段', async () => {
@@ -278,15 +285,12 @@ describe('ReferenceDocumentRevisePanel（结构化模式）', () => {
     expect(navigateMock).not.toHaveBeenCalled();
   });
 
-  it('取消：只返回资料详情，不发出任何请求', async () => {
+  it('面板不重复渲染页面返回或退出按钮', async () => {
     fetchEditableMock.mockResolvedValue({ ok: true, content: structuredContentFixture });
-
     render(<ReferenceDocumentRevisePanel documentId={970100} viewer={levelOneViewer} />);
-
-    fireEvent.click(await screen.findByRole('button', { name: '返回资料详情' }));
-
-    expect(navigateMock).toHaveBeenCalledWith('/reference-documents/970100');
-    expect(reviseStructuredMock).not.toHaveBeenCalled();
+    await screen.findByRole('button', { name: '保存管理修订' });
+    expect(screen.queryByRole('button', { name: '返回资料详情' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: '取消' })).not.toBeInTheDocument();
   });
 });
 
@@ -345,7 +349,7 @@ describe('ReferenceDocumentRevisePanel（权限与加载）', () => {
     expect(await screen.findByText('历史维修记录不存在或不可访问。')).toBeTruthy();
     // AntD 两字按钮渲染为「重 试」，用正则匹配可访问名
     expect(screen.getByRole('button', { name: /重\s*试/ })).toBeTruthy();
-    expect(screen.getByRole('button', { name: '返回资料详情' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: '返回资料详情' })).not.toBeInTheDocument();
   });
 
   it('FAULT_CASE 保护：展示正文保护提示（扁平模式不提供结构化改造）', async () => {

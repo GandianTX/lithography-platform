@@ -202,7 +202,6 @@ export function RegisterCustomerForm() {
         )}
 
         <div className="register-actions">
-          <Button onClick={() => navigate('/login')}>{t('register.backLogin')}</Button>
           <Button htmlType="submit" loading={isSubmitting} type="primary">
             {t('register.submitCustomer')}
           </Button>

@@ -50,7 +50,17 @@ const { authViewMock, detailFlowCalls, detailHook, listHook, navigateMock } = vi
 vi.mock('react-router', async (importOriginal) => {
   const actual = await importOriginal<typeof import('react-router')>();
 
-  return { ...actual, useNavigate: () => navigateMock };
+  return {
+    ...actual,
+    useLocation: () => ({
+      pathname: '/test-entry',
+      search: '',
+      hash: '',
+      state: null,
+      key: expect.getState().currentTestName ?? 'test',
+    }),
+    useNavigate: () => navigateMock,
+  };
 });
 
 // 会话视图用桩（widget 只读角色用于 SUPER_ADMIN 边界）；放行判断函数保留真实实现。
@@ -281,7 +291,7 @@ describe('CustomerRepairWorkspace 的固定页头与模式装配', () => {
 
     fireEvent.click(screen.getByRole('button', { name: '我的维修申请' }));
 
-    expect(navigateMock).toHaveBeenCalledWith('/customer/repair-requests');
+    expect(navigateMock.mock.calls.at(-1)?.[0]).toBe('/customer/repair-requests');
   });
 
   it('history 态点击页头「发起维修申请」回到创建路由', () => {
@@ -290,7 +300,7 @@ describe('CustomerRepairWorkspace 的固定页头与模式装配', () => {
 
     fireEvent.click(screen.getByRole('button', { name: '发起维修申请' }));
 
-    expect(navigateMock).toHaveBeenCalledWith('/customer');
+    expect(navigateMock.mock.calls.some(([target]) => target === '/customer')).toBe(true);
   });
 });
 
@@ -310,7 +320,9 @@ describe('CustomerRepairWorkspace 的选中项真值', () => {
 
     fireEvent.click(listButtonOf('MOCK-RR-2026-0002'));
 
-    expect(navigateMock).toHaveBeenCalledWith('/customer/repair-requests/920002');
+    expect(
+      navigateMock.mock.calls.some(([target]) => target === '/customer/repair-requests/920002'),
+    ).toBe(true);
   });
 
   it('详情深链目标在当前分页时高亮该项，详情 hook 收到 URL 目标', () => {
@@ -341,7 +353,7 @@ describe('CustomerRepairWorkspace 的选中项真值', () => {
     // 页头主按钮 + 右栏空态主操作（左栏空态同款按钮），全部指向创建路由
     expect(createButtons.length).toBeGreaterThanOrEqual(2);
     fireEvent.click(createButtons[createButtons.length - 1]);
-    expect(navigateMock).toHaveBeenCalledWith('/customer');
+    expect(navigateMock.mock.calls.some(([target]) => target === '/customer')).toBe(true);
   });
 });
 
@@ -545,7 +557,7 @@ describe('CustomerRepairWorkspace 的非法详情 URL（history-detail + null）
     const { container } = renderWorkspace({ mode: 'history-detail', requestId: null });
 
     expect(screen.getByText('维修申请不存在或不可查看。')).toBeTruthy();
-    expect(screen.getByRole('button', { name: '返回历史列表' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: '返回我的申请' })).toBeTruthy();
     // 未挂载 WorkspaceDetailPane：详情 flow 未被创建（无详情 Query / 无删除命令）
     expect(detailFlowCalls).toHaveLength(0);
     const detailPane = container.querySelector('.customer-workspace-detail-pane');
@@ -555,14 +567,14 @@ describe('CustomerRepairWorkspace 的非法详情 URL（history-detail + null）
     ).toBeNull();
   });
 
-  it('点击「返回历史列表」只导航到列表路由', () => {
+  it('点击页头「返回我的申请」只导航到列表路由', () => {
     setupReadyList();
     renderWorkspace({ mode: 'history-detail', requestId: null });
 
-    fireEvent.click(screen.getByRole('button', { name: '返回历史列表' }));
+    fireEvent.click(screen.getByRole('button', { name: '返回我的申请' }));
 
     expect(navigateMock).toHaveBeenCalledTimes(1);
-    expect(navigateMock).toHaveBeenCalledWith('/customer/repair-requests');
+    expect(navigateMock.mock.calls.at(-1)?.[0]).toBe('/customer/repair-requests');
   });
 
   it('与「列表暂无默认目标」区分：history-list 空库仍走占位而非 not-found', () => {
@@ -602,7 +614,7 @@ describe('CustomerRepairWorkspace 的创建页信息架构', () => {
     expect(screen.getByText('请先在账号设置中补充公司信息。')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: '前往账号设置' }));
 
-    expect(navigateMock).toHaveBeenCalledWith('/account/settings');
+    expect(navigateMock.mock.calls.some(([target]) => target === '/account/settings')).toBe(true);
     // 表单仍挂载：门禁裁决留给服务端，前端不以会话事实替代授权
     expect(screen.getByTestId('mock-repair-request-form')).toBeTruthy();
   });
@@ -652,7 +664,9 @@ describe('CustomerRepairWorkspace 的创建成功联动', () => {
 
     fireEvent.click(screen.getByRole('button', { name: '触发查看新申请' }));
 
-    expect(navigateMock).toHaveBeenCalledWith('/customer/repair-requests/930001');
+    expect(
+      navigateMock.mock.calls.some(([target]) => target === '/customer/repair-requests/930001'),
+    ).toBe(true);
   });
 });
 
@@ -672,6 +686,8 @@ describe('CustomerRepairWorkspace 的卡头入口', () => {
 
     fireEvent.click(screen.getByRole('button', { name: '我的维修申请' }));
 
-    expect(navigateMock).toHaveBeenCalledWith('/customer/repair-requests');
+    expect(navigateMock.mock.calls.some(([target]) => target === '/customer/repair-requests')).toBe(
+      true,
+    );
   });
 });

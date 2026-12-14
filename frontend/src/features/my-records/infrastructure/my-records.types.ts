@@ -32,7 +32,7 @@ export type MyRecordSummary = {
   maintenanceDate: string | null;
   updatedAt: string;
   publishedDocumentId: number | null;
-  /** 同步状态展示（任务 09 未接入前恒为 NOT_CONNECTED；不从保存成功推断已同步） */
+  /** 后端逐记录同步状态；不从保存成功推断已同步 */
   syncStatus: MyRecordSyncStatusView;
 };
 
@@ -58,15 +58,15 @@ export type MyRecordSyncStatus =
   | 'FAILED'
   | 'SYNCED'
   | 'CONFLICT'
-  /** 后端任务 09 提案值：原记录账号授权失效（任务 07 枚举冻结前可能不出现） */
+  /** 原记录账号授权失效 */
   | 'AUTHORIZATION_INVALID';
 
-/** 附着到记录上的同步状态展示；与「草稿／已入库」独立，网页版当前默认隐藏同步列 */
+/** 附着到记录上的同步状态展示；与「草稿／已入库」独立 */
 export type MyRecordSyncStatusView = {
   status: MyRecordSyncStatus;
   /** 仅限面向用户的安全提示；不含快照、回执正文、内部错误或文件路径 */
   message: string | null;
-  /** 仅当前版本存在未解决冲突时由任务 09 提供；处理路由本轮不接入 */
+  /** 仅当前版本存在未解决冲突时提供 */
   conflictId: string | null;
   /** 仅据此决定是否提供处理入口；任务 09 打开/确认处理时仍须重新核权 */
   canResolveConflict: boolean;

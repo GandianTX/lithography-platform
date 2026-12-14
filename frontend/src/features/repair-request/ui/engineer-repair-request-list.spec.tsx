@@ -56,7 +56,17 @@ const navigateMock = vi.fn();
 vi.mock('react-router', async (importOriginal) => {
   const actual = await importOriginal<typeof import('react-router')>();
 
-  return { ...actual, useNavigate: () => navigateMock };
+  return {
+    ...actual,
+    useLocation: () => ({
+      pathname: '/test-entry',
+      search: '',
+      hash: '',
+      state: null,
+      key: expect.getState().currentTestName ?? 'test',
+    }),
+    useNavigate: () => navigateMock,
+  };
 });
 
 const fetchMock = vi.mocked(engineerRepairRequestAdapter.fetchEngineerRepairRequests);
@@ -424,7 +434,9 @@ describe('EngineerRepairRequestList', () => {
     fireEvent.click(screen.getByText('RR20260902100000ABC22'));
 
     expect(navigateMock).toHaveBeenCalledTimes(1);
-    expect(navigateMock).toHaveBeenCalledWith('/engineer/repair-requests/22');
+    expect(
+      navigateMock.mock.calls.some(([target]) => target === '/engineer/repair-requests/22'),
+    ).toBe(true);
   });
 });
 

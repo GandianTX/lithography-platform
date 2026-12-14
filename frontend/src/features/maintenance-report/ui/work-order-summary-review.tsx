@@ -19,10 +19,10 @@
 import { useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import { DownOutlined } from '@ant-design/icons';
 import { Alert, Button, Card, Dropdown, Modal, Space, Spin, Tag, Tooltip, Typography } from 'antd';
-import { useNavigate } from 'react-router';
 
 import { isGraphQLIngressError, readGraphQLErrorDetail } from '@/shared/graphql';
 import { type MessageKey, useI18n } from '@/shared/i18n';
+import { usePageReturn } from '@/shared/navigation';
 import {
   type MaintenanceEditorAttachmentProps,
   MaintenanceRecordEditor,
@@ -161,6 +161,10 @@ function SummaryReviewLoader({
   onRetry: () => void;
 }) {
   const { t } = useI18n();
+  const back = usePageReturn(
+    `/engineer/repair-requests/${repairRequestId}`,
+    t('workspace.evaluation.backToOrder'),
+  );
   const [state, setState] = useState<PageState>({ kind: 'loading' });
 
   useEffect(() => {
@@ -190,7 +194,7 @@ function SummaryReviewLoader({
   if (state.kind === 'loading') {
     return (
       <Space orientation="vertical" size="middle" style={{ width: '100%' }}>
-        <PageHeader title={t('maintenanceReport.summaryReview.title')} />
+        <PageHeader back={back} title={t('maintenanceReport.summaryReview.title')} />
         <Spin />
       </Space>
     );
@@ -199,7 +203,7 @@ function SummaryReviewLoader({
   if (state.kind === 'failed') {
     return (
       <Space orientation="vertical" size="middle" style={{ width: '100%' }}>
-        <PageHeader title={t('maintenanceReport.summaryReview.title')} />
+        <PageHeader back={back} title={t('maintenanceReport.summaryReview.title')} />
         <Alert showIcon title={state.message} type="error" />
         <Button onClick={onRetry}>{t('maintenanceReport.retry')}</Button>
       </Space>
@@ -231,7 +235,10 @@ function SummaryReviewBody({
   onReload: () => void;
 }) {
   const { t } = useI18n();
-  const navigate = useNavigate();
+  const back = usePageReturn(
+    `/engineer/repair-requests/${entry.repairRequestId}`,
+    t('workspace.evaluation.backToOrder'),
+  );
   const preview = entry.sourcePreview;
   const report = entry.report;
   const canEdit = report?.canEdit ?? true;
@@ -483,6 +490,7 @@ function SummaryReviewBody({
   return (
     <Space orientation="vertical" size="large" style={{ width: '100%' }}>
       <PageHeader
+        back={back}
         description={t('maintenanceReport.summaryReview.readOnlyNote')}
         extra={
           <Space>
@@ -518,11 +526,6 @@ function SummaryReviewBody({
                 </Button>
               </Dropdown>
             </Tooltip>
-            <Button
-              onClick={() => void navigate(`/engineer/repair-requests/${entry.repairRequestId}`)}
-            >
-              {t('workspace.evaluation.backToOrder')}
-            </Button>
           </Space>
         }
         title={t('maintenanceReport.summaryReview.title')}

@@ -13,6 +13,7 @@
  */
 
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { MemoryRouter } from 'react-router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import type {
@@ -78,7 +79,11 @@ const sampleItem: OperationRecordItem = {
 };
 
 function renderPage() {
-  return render(<AdminOperationRecordsPage />);
+  return render(
+    <MemoryRouter>
+      <AdminOperationRecordsPage />
+    </MemoryRouter>,
+  );
 }
 
 afterEach(() => {
@@ -194,7 +199,11 @@ describe('AdminOperationRecordsPage（V44 页面细则）', () => {
     await waitFor(() => expect(fetchOperationRecordsMock).toHaveBeenCalledTimes(1));
 
     useAuthSessionMock.mockReturnValue(adminSession(1, 910004));
-    rerender(<AdminOperationRecordsPage />);
+    rerender(
+      <MemoryRouter>
+        <AdminOperationRecordsPage />
+      </MemoryRouter>,
+    );
 
     await waitFor(() => expect(fetchOperationRecordsMock).toHaveBeenCalledTimes(2));
     expect(fetchOperationRecordsMock).toHaveBeenLastCalledWith(1, 10);

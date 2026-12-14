@@ -16,6 +16,13 @@ vi.mock('react-router', async (importOriginal) => {
   const actual = await importOriginal<typeof import('react-router')>();
   return {
     ...actual,
+    useLocation: () => ({
+      pathname: '/test-entry',
+      search: '',
+      hash: '',
+      state: null,
+      key: expect.getState().currentTestName ?? 'test',
+    }),
     useNavigate: () => navigateMock,
   };
 });
@@ -77,7 +84,12 @@ describe('MaintenanceReportList（2026-11-21 入口调整回归）', () => {
     fireEvent.click(screen.getByRole('button', { name: '继续核对' }));
 
     expect(navigateMock).toHaveBeenCalledTimes(1);
-    expect(navigateMock).toHaveBeenCalledWith(`${MAINTENANCE_RECORDS_PATH}/321`);
+    expect(navigateMock).toHaveBeenCalledWith(
+      `${MAINTENANCE_RECORDS_PATH}/321`,
+      expect.objectContaining({
+        state: expect.objectContaining({ pageOrigins: expect.any(Array) }),
+      }),
+    );
   });
 
   it('列表保留「新建历史记录」入口，进入新建页', async () => {
@@ -89,6 +101,11 @@ describe('MaintenanceReportList（2026-11-21 入口调整回归）', () => {
     fireEvent.click(screen.getByRole('button', { name: '新建历史记录' }));
 
     expect(navigateMock).toHaveBeenCalledTimes(1);
-    expect(navigateMock).toHaveBeenCalledWith(`${MAINTENANCE_RECORDS_PATH}/new`);
+    expect(navigateMock).toHaveBeenCalledWith(
+      `${MAINTENANCE_RECORDS_PATH}/new`,
+      expect.objectContaining({
+        state: expect.objectContaining({ pageOrigins: expect.any(Array) }),
+      }),
+    );
   });
 });

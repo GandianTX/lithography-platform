@@ -3909,31 +3909,6 @@ body {
   margin: 2px 0 0;
 }
 
-.ai-record-back {
-  /* N08：Demo「参考 03」实测「返回对话」为按钮样式的链接（白底 + 1px 描边 +
-     10px 圆角 + 轻投影），且位于列表底部右侧、与「已加载 N / N」同一行；
-     产品原为标题行右侧的纯文字链接，位置与外观均不一致。 */
-  align-items: center;
-  background: var(--polish-surface);
-  border: 1px solid var(--nav-border);
-  border-radius: 10px;
-  box-shadow: 0 2px 8px color-mix(in srgb, var(--polish-navy) 5%, transparent);
-  color: var(--demo-tag-info-text);
-  display: inline-flex;
-  font-size: 1rem;
-  font-weight: 600;
-  min-height: 46px;
-  padding: 9px 18px;
-  text-decoration: none;
-  white-space: nowrap;
-}
-
-.ai-record-back:is(:hover, :focus-visible) {
-  background: var(--demo-surface-alt);
-  border-color: color-mix(in srgb, var(--demo-accent) 45%, var(--polish-line-strong));
-  color: var(--demo-tag-info-text);
-}
-
 .ai-record-footer {
   align-items: center;
   display: flex;
@@ -6729,4 +6704,50 @@ body {
   .work-order-summary-entry-card {
     animation: none;
   }
+}
+
+/* Consistent first action for business subpages; the arrow reuses the theme button tokens. */
+.page-header-title-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+
+.page-header-title-row .page-title {
+  margin: 0;
+}
+
+.page-back-button {
+  display: inline-flex;
+  flex-shrink: 0;
+}
+
+.page-back-button .ant-btn {
+  width: 36px;
+  min-width: 36px;
+  height: 36px;
+  padding: 0;
+  flex-shrink: 0;
+}
+
+@media (max-width: 640px) {
+  .page-header-title-row {
+    gap: 10px;
+  }
+
+  .page-back-button .ant-btn {
+    width: 44px;
+    min-width: 44px;
+    height: 44px;
+  }
+}
+
+.register-title-row {
+  justify-content: center;
+}
+
+.register-title-row .register-title,
+.page-header-title-row .ai-shell-title {
+  margin: 0;
 }

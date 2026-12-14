@@ -26,7 +26,17 @@ vi.mock('../infrastructure/my-records-adapter', async (importOriginal) => {
 vi.mock('react-router', async (importOriginal) => {
   const actual = await importOriginal<typeof import('react-router')>();
 
-  return { ...actual, useNavigate: () => navigateMock };
+  return {
+    ...actual,
+    useLocation: () => ({
+      pathname: '/test-entry',
+      search: '',
+      hash: '',
+      state: null,
+      key: expect.getState().currentTestName ?? 'test',
+    }),
+    useNavigate: () => navigateMock,
+  };
 });
 
 const navigateMock = vi.fn();
@@ -164,7 +174,9 @@ describe('MyRecordDetailPanel', () => {
 
     expect(await screen.findByText(/该记录尚未完成/)).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: '继续填写' }));
-    expect(navigateMock).toHaveBeenCalledWith('/engineer/maintenance-records/960001');
+    expect(
+      navigateMock.mock.calls.some(([target]) => target === '/engineer/maintenance-records/960001'),
+    ).toBe(true);
   });
 
   it('工单总结草稿：续填按钮直达任务 06 只读核对页（参数为来源工单 id）', async () => {
@@ -189,7 +201,11 @@ describe('MyRecordDetailPanel', () => {
 
     expect(await screen.findByText(/该记录尚未完成/)).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: '继续核对' }));
-    expect(navigateMock).toHaveBeenCalledWith('/engineer/work-order-summaries/950001');
+    expect(
+      navigateMock.mock.calls.some(
+        ([target]) => target === '/engineer/work-order-summaries/950001',
+      ),
+    ).toBe(true);
   });
 
   it('管理员身份：草稿详情不提供续填入口（不伪造跳转）', async () => {
@@ -300,7 +316,9 @@ describe('MyRecordDetailPanel', () => {
     render(<MyRecordDetailPanel recordId={960001} />);
     fireEvent.click(await screen.findByRole('button', { name: '查看正式资料' }));
 
-    expect(navigateMock).toHaveBeenCalledWith('/reference-documents/970001');
+    expect(
+      navigateMock.mock.calls.some(([target]) => target === '/reference-documents/970001'),
+    ).toBe(true);
   });
 
   it('他人/跨公司/不存在：统一 not-found，不泄露记录字段', async () => {

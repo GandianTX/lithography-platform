@@ -38,7 +38,6 @@ export type CustomerRepairRequestDetailPanelProps = {
   deleting: boolean;
   notify: NotifyFeedback;
   /** 提供时显示「返回历史列表」操作（详情路由使用；列表态已在列表中则不传） */
-  onBackToList?: () => void;
   onDelete: () => void;
   onRetryAnalysis: () => void;
   retryPending: boolean;
@@ -139,7 +138,6 @@ function OriginalFileSection({
 export function CustomerRepairRequestDetailPanel({
   deleting,
   notify,
-  onBackToList,
   onDelete,
   onRetryAnalysis,
   retryPending,
@@ -159,18 +157,7 @@ export function CustomerRepairRequestDetailPanel({
   if (state.status === 'failed') {
     return (
       <DataCard title={t('customer.detailCardTitle')}>
-        <Alert
-          action={
-            onBackToList ? (
-              <Button onClick={onBackToList} size="small">
-                {t('customer.backToList')}
-              </Button>
-            ) : null
-          }
-          showIcon
-          title={state.message}
-          type={state.notFound ? 'warning' : 'error'}
-        />
+        <Alert showIcon title={state.message} type={state.notFound ? 'warning' : 'error'} />
       </DataCard>
     );
   }
@@ -382,12 +369,6 @@ export function CustomerRepairRequestDetailPanel({
               }))}
             />
           </SectionBlock>
-        ) : null}
-
-        {onBackToList ? (
-          <div>
-            <Button onClick={onBackToList}>{t('customer.backToList')}</Button>
-          </div>
         ) : null}
       </div>
     </DataCard>

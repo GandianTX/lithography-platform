@@ -1,11 +1,12 @@
 // src/pages/admin-orders/detail.tsx
 
 import { Alert } from 'antd';
-import { useNavigate, useParams } from 'react-router';
+import { useParams } from 'react-router';
 
 import { AdminRepairRequestDetailPanel } from '@/features/admin-document-database';
 
 import { useI18n } from '@/shared/i18n';
+import { usePageReturn } from '@/shared/navigation';
 import { PageHeader } from '@/shared/ui/page-header';
 
 /**
@@ -16,7 +17,10 @@ import { PageHeader } from '@/shared/ui/page-header';
  */
 export function AdminOrderDetailPage() {
   const { t } = useI18n();
-  const navigate = useNavigate();
+  const back = usePageReturn(
+    '/admin/company-workspace/data?section=orders',
+    t('adminRepairRequest.detail.back'),
+  );
   const { requestId } = useParams<{ requestId: string }>();
   const parsedId = Number(requestId);
   const validId = Number.isInteger(parsedId) && parsedId > 0;
@@ -24,16 +28,14 @@ export function AdminOrderDetailPage() {
   return (
     <div className="kb-page">
       <PageHeader
+        back={back}
         description={t('adminOrders.detail.description')}
         eyebrow="Work Orders"
         title={t('adminOrders.detail.title')}
         variant="knowledge-base"
       />
       {validId ? (
-        <AdminRepairRequestDetailPanel
-          onBack={() => navigate('/admin/orders')}
-          requestId={parsedId}
-        />
+        <AdminRepairRequestDetailPanel requestId={parsedId} />
       ) : (
         <Alert showIcon title={t('adminOrders.detail.invalidId')} type="error" />
       )}

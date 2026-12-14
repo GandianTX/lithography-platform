@@ -13,6 +13,7 @@ import {
 } from '@/features/reference-document';
 
 import { useI18n } from '@/shared/i18n';
+import { usePageReturn } from '@/shared/navigation';
 import { PageHeader } from '@/shared/ui/page-header';
 
 export function AdminReferenceRevisePage() {
@@ -24,17 +25,20 @@ export function AdminReferenceRevisePage() {
       ? { role: auth.session.role, adminLevel: auth.session.adminLevel }
       : { role: null, adminLevel: null };
 
+  const id = parseReferenceDocumentIdParam(documentId);
+  const back = usePageReturn(
+    id === null ? '/admin/company-workspace/data?section=documents' : `/reference-documents/${id}`,
+    t('refDocRevise.action.backToDetail'),
+  );
   return (
     <div className="page-stack page-stack--reference-revise">
       <PageHeader
+        back={back}
         description={t('refDocRevise.page.description')}
         eyebrow="Reference Document Revise"
         title={t('refDocRevise.page.title')}
       />
-      <ReferenceDocumentRevisePanel
-        documentId={parseReferenceDocumentIdParam(documentId)}
-        viewer={viewer}
-      />
+      <ReferenceDocumentRevisePanel documentId={id} viewer={viewer} />
     </div>
   );
 }
