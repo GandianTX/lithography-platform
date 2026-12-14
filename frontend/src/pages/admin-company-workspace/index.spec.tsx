@@ -23,7 +23,13 @@ vi.mock('@/features/admin-company-management', () => ({
   fetchAdminCompanies,
 }));
 
-function renderAuditTab(adminLevel: number, query = '') {
+vi.mock('@/widgets/my-records-workspace', () => ({
+  MyRecordsWorkspace: ({ organizationId }: { organizationId: number }) => (
+    <p>Personal records scope: {organizationId}</p>
+  ),
+}));
+
+function renderAuditTab(adminLevel: number, query = '', section = 'audit') {
   readSession.mockReturnValue({
     accountId: 900001,
     adminLevel,
@@ -41,7 +47,7 @@ function renderAuditTab(adminLevel: number, query = '') {
   });
   const renderAudit = vi.fn((organizationId?: number) => <p>Audit scope: {organizationId}</p>);
   render(
-    <MemoryRouter initialEntries={[`/admin/company-workspace/data?section=audit${query}`]}>
+    <MemoryRouter initialEntries={[`/admin/company-workspace/data?section=${section}${query}`]}>
       <Routes>
         <Route
           element={<AdminCompanyWorkspacePage renderAudit={renderAudit} workspace="data" />}
@@ -86,6 +92,24 @@ describe('Company workspace audit navigation', () => {
     expect(
       screen.queryByRole('link', { name: '查看全部审计记录（含未归属）' }),
     ).not.toBeInTheDocument();
+    expect(fetchAdminCompanies).not.toHaveBeenCalled();
+  });
+});
+
+describe('Company workspace personal records', () => {
+  it('一级未选公司时不挂载资料列表，选定公司才加载', async () => {
+    renderAuditTab(1, '', 'my-records');
+    expect(screen.getByRole('link', { name: '我的资料记录' })).toBeInTheDocument();
+    await waitFor(() => expect(fetchAdminCompanies).toHaveBeenCalledTimes(1));
+    expect(screen.queryByText(/Personal records scope:/)).not.toBeInTheDocument();
+    fireEvent.mouseDown(screen.getByRole('combobox'));
+    fireEvent.click(await screen.findByText('Company B'));
+    expect(await screen.findByText('Personal records scope: 20')).toBeInTheDocument();
+  });
+
+  it('二级按本公司加载，不采信地址中的其他公司', () => {
+    renderAuditTab(2, '&company=20', 'my-records');
+    expect(screen.getByText('Personal records scope: 10')).toBeInTheDocument();
     expect(fetchAdminCompanies).not.toHaveBeenCalled();
   });
 });

@@ -1,5 +1,6 @@
 // src/usecases/maintenance-report/maintenance-report-reader-scope.ts
 
+import { DomainError, MAINTENANCE_REPORT_ERROR } from '@core/common/errors/domain-error';
 import type { UsecaseSession } from '@app-types/auth/session.types';
 import { IdentityTypeEnum } from '@app-types/models/account.types';
 
@@ -32,6 +33,22 @@ export interface MaintenanceReportOrganizationReader {
  */
 export type MyMaintenanceReportReaderScope =
   { kind: 'FIRST_LEVEL_ADMIN' } | { kind: 'ORGANIZATION'; organizationId: number };
+
+/** 公司工作区的筛选只能收窄本人资料的既有读范围。 */
+export function narrowMyMaintenanceReportOrganization(
+  scope: MyMaintenanceReportReaderScope,
+  requestedOrganizationId?: number,
+): number | undefined {
+  if (
+    requestedOrganizationId !== undefined &&
+    (!Number.isSafeInteger(requestedOrganizationId) ||
+      requestedOrganizationId <= 0 ||
+      (scope.kind === 'ORGANIZATION' && requestedOrganizationId !== scope.organizationId))
+  ) {
+    throw new DomainError(MAINTENANCE_REPORT_ERROR.NOT_FOUND, '维修报告不存在或不可访问');
+  }
+  return scope.kind === 'ORGANIZATION' ? scope.organizationId : requestedOrganizationId;
+}
 
 export async function resolveMyMaintenanceReportReaderScope(params: {
   session: UsecaseSession;

@@ -41,17 +41,19 @@ import { MyRecordSyncStatusBadge } from './my-record-sync-status';
  */
 export function MyRecordDetailPanel({
   recordId,
+  organizationId,
   activeRole,
   renderConflictAction,
 }: {
   recordId: number | null;
+  organizationId?: number;
   activeRole?: string;
   renderConflictAction?: (id: string, reload: () => void) => React.ReactNode;
 }) {
   const { t } = useI18n();
   const navigate = useNavigate();
   const entryState = usePageEntryState();
-  const { state, reload } = useMyRecordDetail(recordId);
+  const { state, reload } = useMyRecordDetail(recordId, organizationId);
 
   if (state.status === 'loading') {
     return <Skeleton active paragraph={{ rows: 10 }} />;

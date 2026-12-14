@@ -16,7 +16,10 @@ import type { ListMyMaintenanceReportsCommand } from './maintenance-report-comma
 import { normalizeListFilter } from './maintenance-report-list-filter';
 import { normalizePagination } from './maintenance-report-pagination';
 import { assertMyMaintenanceReportReadEntryRole } from './maintenance-report-roles';
-import { resolveMyMaintenanceReportReaderScope } from './maintenance-report-reader-scope';
+import {
+  narrowMyMaintenanceReportOrganization,
+  resolveMyMaintenanceReportReaderScope,
+} from './maintenance-report-reader-scope';
 import {
   UNKNOWN_MAINTENANCE_REPORT_SYNC_STATUS,
   attachMaintenanceReportSyncStatuses,
@@ -73,8 +76,10 @@ export class ListMyMaintenanceReportsUsecase {
       adminLevelReader: this.accountQueryService,
       organizationContextService: this.organizationContextService,
     });
-    const organizationId =
-      readerScope.kind === 'ORGANIZATION' ? readerScope.organizationId : undefined;
+    const organizationId = narrowMyMaintenanceReportOrganization(
+      readerScope,
+      command.organizationId,
+    );
     const page = await this.maintenanceReportQueryService.listMine(
       command.session.accountId,
       organizationId,

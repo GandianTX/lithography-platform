@@ -80,6 +80,7 @@ export function useMyRecordsList(
   filter: MyRecordListFilter | undefined,
   pageSize = 10,
   initialPage = 1,
+  organizationId?: number,
 ) {
   const [state, dispatch] = useReducer(myRecordsListReducer, {
     status: 'loading',
@@ -99,7 +100,12 @@ export function useMyRecordsList(
       dispatch({ type: 'load-start', requestSeq, page, pageSize });
 
       try {
-        const result = await fetchMyRecords({ page, pageSize, filter: targetFilter });
+        const result = await fetchMyRecords({
+          page,
+          pageSize,
+          filter: targetFilter,
+          ...(organizationId === undefined ? {} : { organizationId }),
+        });
         dispatch({
           type: 'load-ready',
           requestSeq,
@@ -118,7 +124,7 @@ export function useMyRecordsList(
         });
       }
     },
-    [pageSize],
+    [pageSize, organizationId],
   );
 
   const appliedFilterKeyRef = useRef(filterKey(filter));
