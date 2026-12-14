@@ -92,10 +92,12 @@ export class ReferenceDocumentResolver {
     @currentUser() user: JwtPayload,
     @Args('filter', { nullable: true, description: '筛选条件（均可选）' })
     filter?: ReferenceDocumentFilterInput,
+    @Args('organizationId', { type: () => Int, nullable: true }) organizationId?: number,
   ): Promise<ReferenceDocumentPaginatedDTO> {
     const page = await this.listReferenceDocumentsUsecase.execute({
       session: mapJwtToUsecaseSession(user),
       pagination: mapGqlToCoreParams(pagination),
+      ...(organizationId == null ? {} : { organizationId }),
       filter: {
         title: filter?.title,
         documentType: filter?.documentType,

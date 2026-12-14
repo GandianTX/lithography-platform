@@ -17,6 +17,7 @@ import {
 const ADMIN_ORGANIZATION_PAGE_SIZE_MAX = 50;
 
 export type ListAdminOrganizationsCommand = {
+  readonly organizationId?: number;
   readonly session: UsecaseSession;
   readonly keyword?: string | null;
   readonly status?: string | null;
@@ -44,6 +45,7 @@ export class ListAdminOrganizationsUsecase {
     const { page, pageSize } = resolvePagination(command.pagination);
 
     return this.organizationQueryService.searchAdminOrganizations({
+      ...(command.organizationId === undefined ? {} : { organizationId: command.organizationId }),
       keyword: normalizeOrganizationKeyword(command.keyword),
       status: normalizeOptionalStatus(command.status),
       isManagedCompany: normalizeOptionalFlag(

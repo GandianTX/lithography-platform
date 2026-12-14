@@ -250,9 +250,10 @@ export function MaintenanceReportFormView({
           >
             <Card title={t('maintenanceReport.step.basic')}>
               <div className="maintenance-report-basic-grid">
-                <Field label={t('maintenanceReport.field.customerFactory')}>
+                <Field label={t('maintenanceReport.field.customerFactory')} required>
                   <Input
                     aria-label={t('maintenanceReport.field.customerFactory')}
+                    aria-required={canEdit}
                     disabled={!canEdit}
                     maxLength={REPORT_TEXT_LIMITS.customerFactoryName}
                     placeholder={t('maintenanceReport.factoryPlaceholder')}

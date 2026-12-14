@@ -70,7 +70,10 @@ export class ListReferenceDocumentsUsecase {
         caseHandlingStatus: normalizeOptionalFilterText(command.filter?.caseHandlingStatus),
       },
       pagination: { page, pageSize, withTotal: withTotal ?? false },
-      scope,
+      scope:
+        scope.kind === 'GLOBAL' && command.organizationId !== undefined
+          ? { kind: 'ORGANIZATION', organizationId: command.organizationId }
+          : scope,
     });
     const items = await enrichReferenceDocumentListCreators(
       this.accountQueryService,

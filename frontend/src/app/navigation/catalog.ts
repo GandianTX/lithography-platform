@@ -324,7 +324,7 @@ export function getNavigationItems(
     ...(canExposeDevItems(env) ? DEV_ONLY_NAVIGATION_ITEMS : []),
   ];
 
-  return environmentItems.filter((item) => {
+  const visibleItems = environmentItems.filter((item) => {
     const roleVisible =
       item.roles === undefined || (activeRole !== null && item.roles.includes(activeRole));
 
@@ -340,6 +340,78 @@ export function getNavigationItems(
 
     return isAuthSessionAdminPathAllowedAt(adminScope, item.path, activeRole);
   });
+  if (activeRole === 'SUPER_ADMIN') {
+    const adminEntries: NavigationItem[] = [
+      ...(adminScope === 'NONE'
+        ? []
+        : [
+            {
+              descriptionKey: 'workspace.company.people',
+              groupKey: 'workspace.navigation.company',
+              id: 'admin-company-people',
+              kind: 'stable',
+              labelKey: 'workspace.company.people',
+              path: '/admin/company-workspace/people',
+              tags: ['公司人员管理', '用户管理', '注册审批', '公司档案'],
+            } as const,
+            {
+              descriptionKey: 'workspace.company.data',
+              groupKey: 'workspace.navigation.company',
+              id: 'admin-company-data',
+              kind: 'stable',
+              labelKey: 'workspace.company.data',
+              path: '/admin/company-workspace/data',
+              tags: ['公司文档管理', '工单管理', '关键操作记录', '历史维修记录库'],
+            } as const,
+          ]),
+      ...visibleItems
+        .filter((item) => item.id === 'local-backup')
+        .map((item) => ({
+          ...item,
+          groupKey: 'workspace.navigation.documents' as const,
+        })),
+      ...visibleItems
+        .filter((item) => item.id === 'account-settings' || item.id === 'local-settings')
+        .map((item) => ({
+          ...item,
+          groupKey: 'workspace.navigation.settings' as const,
+        })),
+    ];
+    return [
+      ...visibleItems.filter((item) => item.id === 'home'),
+      ...adminEntries,
+      ...visibleItems.filter((item) =>
+        DEV_ONLY_NAVIGATION_ITEMS.some((entry) => entry.id === item.id),
+      ),
+    ];
+  }
+  if (activeRole !== 'ENGINEER') return visibleItems;
+  const sections = [
+    ['workspace.navigation.maintenance', ['engineer-repair-requests', 'engineer-ai']],
+    ['workspace.navigation.documents', ['my-records', 'local-backup']],
+    ['workspace.navigation.settings', ['account-settings', 'local-settings']],
+  ] as const;
+  return [
+    ...visibleItems.filter((item) => item.id === 'home'),
+    ...sections.flatMap(([groupKey, ids]) =>
+      ids.flatMap((id) => {
+        const item = visibleItems.find((entry) => entry.id === id);
+        if (!item) return [];
+        return [
+          {
+            ...item,
+            groupKey,
+            ...(id === 'engineer-repair-requests'
+              ? { labelKey: 'workspace.engineer.requests' as const }
+              : {}),
+          },
+        ];
+      }),
+    ),
+    ...visibleItems.filter((item) =>
+      DEV_ONLY_NAVIGATION_ITEMS.some((entry) => entry.id === item.id),
+    ),
+  ];
 }
 
 /**

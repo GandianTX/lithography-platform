@@ -6,7 +6,7 @@
 // - 冻结报告（canEdit=false）：导出按钮走「已保存版本」目标；
 // - 服务端拒绝时展示 userMessage，不伪造导出成功。
 
-import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { GraphQLIngressError } from '@/shared/graphql';
@@ -316,7 +316,58 @@ describe('MaintenanceReportEditorPage 返回入口（2026-11-21）', () => {
     cleanup();
   });
 
-  it('新建历史记录页头部入口为「我的历史记录」，点击进入任务 07「我的资料记录」列表', async () => {
+  it('新补档只有原厂家输入，默认填工程师补档且允许修改', async () => {
+    render(
+      <MaintenanceReportEditorPage
+        mode="HISTORICAL_CASE"
+        engineerName="李工"
+        submissionScope={{ accountId: 900123, organizationId: 4 }}
+      />,
+    );
+    const factory = await screen.findByRole('textbox', { name: '客户厂家' });
+    expect(factory).toHaveValue('工程师 900123 补档');
+    expect(screen.queryByText('补档来源')).toBeNull();
+    fireEvent.change(factory, { target: { value: '真实示例厂家' } });
+    fireEvent.click(screen.getByRole('button', { name: '查看预览' }));
+    const preview = within(await screen.findByRole('dialog'));
+    expect(preview.getByText('真实示例厂家')).toBeTruthy();
+    expect(preview.queryByText('工程师 900123 补档')).toBeNull();
+    expect(createDraftMock).not.toHaveBeenCalled();
+  });
+
+  it('已有非空厂家照常显示', async () => {
+    render(
+      <MaintenanceReportEditorPage
+        mode="HISTORICAL_CASE"
+        engineerName="李工"
+        reportId={960001}
+        submissionScope={{ accountId: 900123, organizationId: 4 }}
+      />,
+    );
+    expect(await screen.findByRole('textbox', { name: '客户厂家' })).toHaveValue('某封测厂');
+  });
+
+  it.each([
+    [true, '工程师 900123 补档'],
+    [false, ''],
+  ] as const)('已有空厂家仅在可编辑（%s）时载入默认值', async (canEdit, value) => {
+    fetchMyMaintenanceReportMock.mockResolvedValueOnce({
+      ...detailFixture,
+      canEdit,
+      report: { ...detailFixture.report, customerFactoryName: null },
+    });
+    render(
+      <MaintenanceReportEditorPage
+        mode="HISTORICAL_CASE"
+        engineerName="李工"
+        reportId={960001}
+        submissionScope={{ accountId: 900123, organizationId: 4 }}
+      />,
+    );
+    expect(await screen.findByRole('textbox', { name: '客户厂家' })).toHaveValue(value);
+  });
+
+  it('新建历史记录页头部入口为「我的历史记录」，点击进入「维护需求」列表', async () => {
     render(<MaintenanceReportEditorPage mode="HISTORICAL_CASE" engineerName="李工" />);
     await waitFor(() => {
       expect(screen.getByRole('button', { name: '我的历史记录' })).toBeTruthy();
@@ -324,13 +375,13 @@ describe('MaintenanceReportEditorPage 返回入口（2026-11-21）', () => {
 
     fireEvent.click(screen.getByRole('button', { name: '我的历史记录' }));
 
-    // 2026-11-22 入口整合：进入任务 07「我的资料记录」列表，不再进入旧任务 06 列表
-    expect(navigateMock).toHaveBeenCalledWith('/engineer/records');
+    // 进入合并后的「维护需求」列表，不再进入旧任务 06 列表
+    expect(navigateMock).toHaveBeenCalledWith('/engineer/repair-requests#historical-supplements');
     expect(navigateMock).not.toHaveBeenCalledWith('/engineer/maintenance-records');
     expect(navigateMock).not.toHaveBeenCalledWith('/engineer/maintenance-records/new');
   });
 
-  it('已有报告详情页头部入口仍为「返回列表」，进入任务 07「我的资料记录」列表', async () => {
+  it('已有报告详情页头部入口仍为「返回列表」，进入「维护需求」列表', async () => {
     render(
       <MaintenanceReportEditorPage mode="HISTORICAL_CASE" engineerName="李工" reportId={960001} />,
     );
@@ -340,7 +391,7 @@ describe('MaintenanceReportEditorPage 返回入口（2026-11-21）', () => {
 
     fireEvent.click(screen.getByRole('button', { name: '返回列表' }));
 
-    expect(navigateMock).toHaveBeenCalledWith('/engineer/records');
+    expect(navigateMock).toHaveBeenCalledWith('/engineer/repair-requests#historical-supplements');
   });
 });
 

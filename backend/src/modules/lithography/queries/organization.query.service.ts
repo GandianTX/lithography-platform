@@ -254,6 +254,10 @@ export class OrganizationQueryService {
       .skip((page - 1) * pageSize)
       .take(pageSize);
 
+    if (query.organizationId !== undefined) {
+      qb.andWhere('organization.id = :organizationId', { organizationId: query.organizationId });
+    }
+
     if (keyword) {
       qb.andWhere('organization.name LIKE :keyword', {
         keyword: `%${escapeLikePattern(keyword)}%`,
@@ -293,6 +297,10 @@ export class OrganizationQueryService {
       .addOrderBy('organization.id', 'ASC')
       .skip((page - 1) * pageSize)
       .take(pageSize);
+
+    if (query.organizationId !== undefined) {
+      qb.andWhere('organization.id = :organizationId', { organizationId: query.organizationId });
+    }
 
     if (keyword) {
       qb.andWhere(

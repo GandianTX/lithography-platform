@@ -1,11 +1,6 @@
 // src/pages/admin/index.tsx
 
-import {
-  AuditOutlined,
-  FileTextOutlined,
-  UnorderedListOutlined,
-  UserOutlined,
-} from '@ant-design/icons';
+import { FileTextOutlined, UserOutlined } from '@ant-design/icons';
 import { Button } from 'antd';
 import type { ReactNode } from 'react';
 import { useNavigate } from 'react-router';
@@ -41,33 +36,17 @@ const ADMIN_ENTRIES: AdminEntry[] = [
     actionKey: 'admin.users.action',
     descriptionKey: 'admin.users.description',
     icon: <UserOutlined />,
-    id: 'admin-users',
-    path: '/admin/users',
-    titleKey: 'admin.users.title',
+    id: 'admin-company-people',
+    path: '/admin/company-workspace/people',
+    titleKey: 'workspace.company.people',
   },
   {
     actionKey: 'admin.orders.action',
     descriptionKey: 'admin.orders.description',
     icon: <FileTextOutlined />,
-    id: 'admin-orders',
-    path: '/admin/orders',
-    titleKey: 'admin.orders.title',
-  },
-  {
-    actionKey: 'admin.documents.action',
-    descriptionKey: 'admin.documents.description',
-    icon: <UnorderedListOutlined />,
-    id: 'admin-document-database',
-    path: '/admin/document-database',
-    titleKey: 'admin.documents.title',
-  },
-  {
-    actionKey: 'admin.operationRecords.action',
-    descriptionKey: 'admin.operationRecords.description',
-    icon: <AuditOutlined />,
-    id: 'admin-operation-records',
-    path: '/admin/operation-records',
-    titleKey: 'admin.operationRecords.title',
+    id: 'admin-company-data',
+    path: '/admin/company-workspace/data',
+    titleKey: 'workspace.company.data',
   },
 ];
 

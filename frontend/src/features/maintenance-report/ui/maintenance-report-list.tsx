@@ -28,7 +28,7 @@ import { reportStatusLabelKey } from './report-status-label';
 
 const PAGE_SIZE = 20;
 
-export function MaintenanceReportList() {
+export function MaintenanceReportList({ embedded = false }: { embedded?: boolean } = {}) {
   const { t } = useI18n();
   const navigate = useNavigate();
   const [items, setItems] = useState<MaintenanceReportSummary[]>([]);
@@ -173,15 +173,17 @@ export function MaintenanceReportList() {
 
   return (
     <Space orientation="vertical" size="large" style={{ width: '100%' }}>
-      <PageHeader
-        title={t('maintenanceReport.historical.title')}
-        description={t('maintenanceReport.historical.subtitle')}
-        extra={
-          <Button type="primary" onClick={() => void navigate(`${MAINTENANCE_RECORDS_PATH}/new`)}>
-            {t('maintenanceReport.historical.new')}
-          </Button>
-        }
-      />
+      {!embedded && (
+        <PageHeader
+          title={t('maintenanceReport.historical.title')}
+          description={t('maintenanceReport.historical.subtitle')}
+          extra={
+            <Button type="primary" onClick={() => void navigate(`${MAINTENANCE_RECORDS_PATH}/new`)}>
+              {t('maintenanceReport.historical.new')}
+            </Button>
+          }
+        />
+      )}
       {exportError === null ? null : <Alert showIcon title={exportError} type="error" />}
       {error === null ? null : (
         <Alert

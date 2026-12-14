@@ -146,7 +146,7 @@ function createInitialQuery(pageSize: number): AdminUserListQuery {
   };
 }
 
-export function useAdminUserList(pageSize = 10) {
+export function useAdminUserList(pageSize = 10, organizationId?: number) {
   const [state, dispatch] = useReducer(adminUserListReducer, {
     lastTotal: 0,
     queryDomain: toAdminUserListQueryDomain(createInitialQuery(pageSize)),
@@ -168,7 +168,10 @@ export function useAdminUserList(pageSize = 10) {
       dispatch({ type: 'load-start', requestId, queryDomain });
 
       try {
-        const page = await fetchAdminUsers(query);
+        const page =
+          organizationId === undefined
+            ? await fetchAdminUsers(query)
+            : await fetchAdminUsers(query, organizationId);
 
         if (!cancelled) {
           dispatch({ type: 'load-ready', requestId, page, queryDomain });
@@ -191,7 +194,7 @@ export function useAdminUserList(pageSize = 10) {
     return () => {
       cancelled = true;
     };
-  }, [query]);
+  }, [organizationId, query]);
 
   /** 提交筛选变化（keyword / role / status）：回到第 1 页并重新加载 */
   const applyFilters = useCallback(

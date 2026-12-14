@@ -151,7 +151,11 @@ function createInitialQuery(pageSize: number): AdminCompanyListQuery {
   };
 }
 
-export function useAdminCompanyList(mode: AdminCompanyListMode, pageSize = 10) {
+export function useAdminCompanyList(
+  mode: AdminCompanyListMode,
+  pageSize = 10,
+  organizationId?: number,
+) {
   const [state, dispatch] = useReducer(adminCompanyListReducer, {
     lastTotal: 0,
     queryDomain: toAdminCompanyListQueryDomain(createInitialQuery(pageSize), mode),
@@ -173,7 +177,13 @@ export function useAdminCompanyList(mode: AdminCompanyListMode, pageSize = 10) {
 
       try {
         const page =
-          mode === 'full' ? await fetchAdminCompanies(query) : await fetchAdminCompanyNames(query);
+          mode === 'full'
+            ? organizationId === undefined
+              ? await fetchAdminCompanies(query)
+              : await fetchAdminCompanies(query, organizationId)
+            : organizationId === undefined
+              ? await fetchAdminCompanyNames(query)
+              : await fetchAdminCompanyNames(query, organizationId);
 
         if (!cancelled) {
           dispatch({ type: 'load-ready', requestId, page, queryDomain });
@@ -196,7 +206,7 @@ export function useAdminCompanyList(mode: AdminCompanyListMode, pageSize = 10) {
     return () => {
       cancelled = true;
     };
-  }, [mode, query]);
+  }, [mode, organizationId, query]);
 
   /** 提交筛选变化：回到第 1 页并重新加载 */
   const applyFilters = useCallback(

@@ -13,6 +13,7 @@ import { normalizeOrganizationKeyword } from './admin-organization.input.normali
 const ADMIN_ORGANIZATION_PAGE_SIZE_MAX = 50;
 
 export type ListAdminOrganizationNamesCommand = {
+  readonly organizationId?: number;
   readonly session: UsecaseSession;
   readonly keyword?: string | null;
   readonly pagination: PaginationParams;
@@ -39,6 +40,7 @@ export class ListAdminOrganizationNamesUsecase {
 
     const { page, pageSize } = resolvePagination(command.pagination);
     return this.organizationQueryService.searchOrganizationNameOptions({
+      ...(command.organizationId === undefined ? {} : { organizationId: command.organizationId }),
       keyword: normalizeOrganizationKeyword(command.keyword),
       pagination: { page, pageSize },
     });

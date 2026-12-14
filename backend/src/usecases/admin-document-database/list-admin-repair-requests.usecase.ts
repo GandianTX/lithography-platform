@@ -109,7 +109,7 @@ export class ListAdminRepairRequestsUsecase {
     const listPage = await this.adminRepairRequestQueryService.listAll({
       filter: queryFilter,
       pagination: { page, pageSize, withTotal: withTotal ?? false },
-      organizationId: organizationScope.organizationId,
+      organizationId: organizationScope.organizationId ?? filter?.organizationId ?? null,
     });
     const items = await enrichAdminRepairRequestListItems(this.accountQueryService, listPage.items);
     return { ...listPage, items };

@@ -65,9 +65,15 @@ function toPaginationProps(
   };
 }
 
-export function AdminEngineerApprovalPanel({ adminLevel }: { adminLevel: number | null }) {
+export function AdminEngineerApprovalPanel({
+  adminLevel,
+  organizationId,
+}: {
+  adminLevel: number | null;
+  organizationId?: number;
+}) {
   const { t } = useI18n();
-  const list = useAdminEngineerRegistrationList();
+  const list = useAdminEngineerRegistrationList(10, organizationId);
   const detail = useAdminEngineerRegistrationDetail();
   const commands = useAdminEngineerApprovalCommands();
   const dialogSession = useDialogSessionSeq<ApprovalDialogKey>();

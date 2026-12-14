@@ -419,12 +419,71 @@ body {
   white-space: nowrap;
 }
 
+.app-nav-group-toggle {
+  border: 0;
+  cursor: pointer;
+  text-align: start;
+  width: 100%;
+}
+
+.app-nav-group-children {
+  display: grid;
+  grid-template-rows: minmax(0, 0fr);
+  opacity: 0;
+  visibility: hidden;
+  transition:
+    grid-template-rows 220ms var(--kdm-ease),
+    opacity 160ms ease,
+    visibility 0s linear 220ms;
+}
+
+.app-nav-group-children[data-expanded='true'] {
+  grid-template-rows: minmax(0, 1fr);
+  opacity: 1;
+  visibility: visible;
+  transition-delay: 0s;
+}
+
+.app-nav-group-links {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  min-height: 0;
+  overflow: hidden;
+  padding-inline-start: 18px;
+}
+
+.app-nav-group-links > :first-child {
+  margin-block-start: 5px;
+}
+
+.app-nav-group-indicator {
+  transition: transform 220ms var(--kdm-ease);
+}
+
+.app-nav-group-toggle[aria-expanded='true'] .app-nav-group-indicator {
+  transform: rotate(90deg);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .app-nav-group-children,
+  .app-nav-group-indicator {
+    transition: none;
+  }
+}
+
 .app-nav-item .anticon,
 .app-nav-item .nav-icon {
   flex-shrink: 0;
   font-size: 1rem;
   height: 1rem;
   width: 1rem;
+}
+
+.app-nav-group-indicator .anticon {
+  font-size: 0.75rem;
+  height: 0.75rem;
+  width: 0.75rem;
 }
 
 .app-nav-item:hover {
@@ -451,6 +510,7 @@ body {
   padding: 9px 0;
 }
 
+.app-sidebar--collapsed .app-nav-group-children,
 .app-sidebar--collapsed .app-nav-item-label {
   display: none;
 }

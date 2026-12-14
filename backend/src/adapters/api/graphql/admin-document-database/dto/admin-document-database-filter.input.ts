@@ -18,6 +18,12 @@ const REPORT_TYPE_MAX_LENGTH = 100;
 
 @InputType({ description: '管理员维修申请列表筛选条件' })
 export class AdminRepairRequestFilterInput {
+  @Field(() => Int, { nullable: true, description: '一级管理员可选择的公司范围' })
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  organizationId?: number | null;
+
   @Field(() => String, { nullable: true, description: '申请编号模糊搜索' })
   @IsOptional()
   @IsString({ message: '申请编号搜索词必须是字符串' })

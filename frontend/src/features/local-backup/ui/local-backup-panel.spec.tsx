@@ -15,6 +15,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { GraphQLIngressError } from '@/shared/graphql';
 
 import type {
+  LocalBackupCleanupResult,
   LocalBackupRecord,
   LocalBackupSetting,
   LocalRestoreCapability,
@@ -297,6 +298,43 @@ describe('备份与恢复面板', () => {
     });
     // 上云与清理两个阶段按实际结果显示 PENDING，不显示为已成功。
     expect(screen.getAllByText('PENDING').length).toBeGreaterThanOrEqual(2);
+  });
+
+  it('包生成后刷新首页，清理仍在途也立即显示新包，清理回执后再刷新', async () => {
+    const newRecord = { ...RECORD, backupId: 'committed-backup', runId: 11 };
+    let finishCleanup!: (result: LocalBackupCleanupResult) => void;
+    adapters.cleanupLocalBackupPackages.mockImplementationOnce(
+      () =>
+        new Promise<LocalBackupCleanupResult>((resolve) => {
+          finishCleanup = resolve;
+        }),
+    );
+    render(<LocalBackupPanel canPrecheck={false} />);
+    await screen.findByRole('row', { name: new RegExp(RECORD.backupId) });
+
+    adapters.fetchLocalBackupRecords.mockResolvedValue({
+      items: [newRecord, RECORD],
+      total: 2,
+      page: 1,
+      pageSize: 20,
+    });
+    fireEvent.click(screen.getByRole('button', { name: '手动备份并清理本地备份包' }));
+
+    expect(await screen.findByRole('row', { name: /committed-backup/ })).toBeTruthy();
+    expect(adapters.fetchLocalBackupRecords).toHaveBeenCalledTimes(2);
+
+    finishCleanup({
+      mode: 'MANUAL',
+      organizationId: 4,
+      available: false,
+      reason: 'CLOUD_RECEIPT_MISSING',
+      targetCount: 0,
+      cleaned: 0,
+      retained: 0,
+      items: [],
+    });
+    await waitFor(() => expect(adapters.fetchLocalBackupRecords).toHaveBeenCalledTimes(3));
+    expect(adapters.fetchLocalBackupRecords).toHaveBeenLastCalledWith(1, 20);
   });
 
   it('没有完整云端回执时清理如实不可用，不谎报已清理', async () => {

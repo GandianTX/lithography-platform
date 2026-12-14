@@ -88,8 +88,8 @@ const DETAIL_ITEM_FIELDS = `
 `;
 
 const ADMIN_ENGINEER_REGISTRATION_LIST_QUERY = `
-  query AdminEngineerRegistrations($pagination: PaginationArgs!, $status: EngineerRegistrationApplicationStatus) {
-    adminEngineerRegistrations(pagination: $pagination, status: $status) {
+  query AdminEngineerRegistrations($organizationId: Int, $pagination: PaginationArgs!, $status: EngineerRegistrationApplicationStatus) {
+    adminEngineerRegistrations(organizationId: $organizationId, pagination: $pagination, status: $status) {
       items {${ITEM_FIELDS}}
       total
       page
@@ -195,13 +195,15 @@ function toPaginationVariables(
 
 export async function fetchAdminEngineerRegistrations(
   query: AdminEngineerRegistrationListQuery,
+  organizationId?: number,
 ): Promise<AdminEngineerRegistrationListPage> {
   const data = await executeGraphQL<
     AdminEngineerRegistrationListQueryData,
-    { pagination: OffsetPaginationVariables; status?: string }
+    { pagination: OffsetPaginationVariables; status?: string; organizationId?: number }
   >(ADMIN_ENGINEER_REGISTRATION_LIST_QUERY, {
     pagination: toPaginationVariables(query),
     ...(query.status ? { status: query.status } : {}),
+    ...(organizationId === undefined ? {} : { organizationId }),
   });
 
   return mapAdminEngineerRegistrationPageDtoToListPage(data.adminEngineerRegistrations);

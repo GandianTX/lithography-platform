@@ -98,6 +98,7 @@ export class AdminDocumentDatabaseResolver {
         // R6：GraphQL nullable 显式 null 在映射边界统一 `?? undefined` 规整，
         // 与省略等价；禁止 truthy 过滤（`false` 必须保留）。
         requestNo: filter?.requestNo ?? undefined,
+        organizationId: filter?.organizationId ?? undefined,
         customerKeyword: filter?.customerKeyword ?? undefined,
         equipmentModelId: filter?.equipmentModelId ?? undefined,
         errorCode: filter?.errorCode ?? undefined,

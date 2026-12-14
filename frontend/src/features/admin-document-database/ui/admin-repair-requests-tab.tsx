@@ -186,9 +186,11 @@ function AdminWorkOrderStatusCell({ record }: { record: AdminRepairRequestListIt
  * viewStateKey 用于从详情返回时尽量恢复筛选与分页。 */
 export function AdminRepairRequestsTab({
   onOpenDetail,
+  organizationId,
   viewStateKey,
 }: {
   onOpenDetail?: (requestId: number) => void;
+  organizationId?: number;
   viewStateKey?: string;
 } = {}) {
   const { t } = useI18n();
@@ -286,8 +288,12 @@ export function AdminRepairRequestsTab({
 
   const fetcher = useMemo(
     () => (page: number, pageSize: number) =>
-      fetchAdminRepairRequests(page, pageSize, effectiveFilter),
-    [effectiveFilter],
+      fetchAdminRepairRequests(
+        page,
+        pageSize,
+        organizationId === undefined ? effectiveFilter : { ...effectiveFilter, organizationId },
+      ),
+    [effectiveFilter, organizationId],
   );
 
   const { state, goToPage, reload } = useAdminDocumentList<AdminRepairRequestListItem>(

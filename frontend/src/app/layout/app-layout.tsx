@@ -8,6 +8,7 @@ import {
   ExperimentOutlined,
   MenuFoldOutlined,
   MenuUnfoldOutlined,
+  RightOutlined,
 } from '@ant-design/icons';
 import { Button, Segmented } from 'antd';
 import type { MouseEvent, ReactNode } from 'react';
@@ -56,6 +57,14 @@ const ROLE_LABEL_KEYS = {
   ENGINEER: 'layout.role.ENGINEER',
   SUPER_ADMIN: 'layout.role.SUPER_ADMIN',
 } as const satisfies Record<AuthSessionRole, string>;
+
+const NAV_GROUP_ICONS: Partial<Record<NonNullable<ResolvedNavigationItem['groupKey']>, ReactNode>> =
+  {
+    'workspace.navigation.maintenance': <NavListIcon />,
+    'workspace.navigation.documents': <NavBookOpenIcon />,
+    'workspace.navigation.company': <NavUserIcon />,
+    'workspace.navigation.settings': <NavSettingsIcon />,
+  };
 
 // 导航图标：按 id 映射，折叠态靠图标辨识目标（审查 P1-04 修复）。
 // 原型已对应的五个菜单用 gkj 描边 SVG（./nav-icons）；dev 专属入口仍用 AntD 图标
@@ -173,6 +182,14 @@ export function AppLayout({ children }: AppLayoutProps = {}) {
     () => resolveActiveNavigationPath(location.pathname, navigationItems),
     [location.pathname, navigationItems],
   );
+  const activeGroup = navigationItems.find((item) => item.path === activeNavigationPath)?.groupKey;
+  const groupedSidebar = navigationItems.some((item) => item.groupKey !== undefined);
+  const [dismissedGroupLocation, setDismissedGroupLocation] = useState<string | null>(null);
+  if (dismissedGroupLocation !== null && dismissedGroupLocation !== location.key) {
+    setDismissedGroupLocation(null);
+  }
+  const expandedGroup =
+    isNavCollapsed || dismissedGroupLocation === location.key ? undefined : activeGroup;
   const routeCandidates = useMemo(
     () => navigationItems.map((item) => toRouteCandidate(item)),
     [navigationItems],
@@ -308,7 +325,7 @@ export function AppLayout({ children }: AppLayoutProps = {}) {
       observer.disconnect();
       window.removeEventListener('resize', measureNavLabelOverflow);
     };
-  }, [navigationItems, fontScale, isNavCollapsed]);
+  }, [navigationItems, fontScale, isNavCollapsed, expandedGroup]);
 
   // 可操作卡片的指针高光跟随指针位置；伪元素不拦截交互，不克隆输入节点。
   useEffect(() => {
@@ -450,7 +467,10 @@ export function AppLayout({ children }: AppLayoutProps = {}) {
     }
 
     event.preventDefault();
+    runSidebarTransition(path);
+  }
 
+  function runSidebarTransition(path: string) {
     if (navLeaveTimerRef.current !== null) {
       window.clearTimeout(navLeaveTimerRef.current);
     }
@@ -502,6 +522,92 @@ export function AppLayout({ children }: AppLayoutProps = {}) {
         }, 1150);
       }, 80);
     }, 160);
+  }
+
+  function renderNavLabel(id: string, label: string) {
+    return (
+      <span
+        className="app-nav-item-label"
+        ref={(element) => {
+          if (element) navLabelElementsRef.current.set(id, element);
+          else navLabelElementsRef.current.delete(id);
+        }}
+        title={label}
+      >
+        <span className="app-nav-item-label-text">{label}</span>
+      </span>
+    );
+  }
+
+  function renderNavLink(item: ResolvedNavigationItem) {
+    const selected = item.path === activeNavigationPath;
+    return (
+      <Link
+        aria-current={selected ? 'page' : undefined}
+        aria-label={item.label}
+        className={`app-nav-item${selected ? ' app-nav-item--active' : ''}`}
+        key={item.id}
+        onClick={(event) => handleSidebarNavClick(event, item.path)}
+        title={item.description}
+        to={item.path}
+      >
+        <span aria-hidden="true">{NAV_ITEM_ICONS[item.id] ?? FALLBACK_NAV_ICON}</span>
+        {renderNavLabel(item.id, item.label)}
+      </Link>
+    );
+  }
+
+  function renderNavigationEntry(item: ResolvedNavigationItem, index: number) {
+    const group = item.groupKey;
+    if (!group) {
+      // Keep developer tools in the route catalog, not in grouped business sidebars.
+      return !groupedSidebar || item.id === 'home' ? renderNavLink(item) : null;
+    }
+    if (navigationItems[index - 1]?.groupKey === group) return null;
+    const label = t(group);
+    const expanded = group === expandedGroup;
+    const panelId = `side-nav-children-${item.id}`;
+    const groupIcon = NAV_GROUP_ICONS[group];
+    return (
+      <div className="app-nav-group" key={group}>
+        <button
+          aria-controls={panelId}
+          aria-expanded={expanded}
+          aria-label={label}
+          className={`app-nav-item app-nav-group-toggle${activeGroup === group && !expanded ? ' app-nav-item--active' : ''}`}
+          onClick={() => {
+            if (expanded) {
+              setDismissedGroupLocation(location.key);
+              return;
+            }
+            setDismissedGroupLocation(null);
+            if (isNavCollapsed) setIsNavCollapsed(false);
+            if (location.pathname !== item.path) runSidebarTransition(item.path);
+          }}
+          title={label}
+          type="button"
+        >
+          <span aria-hidden="true">{groupIcon ?? FALLBACK_NAV_ICON}</span>
+          {renderNavLabel(`group-${item.id}`, label)}
+          {isNavCollapsed ? null : (
+            <span aria-hidden="true" className="app-nav-group-indicator">
+              <RightOutlined />
+            </span>
+          )}
+        </button>
+        <div
+          aria-hidden={!expanded}
+          className="app-nav-group-children"
+          data-expanded={expanded}
+          id={panelId}
+          inert={!expanded}
+        >
+          <div className="app-nav-group-links">
+            {navigationItems.filter((entry) => entry.groupKey === group).map(renderNavLink)}
+          </div>
+        </div>
+      </div>
+    );
   }
 
   const workspaceClassName = isKnowledgeBasePage
@@ -570,35 +676,7 @@ export function AppLayout({ children }: AppLayoutProps = {}) {
         </div>
 
         <nav aria-label={t('layout.mainNav')} className="app-sidebar-nav">
-          {navigationItems.map((item) => (
-            <Link
-              key={item.id}
-              aria-current={item.path === activeNavigationPath ? 'page' : undefined}
-              className={`app-nav-item${
-                item.path === activeNavigationPath ? ' app-nav-item--active' : ''
-              }`}
-              onClick={(event) => handleSidebarNavClick(event, item.path)}
-              title={item.description}
-              to={item.path}
-            >
-              <span aria-hidden="true">{NAV_ITEM_ICONS[item.id] ?? FALLBACK_NAV_ICON}</span>
-              {/* U06/B02/B03：默认省略号；悬浮/键盘聚焦时以受控动画展示全文。
-                  title 始终是标签全文（不是描述），触屏长按也可查看完整名称。 */}
-              <span
-                className="app-nav-item-label"
-                ref={(element) => {
-                  if (element) {
-                    navLabelElementsRef.current.set(item.id, element);
-                  } else {
-                    navLabelElementsRef.current.delete(item.id);
-                  }
-                }}
-                title={item.label}
-              >
-                <span className="app-nav-item-label-text">{item.label}</span>
-              </span>
-            </Link>
-          ))}
+          {navigationItems.map(renderNavigationEntry)}
         </nav>
 
         {/* Demo 美化后基准：字号档位在左、语言在右，同处用户区上方一行（第二轮 R15） */}

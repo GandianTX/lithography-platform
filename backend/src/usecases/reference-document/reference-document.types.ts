@@ -50,6 +50,7 @@ export type ReferenceDocumentCaseEditablePatch = {
 };
 
 export type ListReferenceDocumentsCommand = {
+  organizationId?: number;
   session: UsecaseSession;
   pagination: PaginationParams;
   filter: {

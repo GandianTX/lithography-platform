@@ -135,9 +135,11 @@ function toPaginationProps(page: AdminCompanyListPage, t: Translate) {
 
 export function AdminCompanyManagementPanel({
   adminLevel,
+  organizationId,
   sampleSessionIdentity,
 }: {
   adminLevel: number | null;
+  organizationId?: number;
   /**
    * 提交归属用的会话身份采样（页面注入）。
    * feature 之间不允许互相依赖，因此不在这里直接 import auth-session。
@@ -146,7 +148,7 @@ export function AdminCompanyManagementPanel({
 }) {
   const { t } = useI18n();
   const mode = resolveAdminCompanyListMode(adminLevel);
-  const list = useAdminCompanyList(mode);
+  const list = useAdminCompanyList(mode, 10, organizationId);
   const commands = useAdminCompanyCommands(list.reload);
   const detail = useAdminCompanyDetail();
   const accountDetail = useAdminCompanyAdminAccountDetail();

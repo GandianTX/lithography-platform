@@ -259,6 +259,10 @@ export function isAuthSessionAdminPathAllowedAt(
     return role === 'SUPER_ADMIN' && scope !== 'NONE';
   }
 
+  if (isAuthSessionRolePathAllowed(pathname, '/admin/company-workspace')) {
+    return scope !== 'NONE';
+  }
+
   if (isAuthSessionRolePathAllowed(pathname, '/admin/document-database')) {
     return scope === 'GLOBAL';
   }

@@ -70,8 +70,8 @@ const REFERENCE_DOCUMENT_LIST_ITEM_FIELDS = `
 `;
 
 const REFERENCE_DOCUMENTS_QUERY = `
-  query ReferenceDocuments($pagination: PaginationArgs!, $filter: ReferenceDocumentFilterInput) {
-    referenceDocuments(pagination: $pagination, filter: $filter) {
+  query ReferenceDocuments($pagination: PaginationArgs!, $filter: ReferenceDocumentFilterInput, $organizationId: Int) {
+    referenceDocuments(pagination: $pagination, filter: $filter, organizationId: $organizationId) {
       items {
 ${REFERENCE_DOCUMENT_LIST_ITEM_FIELDS}
       }
@@ -531,6 +531,7 @@ type PaginationVariables = {
 };
 
 type ReferenceDocumentsVariables = PaginationVariables & {
+  organizationId?: number;
   /** 筛选变量（可空 InputType；无筛选时整体省略，字段级空值也省略，与 Mock「无筛选」口径一致） */
   filter?: {
     title?: string;
@@ -559,9 +560,11 @@ export async function fetchReferenceEquipmentModels(): Promise<
 export async function fetchReferenceDocuments(
   pagination: ReferenceDocumentListPagination,
   filter?: ReferenceDocumentListFilter,
+  organizationId?: number,
 ): Promise<ReferenceDocumentListPage> {
   const titleKeyword = filter?.titleKeyword?.trim();
   const variables: ReferenceDocumentsVariables = {
+    ...(organizationId === undefined ? {} : { organizationId }),
     pagination: {
       mode: 'OFFSET',
       page: pagination.page,

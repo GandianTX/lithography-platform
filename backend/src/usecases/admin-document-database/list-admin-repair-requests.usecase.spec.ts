@@ -109,6 +109,34 @@ describe('ListAdminRepairRequestsUsecase', () => {
     },
   );
 
+  it('一级选择公司时，在分页与计数查询前把所选公司传入读模型', async () => {
+    await usecase.execute({
+      session: createSuperAdminSession(),
+      filter: { organizationId: 700002 },
+      pagination: offsetPagination({ page: 2, pageSize: 5 }),
+    });
+
+    expect(adminRepairRequestQueryService.listAll).toHaveBeenCalledWith(
+      expect.objectContaining({
+        organizationId: 700002,
+        pagination: { page: 2, pageSize: 5, withTotal: true },
+      }),
+    );
+  });
+
+  it('二级传入其他公司也只能查询服务端确认的本公司', async () => {
+    jest.mocked(accountQueryService.findAdminLevelByAccountId).mockResolvedValue(2);
+    await usecase.execute({
+      session: createSuperAdminSession(),
+      filter: { organizationId: 700002 },
+      pagination: offsetPagination(),
+    });
+
+    expect(adminRepairRequestQueryService.listAll).toHaveBeenCalledWith(
+      expect.objectContaining({ organizationId: 700001 }),
+    );
+  });
+
   it('非 OFFSET 分页拒绝（管理员聚合仅支持 OFFSET）', async () => {
     const error = (await captureThrownError(
       usecase.execute({

@@ -16,17 +16,19 @@ import { PageHeader } from '@/shared/ui/page-header';
  * - 路由 /engineer/sync-conflicts 复用 protectedRouteLoader；数据范围由服务端按
  *   Session 裁决，前端不做公司过滤。
  */
-export function SyncConflictsPage() {
+export function SyncConflictsPage({ embedded = false }: { embedded?: boolean } = {}) {
   const { t } = useI18n();
   const [activeConflictId, setActiveConflictId] = useState<string | null>(null);
 
   return (
     <div className="page-stack">
-      <PageHeader
-        description={t('syncConflict.description')}
-        eyebrow={t('syncConflict.eyebrow')}
-        title={t('syncConflict.title')}
-      />
+      {!embedded && (
+        <PageHeader
+          description={t('syncConflict.description')}
+          eyebrow={t('syncConflict.eyebrow')}
+          title={t('syncConflict.title')}
+        />
+      )}
       <SyncConflictList onOpen={(conflictId: string) => setActiveConflictId(conflictId)} />
       <Drawer
         // 不开 `destroyOnClose`：抽屉内容本来��由 `activeConflictId === null` 条件控制，

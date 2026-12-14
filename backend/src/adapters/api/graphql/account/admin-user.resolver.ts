@@ -5,7 +5,7 @@ import { mapJwtToUsecaseSession, type UsecaseSession } from '@app-types/auth/ses
 import { JwtPayload } from '@app-types/jwt.types';
 import { ValidateInput } from '@adapters/api/graphql/common/validate-input.decorator';
 import { UseGuards } from '@nestjs/common';
-import { Args, Mutation, Query, Resolver } from '@nestjs/graphql';
+import { Args, Int, Mutation, Query, Resolver } from '@nestjs/graphql';
 import { mapGqlToCoreParams } from '@src/adapters/api/graphql/pagination.mapper';
 import { PaginationArgs } from '@src/adapters/api/graphql/pagination.args';
 import { AdminCreateUserInput } from '@src/adapters/api/graphql/account/dto/admin-create-user.input';
@@ -92,11 +92,13 @@ export class AdminUserResolver {
       description: '状态筛选（可筛选值域仅 ACTIVE / INACTIVE）',
     })
     status?: AccountStatus,
+    @Args('organizationId', { type: () => Int, nullable: true }) organizationId?: number,
   ): Promise<AdminUserListPageDTO> {
     const session: UsecaseSession = mapJwtToUsecaseSession(user);
     const page = await this.listAdminUsersUsecase.execute({
       session,
       pagination: mapGqlToCoreParams(pagination),
+      ...(organizationId == null ? {} : { organizationId }),
       keyword,
       role,
       status,
