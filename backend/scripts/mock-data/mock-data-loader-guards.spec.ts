@@ -100,15 +100,15 @@ describe('显式私有配置入口', () => {
     };
     process.env['DB_NAME'] = 'lithography_leftover_legacy';
     try {
-      const resolved = loadExplicitConfigEnv(envFile);
-      expect(resolved).toBe(path.resolve(envFile));
+      const resolved = loadExplicitConfigEnv(envFile, process.env);
+      expect(resolved.resolvedPath).toBe(path.resolve(envFile));
       expect(process.env['DB_NAME']).toBe('lithography_mock_round_dev');
       expect(process.env['DB_PORT']).toBe('33060');
       expect(process.env['DB_TIMEZONE']).toBe('+08:00');
 
       const broken = path.join(root, 'broken.env');
       fs.writeFileSync(broken, 'DB_HOST=127.0.0.1\n');
-      expect(() => loadExplicitConfigEnv(broken)).toThrow(/必需键/);
+      expect(() => loadExplicitConfigEnv(broken, process.env)).toThrow(/必需键/);
     } finally {
       for (const [key, value] of Object.entries(previous)) {
         if (value === undefined) {
@@ -141,7 +141,7 @@ describe('显式私有配置入口', () => {
     const previous = process.env['DB_PASS'];
     process.env['DB_PASS'] = legacyPass;
     try {
-      loadExplicitConfigEnv(envFile);
+      loadExplicitConfigEnv(envFile, process.env);
       expect(process.env['DB_PASS']).toBe('explicit-round-pass');
       expect(process.env['DB_PASS']).not.toBe(legacyPass);
     } finally {
@@ -175,7 +175,7 @@ describe('显式私有配置入口', () => {
     try {
       let thrown: Error | null = null;
       try {
-        loadExplicitConfigEnv(envFile);
+        loadExplicitConfigEnv(envFile, process.env);
       } catch (caught) {
         thrown = caught as Error;
       }

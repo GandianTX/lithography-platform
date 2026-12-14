@@ -109,10 +109,14 @@ function fail(message: string): never {
   throw new Error(message);
 }
 
-/** 与 seed-mock.getSeedEnv 同口径的进程环境读取（不打印值）。 */
-function readLoaderEnv(key: string): string | undefined {
+/** CLI 环境注入点；与 seed-mock.getSeedEnv 同口径，不打印值。 */
+function loaderEnvironment(): NodeJS.ProcessEnv {
   // eslint-disable-next-line local-architecture/no-runtime-config-outside-wiring
-  return process.env[key];
+  return process.env;
+}
+
+function readLoaderEnv(key: string): string | undefined {
+  return loaderEnvironment()[key];
 }
 
 function readCodeSha(explicit: string | null): string {
@@ -257,11 +261,14 @@ function createManagerExecutor(manager: EntityManager): MockDataExecutor {
 
 type PrecheckFlowResult = Awaited<ReturnType<typeof runMockDataPrecheckFlow>>;
 
-async function main(): Promise<void> {
-  const options = parseMockDataCliArgs(process.argv.slice(2));
+export async function runMockDataCli(argv: readonly string[]): Promise<void> {
+  const options = parseMockDataCliArgs(argv);
 
   // 1) 显式私有配置：未指定/不存在/必需键缺失 → 连接前拒绝；无任何回退。
-  const configEnvPath = loadExplicitConfigEnv(options.configEnv);
+  const { resolvedPath: configEnvPath, startupNodeEnv } = loadExplicitConfigEnv(
+    options.configEnv,
+    loaderEnvironment(),
+  );
   const configuredTimezone = readLoaderEnv('DB_TIMEZONE');
   if (!configuredTimezone) {
     fail('显式配置文件缺少 DB_TIMEZONE；时区同源核对要求显式指定');
@@ -322,7 +329,7 @@ async function main(): Promise<void> {
     // 4) 目标守卫 + 时区强制核对（任何归属读取之前；不一致即停止）。
     const assertTarget = async () => {
       const facts = await assertMockDataTarget(activeExecutor, {
-        nodeEnv: readLoaderEnv('NODE_ENV') ?? null,
+        nodeEnv: startupNodeEnv,
         expectedDatabase: options.expectDatabase,
         expectedServerUuid: options.expectServerUuid,
         mode: options.mode,
@@ -621,8 +628,10 @@ async function main(): Promise<void> {
   }
 }
 
-void main().catch((caught: unknown) => {
-  const message = caught instanceof Error ? caught.message : String(caught);
-  process.stderr.write(`❌ Mock Data 装载失败: ${message}\n`);
-  process.exitCode = 1;
-});
+if (require.main === module) {
+  void runMockDataCli(process.argv.slice(2)).catch((caught: unknown) => {
+    const message = caught instanceof Error ? caught.message : String(caught);
+    process.stderr.write(`❌ Mock Data 装载失败: ${message}\n`);
+    process.exitCode = 1;
+  });
+}
