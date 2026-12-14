@@ -23,7 +23,7 @@ const RESOURCE_TYPES: RecordPackageResourceType[] = [
  * 记录包导出对话框（任务 09 S3 补丁 P1：来源页导出入口）。
  *
  * - 目标目录必须是**本机绝对路径**（U盘挂载点或空目录），服务端复核后才落盘；
- * - **不要求用户手抄公司 ID**：省略公司时由服务端按可信 session 范围取本公司；
+ * - **不要求用户手抄公司 ID**：工作台可传所选公司；省略时由服务端按可信 session 范围取本公司；
  * - 记录标识由调用方（来源记录页）给出，服务端逐条复核归属与版本，
  *   前端隐藏入口不代替后端授权；
  * - 导出结果按**逐条结论**展示（单条失败不拖垮整包）。
@@ -39,6 +39,7 @@ export function RecordPackageExportDialog({
   resourceType,
   recordIds,
   entries,
+  organizationId,
   sessionKey,
   onClose,
 }: {
@@ -49,6 +50,8 @@ export function RecordPackageExportDialog({
   recordIds?: number[];
   /** 混合形态条目（逐条自带资源类型）；给出时优先于单一形态 */
   entries?: RecordPackageExportEntry[];
+  /** 来源工作台的公司选择只收窄请求范围，授权仍由服务端裁决。 */
+  organizationId?: number;
   /** 当前会话的账号标识：切账号时作废在途响应 */
   sessionKey?: number | null;
   onClose: () => void;
@@ -126,8 +129,10 @@ export function RecordPackageExportDialog({
             disabled={submitDisabled}
             loading={state.status === 'running'}
             onClick={() => {
+              const scope = organizationId === undefined ? {} : { organizationId };
               if (isMixed) {
                 void run({
+                  ...scope,
                   targetPath: targetPath.trim(),
                   // 混合形态下 resourceType 仅为契约占位，服务端以 entries 为准
                   resourceType: 'REPAIR_REQUEST',
@@ -137,6 +142,7 @@ export function RecordPackageExportDialog({
                 return;
               }
               void run({
+                ...scope,
                 targetPath: targetPath.trim(),
                 resourceType: selectedType,
                 recordIds: singleRecordIds,

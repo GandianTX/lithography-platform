@@ -14,7 +14,7 @@ export function MyRecordsWorkspace({ organizationId }: { organizationId?: number
   const { t } = useI18n();
   const { session } = useAuthSession();
   // 来源页导出入口（任务 09 S3 补丁 P1）：记录标识随行携带，用户不手抄记录 ID；
-  // 公司由服务端按可信 session 范围取，授权由后端逐条复核。
+  // 管理工作台传所选公司；独立入口省略时由服务端取可信本公司，记录授权仍逐条复核。
   const [exportRecordId, setExportRecordId] = useState<number | null>(null);
 
   return (
@@ -34,6 +34,7 @@ export function MyRecordsWorkspace({ organizationId }: { organizationId?: number
       <RecordPackageExportDialog
         onClose={() => setExportRecordId(null)}
         open={exportRecordId !== null}
+        organizationId={organizationId}
         recordIds={exportRecordId === null ? [] : [exportRecordId]}
         resourceType="MAINTENANCE_REPORT"
         sessionKey={session?.accountId ?? null}
