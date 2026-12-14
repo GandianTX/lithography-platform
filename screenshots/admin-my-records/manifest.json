@@ -1,0 +1,87 @@
+{
+  "baseline": "453f7d1050d687b284700067cc66780e01fa7ce8",
+  "candidate": "6c3dec6898636f89995cfb6dc2ec11f43ba95be6",
+  "evidence": "Same role/company and isolated synthetic data; before uses Documents tab because Personal Records tab did not exist. No production data.",
+  "images": [
+    {
+      "file": "before-level1-1440x900.png",
+      "sha256": "160926614f74cae6fd2717ab10070dd859eb556053ea649bae5fcb9ca73b5a5a",
+      "role": "level1",
+      "viewport": [
+        1440,
+        900
+      ],
+      "phase": "before"
+    },
+    {
+      "file": "before-level1-390x844.png",
+      "sha256": "0504f0ecd6ca6593bdaf552d7327818a0cd18664f4c69515b6a03f1bad2878fc",
+      "role": "level1",
+      "viewport": [
+        390,
+        844
+      ],
+      "phase": "before"
+    },
+    {
+      "file": "before-level2-1440x900.png",
+      "sha256": "ba521bb1ad1f02f18d6d754b6e62d2ddccab658f3ddede92a2b2ddbeca829bd3",
+      "role": "level2",
+      "viewport": [
+        1440,
+        900
+      ],
+      "phase": "before"
+    },
+    {
+      "file": "before-level2-390x844.png",
+      "sha256": "b9a4c111f87959667c1cc94b147d966ef69ae7be1f590303fb04b8c995df573f",
+      "role": "level2",
+      "viewport": [
+        390,
+        844
+      ],
+      "phase": "before"
+    },
+    {
+      "file": "after-level1-1440x900.png",
+      "sha256": "98f11767559628bcbccb3087eaee395cb062aa924b7bfe02cf697024456b6627",
+      "role": "level1",
+      "viewport": [
+        1440,
+        900
+      ],
+      "phase": "after"
+    },
+    {
+      "file": "after-level1-390x844.png",
+      "sha256": "f8902a72d6b674f24e7cb276ca2433101adc0b3268b7abf3e5c1dcfff5e758bf",
+      "role": "level1",
+      "viewport": [
+        390,
+        844
+      ],
+      "phase": "after"
+    },
+    {
+      "file": "after-level2-1440x900.png",
+      "sha256": "856f9e24771b726e5797098bde9ee2a62323a08a405b72331bddf610a118d413",
+      "role": "level2",
+      "viewport": [
+        1440,
+        900
+      ],
+      "phase": "after"
+    },
+    {
+      "file": "after-level2-390x844.png",
+      "sha256": "55a180b9680c9cbb3de6c0685fc61eec90cf7ecc0cd1ee33d20e797d88748c0d",
+      "role": "level2",
+      "viewport": [
+        390,
+        844
+      ],
+      "phase": "after"
+    }
+  ]
+}
