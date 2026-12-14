@@ -37,7 +37,7 @@ import {
 
 import type { AssistantRouteCandidate } from '@/entities/assistant-session';
 
-import { readPageOrigins } from '@/shared/navigation';
+import { PageNavigationProvider, usePageOrigins } from '@/shared/navigation';
 import { LanguageSwitch } from '@/shared/ui/language-switch';
 
 import { EngineerApprovalGate } from './engineer-approval-gate';
@@ -131,7 +131,28 @@ const LOGIN_PATH = '/login';
 // 覆盖 /register/customer、/register/engineer 等后续注册页。
 const REGISTER_PATH_PREFIX = '/register/';
 
-export function AppLayout({ children }: AppLayoutProps = {}) {
+export function AppLayout(props: AppLayoutProps = {}) {
+  const { session } = useAuthSession();
+  const scope =
+    session === null
+      ? 'anonymous'
+      : JSON.stringify([
+          session.accountId,
+          session.role,
+          session.restriction,
+          session.adminLevel,
+          session.adminOrganizationId,
+          session.engineerOrganizationId,
+          session.customerOrganizationId,
+        ]);
+  return (
+    <PageNavigationProvider key={scope} scope={scope}>
+      <AppLayoutContent {...props} />
+    </PageNavigationProvider>
+  );
+}
+
+function AppLayoutContent({ children }: AppLayoutProps) {
   const [isNavCollapsed, setIsNavCollapsed] = useState(false);
   const [isOverlayViewport, setIsOverlayViewport] = useState(() =>
     typeof window === 'undefined' ? false : window.matchMedia(OVERLAY_NAV_VIEWPORT_QUERY).matches,
@@ -179,14 +200,15 @@ export function AppLayout({ children }: AppLayoutProps = {}) {
     () => resolveNavigationItems(getNavigationItems(undefined, activeRole, adminScope), t),
     [activeRole, adminScope, t],
   );
+  const pageOrigins = usePageOrigins();
   const activeNavigationPath = useMemo(
     () =>
       resolveActiveNavigationPath(
         location.pathname,
         navigationItems,
-        readPageOrigins(location.state).map(({ path }) => path),
+        pageOrigins.map(({ path }) => path),
       ),
-    [location.pathname, location.state, navigationItems],
+    [location.pathname, navigationItems, pageOrigins],
   );
   const activeGroup = navigationItems.find((item) => item.path === activeNavigationPath)?.groupKey;
   const groupedSidebar = navigationItems.some((item) => item.groupKey !== undefined);

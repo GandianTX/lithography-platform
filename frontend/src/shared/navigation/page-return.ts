@@ -1,10 +1,17 @@
 // src/shared/navigation/page-return.ts
 
-import { useCallback, useMemo } from 'react';
+import { useCallback, useContext, useMemo } from 'react';
 import { useLocation, useNavigate } from 'react-router';
 
-type Entry = { path: string; key: string };
-type EntryState = { pageOrigins: Entry[]; resumeViewKey?: string };
+import {
+  type HistoryEntry,
+  PageNavigationContext,
+  pathOf,
+  readBrowserEntry,
+} from './page-navigation-context';
+
+type Entry = { path: string; key: string; history?: HistoryEntry };
+type EntryState = { pageOrigins: Entry[]; pageScope?: string; resumeViewKey?: string };
 const limit = 6;
 
 function isLocalPagePath(path: string): boolean {
@@ -19,14 +26,11 @@ function isLocalPagePath(path: string): boolean {
   );
 }
 
-function pathOf(location: { pathname: string; search: string; hash: string }) {
-  return location.pathname + location.search + location.hash;
-}
-
-export function readPageOrigins(state: unknown): Entry[] {
+export function readPageOrigins(state: unknown, scope?: string): Entry[] {
   if (
     typeof state !== 'object' ||
     state === null ||
+    (scope !== undefined && (!('pageScope' in state) || state.pageScope !== scope)) ||
     !('pageOrigins' in state) ||
     !Array.isArray(state.pageOrigins)
   )
@@ -43,43 +47,89 @@ export function readPageOrigins(state: unknown): Entry[] {
     );
 }
 
+export function usePageOrigins(): Entry[] {
+  const { state } = useLocation();
+  const scope = useContext(PageNavigationContext)?.scope;
+  return useMemo(() => readPageOrigins(state, scope), [scope, state]);
+}
+
 export function usePageEntryState(anchor?: string): EntryState {
   const location = useLocation();
-  return useMemo(
-    () => ({
+  const memory = useContext(PageNavigationContext);
+  const origins = usePageOrigins();
+  return useMemo(() => {
+    const history = memory === null ? null : readBrowserEntry(location);
+    return {
+      pageScope: memory?.scope,
       pageOrigins: [
         {
           path: anchor ? location.pathname + location.search + anchor : pathOf(location),
-          key: viewKey(location),
+          key: viewKey(location, memory?.scope),
+          ...(history === null ? {} : { history }),
         },
-        ...readPageOrigins(location.state),
+        ...origins,
       ].slice(0, limit),
-    }),
-    [anchor, location],
-  );
+    };
+  }, [anchor, location, memory, origins]);
 }
 
 // When changing the target within the same detail page, keep the original entry.
 export function usePageOriginState(): EntryState {
-  const { state } = useLocation();
-  return useMemo(() => ({ pageOrigins: readPageOrigins(state) }), [state]);
+  const origins = usePageOrigins();
+  const scope = useContext(PageNavigationContext)?.scope;
+  return useMemo(() => ({ pageOrigins: origins, pageScope: scope }), [origins, scope]);
+}
+
+export function useCancelPendingPageReturn() {
+  const memory = useContext(PageNavigationContext);
+  return useCallback(() => memory?.setPendingReturn(null), [memory]);
 }
 
 export function usePageReturn(fallback: string, label: string) {
   const location = useLocation();
   const navigate = useNavigate();
-  const origins = readPageOrigins(location.state);
+  const memory = useContext(PageNavigationContext);
+  const origins = usePageOrigins();
   const index = origins.findIndex(({ path }) => path !== pathOf(location));
   const origin = origins[index];
   return {
     label,
     onClick: () => {
+      memory?.setPendingReturn(null);
       if (!origin) {
         void navigate(fallback, { replace: true });
         return;
       }
+
+      const current = memory === null ? null : readBrowserEntry(location);
+      const source = origin.history;
+      const known = source === undefined ? undefined : memory?.getKnownEntry(source.index);
+      if (
+        memory !== null &&
+        current !== null &&
+        source !== undefined &&
+        known !== undefined &&
+        current.index > source.index &&
+        known.key === source.key &&
+        known.path === source.path
+      ) {
+        if (origin.path !== source.path) {
+          memory.setPendingReturn({
+            fromKey: current.key,
+            target: known,
+            path: origin.path,
+            viewKey: origin.key,
+          });
+        }
+        void navigate(source.index - current.index);
+        return;
+      }
+
+      // The source URL is local and identity-scoped, but its position is not verifiable after
+      // reload or a direct entry. Navigate explicitly, never gamble on a history offset.
       const state: EntryState = {
         pageOrigins: origins.slice(index + 1),
+        pageScope: memory?.scope,
         resumeViewKey: origin.key,
       };
       void navigate(origin.path, { replace: true, state });
@@ -87,11 +137,12 @@ export function usePageReturn(fallback: string, label: string) {
   };
 }
 
-function viewKey(location: { key: string; state: unknown }) {
+function viewKey(location: { key: string; state: unknown }, scope?: string) {
   const state = location.state;
   return state &&
     typeof state === 'object' &&
     'resumeViewKey' in state &&
+    (scope === undefined || ('pageScope' in state && state.pageScope === scope)) &&
     typeof state.resumeViewKey === 'string'
     ? state.resumeViewKey
     : location.key;
@@ -99,17 +150,19 @@ function viewKey(location: { key: string; state: unknown }) {
 
 // Keep only view controls (filters and page), never response data. Snapshots are
 // per history entry, so switching unrelated menus or opening a new entry does not reuse them.
-const views = new Map<string, unknown>();
 export function usePageViewMemory<T>(scope: string) {
   const location = useLocation();
-  const key = `${scope}:${viewKey(location)}`;
+  const memory = useContext(PageNavigationContext);
+  const views = memory?.views;
+  const key = `${scope}:${viewKey(location, memory?.scope)}`;
   const save = useCallback(
     (snapshot: T) => {
+      if (!views) return;
       views.delete(key);
       views.set(key, snapshot);
       if (views.size > 80) views.delete(views.keys().next().value as string);
     },
-    [key],
+    [key, views],
   );
-  return { snapshot: views.get(key) as T | undefined, save };
+  return { snapshot: views?.get(key) as T | undefined, save };
 }

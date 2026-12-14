@@ -15,7 +15,7 @@ import { useBlocker, useNavigate } from 'react-router';
 
 import { isGraphQLIngressError, readGraphQLErrorDetail } from '@/shared/graphql';
 import { useI18n } from '@/shared/i18n';
-import { usePageOriginState, usePageReturn } from '@/shared/navigation';
+import { useCancelPendingPageReturn, usePageOriginState, usePageReturn } from '@/shared/navigation';
 import { PageHeader } from '@/shared/ui/page-header';
 
 import {
@@ -370,6 +370,7 @@ function EditorBody({
     };
   }, []);
 
+  const cancelPendingPageReturn = useCancelPendingPageReturn();
   const isDirty = session.dirty;
   const blocker = useBlocker(
     useCallback(
@@ -858,6 +859,7 @@ function EditorBody({
         open={blocker.state === 'blocked'}
         title={t('maintenanceReport.leaveConfirmTitle')}
         onCancel={() => {
+          cancelPendingPageReturn();
           if (blocker.state === 'blocked') blocker.reset();
         }}
         onOk={() => {

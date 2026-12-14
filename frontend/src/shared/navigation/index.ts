@@ -25,9 +25,12 @@ export function sanitizeRedirectTarget(
   }
 }
 
+export { PageNavigationProvider } from './page-navigation-provider';
 export {
   readPageOrigins,
+  useCancelPendingPageReturn,
   usePageEntryState,
+  usePageOrigins,
   usePageOriginState,
   usePageReturn,
   usePageViewMemory,
