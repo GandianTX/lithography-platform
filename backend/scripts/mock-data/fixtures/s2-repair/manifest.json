@@ -1,0 +1,44 @@
+{
+  "datasetVersion": "mock-repair-workbench-v1",
+  "assets": [
+    {
+      "requestNo": "MOCK-RR-S2-XC-01",
+      "kind": "REPAIR_REQUEST",
+      "login": "mock_xc_cust01",
+      "company": "XC",
+      "fileId": "a767793d-7f11-52de-968d-261627d626eb",
+      "contextId": "f54bf02d-a4e4-55fd-a31d-57ff40d74d12",
+      "reference": "e7a9807515b5f4702647b5ef63be3b80.txt",
+      "filename": "mock-rr-s2-xc-01-repair_request.txt",
+      "mime": "text/plain",
+      "byteSize": 166,
+      "sha256": "5cd914972146345985e186fc6287f1dd8603e3aedc07f3da6d970c0b4f0b04a8"
+    },
+    {
+      "requestNo": "MOCK-RR-S2-XC-YG-01",
+      "kind": "REPAIR_REQUEST",
+      "login": "mock_xc_cust02",
+      "company": "XC",
+      "fileId": "31474cf8-2d10-5920-a043-ad136b71a9eb",
+      "contextId": "ff9af4c3-3920-5923-beab-f572a1a3d471",
+      "reference": "8162a4e578652a357153823695b1d2fb.txt",
+      "filename": "mock-rr-s2-xc-yg-01-repair_request.txt",
+      "mime": "text/plain",
+      "byteSize": 169,
+      "sha256": "709f20b55eafbc394c388c2668b94f79db4f3397fd77bcffa388badba8576c93"
+    },
+    {
+      "requestNo": "MOCK-RR-S2-XC-YG-01",
+      "kind": "REPAIR_PROCESS",
+      "login": "mock_yg_eng02",
+      "company": "YG",
+      "fileId": "598271e9-685c-5257-a5bc-0f9161406752",
+      "contextId": "834419d5-47ec-50c8-89e6-1e557c69271c",
+      "reference": "8b50250db26a4b4d20bbaabf399f0ebc.txt",
+      "filename": "mock-rr-s2-xc-yg-01-repair_process.txt",
+      "mime": "text/plain",
+      "byteSize": 192,
+      "sha256": "27ea740531438a657a0a16af53b4b69baa64d4b72895f0c8222ff60b265d6821"
+    }
+  ]
+}
