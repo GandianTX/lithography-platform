@@ -54,10 +54,16 @@ export type LocalRestoreRecordWriteRequest = {
    * （否则中途失败会留下"部分表已替换、部分表还是旧值"的自相矛盾状态）。
    */
   tables: readonly LocalRestoreRecordTablePayload[];
+  originals?: readonly LocalRestoreOriginalFact[];
 };
 
 export type LocalRestoreRecordWriteOutcome = {
   status: 'WRITTEN' | 'SKIPPED' | 'FAILED';
+  /** Only set when the writer can prove it has not issued any business DML. */
+  rejectedBeforeWrite?: true;
+  /** Sources proved to be live dependencies, not writes. Recheck them after ordinary file publication. */
+  retainedOriginals?: { readonly sources: readonly string[]; verify(): Promise<void> };
+
   /** 实际写入行数 */
   written: number;
   /** 逐表写入行数 */

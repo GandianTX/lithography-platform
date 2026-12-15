@@ -13,179 +13,47 @@
  */
 
 import { createHash } from 'node:crypto';
-import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+} from 'node:fs';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-import { asPinoLogger, createTestPinoLogger } from '../../../test/utils/test-pino-logger';
-import { createTypeOrmPersistenceTransactionContext } from '@src/infrastructure/database/transaction/typeorm-persistence-transaction-context';
+import { ConfigService } from '@nestjs/config';
+import { LocalReferenceDocumentStorage } from '@src/infrastructure/file-storage/local-reference-document-storage';
+import { LocalStoredFileStorage } from '@src/infrastructure/file-storage/local-stored-file-storage';
 
-import { LocalRestoreRecordWriterService } from './local-restore-record.writer';
+import { BACKUP_RESTORE_TABLE_ORDER } from '@core/local-runtime/policy/protected-backup.policy';
 
-type RepoStub = {
-  /** 实体类型标识：写入实现用它向**事务 manager** 取仓储（注入仓储只是兜底） */
-  target: string;
-  createQueryBuilder: jest.Mock;
-  insert: jest.Mock;
-  update: jest.Mock;
-  save: jest.Mock;
-  create: jest.Mock;
-};
-
-function repoStub(target = 'entity'): RepoStub {
-  return {
-    target,
-    createQueryBuilder: jest.fn((): Record<string, unknown> => {
-      const builder: Record<string, unknown> = {
-        where: jest.fn(() => builder),
-        orderBy: jest.fn(() => builder),
-        limit: jest.fn(() => builder),
-        getCount: jest.fn().mockResolvedValue(0),
-        getRawOne: jest.fn().mockResolvedValue(null),
-        getMany: jest.fn().mockResolvedValue([]),
-        getRawMany: jest.fn().mockResolvedValue([]),
-        select: jest.fn(() => builder),
-        addSelect: jest.fn(() => builder),
-        delete: jest.fn(() => ({ execute: jest.fn().mockResolvedValue({ affected: 0 }) })),
-        // 打断循环外键用的 UPDATE 链（update → set → where → execute）
-        update: jest.fn(() => builder),
-        set: jest.fn(() => builder),
-        execute: jest.fn().mockResolvedValue({ affected: 0 }),
-      };
-      return builder;
-    }),
-    insert: jest.fn().mockResolvedValue({ identifiers: [] }),
-    update: jest.fn().mockResolvedValue({ affected: 1 }),
-    save: jest.fn().mockResolvedValue({}),
-    create: jest.fn((row: Record<string, unknown>) => row),
-  };
-}
-
-/**
- * 恢复写入覆盖的表（按外键顺序，与 core 的 `BACKUP_RESTORE_TABLE_ORDER` 同源）。
- *
- * 2026-11-23 新计划第 03 项：外键闭包补齐 12 张表（G21）
- * ——缺任何一张，清空父行时都会被范围外的残留子行挡住（真实库外键失败）。
- */
-const TABLE_NAMES = [
-  'stored_file',
-  'repair_request_intake',
-  'repair_request',
-  'repair_request_revision',
-  'intake_analysis_attempt',
-  'maintenance_report',
-  'maintenance_report_version',
-  'maintenance_report_attachment',
-  'maintenance_report_version_attachment',
-  'maintenance_report_alarm',
-  'maintenance_report_step',
-  'maintenance_report_fault',
-  'maintenance_report_review',
-  'reference_document',
-  'reference_document_revision',
-  'reference_document_case_detail',
-  'ai_conversation',
-  'ai_message',
-  'ai_message_analysis',
-  'ai_report',
-  'engineer_response',
-  'repair_process_entry',
-  'repair_request_diagnostic_step',
-  'repair_request_fault_panel',
-  'local_upload_task',
-] as const;
+import {
+  buildWriter,
+  S1_A,
+  S1_B,
+  s1CrossCompanyRows,
+  s1Payload,
+  s1ScopeStore,
+} from '../../../test/utils/issue58-restore.fixture';
 
 const INSTALLATION_ID = 'f5e4007d-e354-11f1-897b-345a604caa06';
-
-function buildRepositories() {
-  const repos = Object.fromEntries(TABLE_NAMES.map((table) => [table, repoStub(table)])) as Record<
-    (typeof TABLE_NAMES)[number],
-    RepoStub
-  >;
-  return repos;
-}
-
-function buildWriter(
-  options: {
-    repositories?: ReturnType<typeof buildRepositories>;
-    transactionRunner?: unknown;
-    fileStorage?: unknown;
-  } = {},
-) {
-  const repositories = options.repositories ?? buildRepositories();
-  // 事务上下文必须绑定到**真实可解析的 manager**：写入实现按上下文取事务内仓储，
-  // 这里用假 manager 把实体标识映射回同一批仓储桩（并记录取用次数，供断言"同一 manager"）。
-  const repositoryByTarget = new Map<string, RepoStub>(
-    Object.values(repositories).map((repo) => [repo.target, repo]),
-  );
-  const manager = {
-    getRepository: jest.fn((target: unknown) => repositoryByTarget.get(String(target))),
-  };
-  // `null` 是"端口缺席"的显式取值（不可用 `??`：null 会被当成未提供）
-  const transactionRunner =
-    options.transactionRunner === undefined
-      ? ({
-          run: jest.fn((fn: (ctx: unknown) => Promise<unknown>) =>
-            fn(createTypeOrmPersistenceTransactionContext(manager as never)),
-          ),
-        } as never)
-      : options.transactionRunner;
-  const fileStorage: unknown = options.fileStorage ?? {
-    save: jest.fn().mockResolvedValue('new-ref.bin'),
-    open: jest.fn(() => {
-      throw new Error('本机没有该引用');
-    }),
-    delete: jest.fn().mockResolvedValue(undefined),
-    verifyIntegrity: jest.fn().mockResolvedValue(false),
-  };
-
-  const service = new LocalRestoreRecordWriterService(
-    repositories.repair_request as never,
-    repositories.repair_request_revision as never,
-    repositories.maintenance_report as never,
-    repositories.maintenance_report_version as never,
-    repositories.maintenance_report_attachment as never,
-    repositories.maintenance_report_version_attachment as never,
-    repositories.maintenance_report_alarm as never,
-    repositories.maintenance_report_step as never,
-    repositories.maintenance_report_fault as never,
-    repositories.reference_document as never,
-    repositories.reference_document_revision as never,
-    repositories.stored_file as never,
-    repositories.local_upload_task as never,
-    repositories.repair_request_intake as never,
-    repositories.intake_analysis_attempt as never,
-    repositories.repair_process_entry as never,
-    repositories.repair_request_diagnostic_step as never,
-    repositories.repair_request_fault_panel as never,
-    repositories.maintenance_report_review as never,
-    repositories.reference_document_case_detail as never,
-    repositories.ai_conversation as never,
-    repositories.ai_message as never,
-    repositories.ai_message_analysis as never,
-    repositories.ai_report as never,
-    repositories.engineer_response as never,
-    fileStorage as never,
-    transactionRunner as never,
-    asPinoLogger(createTestPinoLogger()),
-  );
-  return {
-    service,
-    repositories,
-    transactionRunner: transactionRunner as { run: jest.Mock },
-    fileStorage,
-    manager,
-  };
-}
 
 /** 一份"父表齐全、子表齐全"的最小载荷（外键闭包全覆盖） */
 function fullPayloadTables() {
   return [
-    { table: 'stored_file' as const, rows: [{ fileId: 'f-1' }] },
-    { table: 'repair_request_intake' as const, rows: [{ id: 50, serviceOrganizationId: 4 }] },
-    { table: 'repair_request' as const, rows: [{ id: 1 }] },
+    { table: 'stored_file' as const, rows: [{ fileId: 'f-1', ownerOrganizationId: 4 }] },
+    {
+      table: 'repair_request_intake' as const,
+      rows: [{ id: 50, serviceOrganizationId: 4, convertedRequestId: null }],
+    },
+    { table: 'repair_request' as const, rows: [{ id: 1, ownerOrganizationId: 4, intakeId: null }] },
     { table: 'repair_request_revision' as const, rows: [{ id: 10, requestId: 1 }] },
     { table: 'intake_analysis_attempt' as const, rows: [{ id: 51, intakeId: 50 }] },
-    { table: 'maintenance_report' as const, rows: [{ id: 2 }] },
+    { table: 'maintenance_report' as const, rows: [{ id: 2, ownerOrganizationId: 4 }] },
     { table: 'maintenance_report_alarm' as const, rows: [{ id: 20, reportId: 2 }] },
     { table: 'maintenance_report_step' as const, rows: [{ id: 21, reportId: 2 }] },
     { table: 'maintenance_report_fault' as const, rows: [{ id: 22, reportId: 2 }] },
@@ -196,7 +64,7 @@ function fullPayloadTables() {
       rows: [{ versionId: 23, attachmentId: 24, reportId: 2 }],
     },
     { table: 'maintenance_report_review' as const, rows: [{ id: 25, versionId: 23 }] },
-    { table: 'reference_document' as const, rows: [{ id: 3 }] },
+    { table: 'reference_document' as const, rows: [{ id: 3, ownerOrganizationId: 4 }] },
     { table: 'reference_document_revision' as const, rows: [{ id: 30, documentId: 3 }] },
     { table: 'reference_document_case_detail' as const, rows: [{ documentId: 3 }] },
     { table: 'ai_conversation' as const, rows: [{ id: 60, requestId: 1 }] },
@@ -207,7 +75,10 @@ function fullPayloadTables() {
     { table: 'repair_process_entry' as const, rows: [{ id: 64, requestId: 1 }] },
     { table: 'repair_request_diagnostic_step' as const, rows: [{ id: 65, requestId: 1 }] },
     { table: 'repair_request_fault_panel' as const, rows: [{ id: 66, requestId: 1 }] },
-    { table: 'local_upload_task' as const, rows: [{ id: 40 }] },
+    {
+      table: 'local_upload_task' as const,
+      rows: [{ id: 40, organizationId: 4, installationId: INSTALLATION_ID }],
+    },
   ];
 }
 
@@ -313,21 +184,34 @@ describe('恢复写入实现（S2-2／S2-3）', () => {
   it('清空按逆外键顺序（先子后父），避免外键悬空', async () => {
     const { service, repositories } = buildWriter();
     const deleteOrder: string[] = [];
+    const tableRows = new Map<string, Record<string, unknown>[]>(
+      fullPayloadTables().map((entry) => [entry.table, entry.rows]),
+    );
     for (const [table, repo] of Object.entries(repositories)) {
       repo.createQueryBuilder.mockImplementation((): Record<string, unknown> => {
+        let selected: Record<string, unknown>[] = [];
         const builder: Record<string, unknown> = {
-          where: jest.fn(() => builder),
+          withDeleted: jest.fn(() => builder),
+          setLock: jest.fn(() => builder),
+          where: jest.fn((sql: string) => {
+            selected = sql.startsWith('(t.service_organization_id')
+              ? []
+              : (tableRows.get(table) ?? []);
+            return builder;
+          }),
           update: jest.fn(() => builder),
           set: jest.fn(() => builder),
           select: jest.fn(() => builder),
           addSelect: jest.fn(() => builder),
           getRawMany: jest.fn().mockResolvedValue([]),
-          getMany: jest.fn().mockResolvedValue([]),
+          getMany: jest.fn(() => Promise.resolve(selected)),
           execute: jest.fn().mockResolvedValue({ affected: 0 }),
           delete: jest.fn(() => ({
-            execute: jest.fn(() => {
-              deleteOrder.push(table);
-              return { affected: 0 };
+            whereInIds: () => ({
+              execute: jest.fn(() => {
+                deleteOrder.push(table);
+                return { affected: 0 };
+              }),
             }),
           })),
         };
@@ -414,6 +298,8 @@ describe('恢复写入实现（S2-2／S2-3）', () => {
     repositories.maintenance_report_version.createQueryBuilder.mockImplementation(
       (): Record<string, unknown> => {
         const builder: Record<string, unknown> = {
+          withDeleted: jest.fn(() => builder),
+          setLock: jest.fn(() => builder),
           where: jest.fn((sql: string) => {
             whereCalls.push(sql);
             return builder;
@@ -470,6 +356,8 @@ describe('恢复写入实现（S2-2／S2-3）', () => {
       repositories.local_upload_task.createQueryBuilder.mockImplementation(
         (): Record<string, unknown> => {
           const builder: Record<string, unknown> = {
+            withDeleted: jest.fn(() => builder),
+            setLock: jest.fn(() => builder),
             where: jest.fn((sql: string) => {
               whereCalls.push(sql);
               return builder;
@@ -503,6 +391,8 @@ describe('恢复写入实现（S2-2／S2-3）', () => {
       repositories.maintenance_report_review.createQueryBuilder.mockImplementation(
         (): Record<string, unknown> => {
           const builder: Record<string, unknown> = {
+            withDeleted: jest.fn(() => builder),
+            setLock: jest.fn(() => builder),
             where: jest.fn((sql: string) => {
               whereCalls.push(sql);
               return builder;
@@ -547,7 +437,9 @@ describe('恢复写入实现（S2-2／S2-3）', () => {
         tables: fullPayloadTables().map((entry) =>
           entry.table === 'repair_request_intake'
             ? { table: entry.table, rows: [{ id: 50, convertedRequestId: 1 }] }
-            : entry,
+            : entry.table === 'repair_request'
+              ? { table: entry.table, rows: [{ id: 1, intakeId: 50, ownerOrganizationId: 4 }] }
+              : entry,
         ),
       });
 
@@ -574,17 +466,29 @@ describe('恢复写入实现（S2-2／S2-3）', () => {
       repositories.repair_request.createQueryBuilder.mockImplementation(
         (): Record<string, unknown> => {
           const builder: Record<string, unknown> = {
+            withDeleted: jest.fn(() => builder),
+            setLock: jest.fn(() => builder),
             where: jest.fn(() => builder),
             select: jest.fn(() => builder),
             addSelect: jest.fn(() => builder),
             orderBy: jest.fn(() => builder),
-            delete: jest.fn(() => ({ execute: jest.fn().mockResolvedValue({ affected: 0 }) })),
+            delete: jest.fn(() => ({
+              whereInIds: () => ({ execute: jest.fn().mockResolvedValue({ affected: 0 }) }),
+            })),
             getMany: jest.fn().mockResolvedValue([
               {
-                id: 3,
+                id: 1,
+                ownerOrganizationId: 4,
+                intakeId: null,
                 deletedAt: new Date('2026-11-23T10:00:00.000Z'),
                 deprecated: true,
                 isAccepted: false,
+              },
+              {
+                id: 3,
+                ownerOrganizationId: 4,
+                intakeId: null,
+                deletedAt: new Date('2026-11-23T10:00:00.000Z'),
               },
             ]),
           };
@@ -601,13 +505,15 @@ describe('恢复写入实现（S2-2／S2-3）', () => {
 
       expect(outcome.status).toBe('WRITTEN');
       // 写回后必须按**整行事实**还原（删除标记不被旧包清空）
+      expect(repositories.repair_request.save).toHaveBeenCalledTimes(1);
       expect(repositories.repair_request.save).toHaveBeenCalledWith(
-        expect.objectContaining({ id: 3, deletedAt: new Date('2026-11-23T10:00:00.000Z') }),
+        expect.objectContaining({ id: 1, deletedAt: new Date('2026-11-23T10:00:00.000Z') }),
       );
     });
 
     it('抑制事实采集**先于**打断循环外键（否则原稿删除事实与"原稿→工单"关联都会丢）', async () => {
-      const { service, repositories } = buildWriter();
+      const { repositories } = s1ScopeStore(s1CrossCompanyRows());
+      const { service } = buildWriter({ repositories });
       // 记录顺序：采集（getMany）必须早于打断循环外键（update）
       const order: string[] = [];
       const baseCreateQueryBuilder = repositories.repair_request_intake.createQueryBuilder;
@@ -626,10 +532,13 @@ describe('恢复写入实现（S2-2／S2-3）', () => {
       }) as never;
 
       const outcome = await service.write({
-        organizationId: 4,
+        organizationId: S1_A,
         installationId: INSTALLATION_ID,
         restoreId: 'restore-1',
-        tables: fullPayloadTables(),
+        tables: BACKUP_RESTORE_TABLE_ORDER.map((table) => ({
+          table,
+          rows: s1Payload(s1CrossCompanyRows())[table] ?? [],
+        })),
       });
 
       expect(outcome.status).toBe('WRITTEN');
@@ -937,5 +846,273 @@ describe('恢复写入实现（S2-2／S2-3）', () => {
       // 复用的字节属于恢复前的原有数据 ⇒ 任何情况下都不许删
       expect(remove).not.toHaveBeenCalled();
     });
+  });
+});
+
+describe('Issue #58：目标范围', () => {
+  it('Issue #58 RED A：解环前圈定的原稿与首析在清空时仍属于 A', async () => {
+    const { repositories, writes } = s1ScopeStore(s1CrossCompanyRows());
+    const { service } = buildWriter({ repositories });
+    const scope = { organizationId: S1_A, installationId: INSTALLATION_ID };
+    const intakeTable = 'repair_request_intake';
+    const attemptTable = 'intake_analysis_attempt';
+    const payload = s1Payload(s1CrossCompanyRows());
+
+    await expect(service.count({ ...scope, table: intakeTable })).resolves.toBe(1);
+    await expect(service.count({ ...scope, table: attemptTable })).resolves.toBe(1);
+    const outcome = await service.write({
+      ...scope,
+      restoreId: 's1-restore-a',
+      tables: BACKUP_RESTORE_TABLE_ORDER.map((table) => ({
+        table,
+        rows: payload[table] ?? [],
+      })),
+    });
+
+    const deleted = (table: string) =>
+      writes.find((entry) => entry.operation === 'delete' && entry.table === table)?.ids ?? [];
+    expect({
+      status: outcome.status,
+      intakeIds: deleted(intakeTable),
+      attemptIds: deleted(attemptTable),
+    }).toEqual({ status: 'WRITTEN', intakeIds: [201], attemptIds: [301] });
+  });
+
+  it('Issue #58 RED 目标：当前库的范围外工单仍引用目标原稿，必须在第一条 DML 前拒绝', async () => {
+    const source = s1Payload({});
+    const live = s1CrossCompanyRows();
+    // B 原稿指向 B 工单，A 工单却仍正向指向这张原稿。两个工单 ID 不同，
+    // 这是明确冲突，不假定所有历史单边形状都非法。
+    live.repair_request?.push({ id: 102, intakeId: null, ownerOrganizationId: S1_B });
+    const original = live.repair_request_intake?.[0];
+    if (original === undefined) {
+      throw new Error('fixture intake missing');
+    }
+    original.customerOrganizationId = S1_B;
+    original.convertedRequestId = 102;
+    const { repositories, writes } = s1ScopeStore(live);
+    const { service } = buildWriter({ repositories });
+    const outcome = await service.write({
+      organizationId: S1_B,
+      installationId: INSTALLATION_ID,
+      restoreId: 's1-live-boundary',
+      tables: BACKUP_RESTORE_TABLE_ORDER.map((table) => ({ table, rows: source[table] ?? [] })),
+    });
+
+    expect({
+      status: outcome.status,
+      businessCalls: writes.length,
+      firstCall: writes[0] ?? null,
+      attemptedIntakeDelete:
+        writes.find(
+          (entry) => entry.operation === 'delete' && entry.table === 'repair_request_intake',
+        ) ?? null,
+    }).toEqual({
+      status: 'FAILED',
+      businessCalls: 0,
+      firstCall: null,
+      attemptedIntakeDelete: null,
+    });
+  });
+});
+
+describe('Issue #58：已证明归属的正例与原件边界', () => {
+  it('恢复 B 时保留合法 A 工单、原稿、首析和原件；确实未转的 B 原稿按服务公司替换', async () => {
+    const live = s1CrossCompanyRows();
+    live.stored_file = [{ fileId: 'a-file', ownerOrganizationId: S1_A, storageReference: 'a.bin' }];
+    const original = live.repair_request_intake?.[0];
+    if (original === undefined) {
+      throw new Error('missing fixture intake');
+    }
+    original.fileId = 'a-file';
+    live.repair_request_intake?.push({
+      id: 202,
+      convertedRequestId: null,
+      serviceOrganizationId: S1_B,
+      description: 'before',
+    });
+    const source = s1Payload({
+      repair_request_intake: [
+        {
+          id: 202,
+          convertedRequestId: null,
+          serviceOrganizationId: S1_B,
+          description: 'from backup',
+        },
+      ],
+    });
+    const { repositories, rowsOf, writes } = s1ScopeStore(live);
+    const { service } = buildWriter({ repositories });
+    const outsideBefore = {
+      workOrders: rowsOf('repair_request'),
+      intake: rowsOf('repair_request_intake').find((row) => row.id === 201),
+      analysis: rowsOf('intake_analysis_attempt'),
+      originals: rowsOf('stored_file'),
+    };
+    const result = await service.write({
+      organizationId: S1_B,
+      installationId: INSTALLATION_ID,
+      restoreId: 's2-b',
+      originals: [],
+      tables: BACKUP_RESTORE_TABLE_ORDER.map((table) => ({ table, rows: source[table] ?? [] })),
+    });
+
+    expect(result.status).toBe('WRITTEN');
+    expect(rowsOf('repair_request_intake').find((row) => row.id === 202)?.description).toBe(
+      'from backup',
+    );
+    expect({
+      workOrders: rowsOf('repair_request'),
+      intake: rowsOf('repair_request_intake').find((row) => row.id === 201),
+      analysis: rowsOf('intake_analysis_attempt'),
+      originals: rowsOf('stored_file'),
+    }).toEqual(outsideBefore);
+    expect(
+      writes.every(
+        (entry) =>
+          !entry.ids.some((id) => [101, 201, 301, 'a-file'].includes(id as string | number)),
+      ),
+    ).toBe(true);
+  });
+
+  it('来源原件不能把 scope 外的同名存储对象用于绑定，写入前拒绝', async () => {
+    const live = {
+      stored_file: [
+        { fileId: 'a-file', ownerOrganizationId: S1_A, storageReference: 'shared.bin' },
+      ],
+    };
+    const source = s1Payload({
+      stored_file: [
+        { fileId: 'b-file', ownerOrganizationId: S1_B, storageReference: 'shared.bin' },
+      ],
+    });
+    const { repositories, writes } = s1ScopeStore(live);
+    const { service } = buildWriter({ repositories });
+    await expect(
+      service.write({
+        organizationId: S1_B,
+        installationId: INSTALLATION_ID,
+        restoreId: 's2-shared',
+        originals: [
+          { source: 'stored_file:b-file', storage_reference: 'shared.bin', sha256: null },
+        ],
+        tables: BACKUP_RESTORE_TABLE_ORDER.map((table) => ({ table, rows: source[table] ?? [] })),
+      }),
+    ).resolves.toMatchObject({ status: 'FAILED', rejectedBeforeWrite: true });
+    expect(writes).toEqual([]);
+  });
+});
+
+describe('Issue #58：真实存储的原件写回', () => {
+  const stableFileId = '5d4b0a65-5031-4380-943f-be3ed976eff6';
+  const bytes = Buffer.from('verified original in the protection package', 'utf8');
+  const sha256 = createHash('sha256').update(bytes).digest('hex');
+  let temporaryRoot: string;
+
+  beforeEach(() => {
+    temporaryRoot = mkdtempSync(join(tmpdir(), 'issue58-original-restore-'));
+  });
+
+  afterEach(() => {
+    rmSync(temporaryRoot, { force: true, recursive: true });
+  });
+
+  function setup(reference: string) {
+    const diskRoot = join(temporaryRoot, 'live');
+    const packageRoot = join(temporaryRoot, 'protection');
+    const relativePath = `files/${reference}`;
+    mkdirSync(diskRoot);
+    mkdirSync(join(packageRoot, 'files'), { recursive: true });
+    writeFileSync(join(packageRoot, relativePath), bytes);
+    const storage = new LocalStoredFileStorage(
+      new LocalReferenceDocumentStorage(
+        new ConfigService({ referenceDocumentStorage: { dir: diskRoot } }),
+      ),
+    );
+    const { service, repositories } = buildWriter({ fileStorage: storage });
+    const request = { id: 5, maintenanceAttachmentFileId: stableFileId };
+    const row = {
+      fileId: stableFileId,
+      businessId: String(request.id),
+      storageReference: reference,
+      checksumSha256: sha256,
+      byteSize: String(bytes.length),
+    };
+    const rows = new Map([[row.fileId, row]]);
+    const update = repositories.stored_file.update;
+    update.mockImplementation(
+      (
+        key: { fileId: string },
+        patch: Pick<typeof row, 'storageReference' | 'checksumSha256' | 'byteSize'>,
+      ) => {
+        const target = rows.get(key.fileId);
+        if (target === undefined) return Promise.resolve({ affected: 0 });
+        Object.assign(target, patch);
+        return Promise.resolve({ affected: 1 });
+      },
+    );
+    return {
+      diskRoot,
+      update,
+      resolveBoundFile: () => rows.get(request.maintenanceAttachmentFileId),
+      restore: () =>
+        service.restoreOriginals({
+          organizationId: 4,
+          restoreId: 'restore-protected-copy',
+          packageRoot,
+          originals: [
+            { source: `stored_file:${stableFileId}`, storage_reference: reference, sha256 },
+          ],
+          files: [{ relative_path: relativePath, sha256, byte_size: bytes.length }],
+        }),
+    };
+  }
+
+  it('本机原件缺失时从有效保护包重建，沿稳定文件 ID 和工单绑定读回字节', async () => {
+    const missingRef = `${'a'.repeat(32)}.txt`;
+    const { diskRoot, update, resolveBoundFile, restore } = setup(missingRef);
+    expect(resolveBoundFile()?.storageReference).toBe(missingRef);
+    expect(readdirSync(diskRoot)).toEqual([]);
+
+    const result = await restore();
+
+    expect({
+      result,
+      filesOnDisk: readdirSync(diskRoot).length,
+      bindings: update.mock.calls.length,
+    }).toEqual({ result: { restored: 1, failed: 0, reason: null }, filesOnDisk: 1, bindings: 1 });
+    const bound = resolveBoundFile();
+    if (bound === undefined) throw new Error('restored business binding missing');
+    expect(bound).toMatchObject({ fileId: stableFileId, businessId: '5', checksumSha256: sha256 });
+    expect(bound.storageReference).toMatch(/^[0-9a-f]{32}\.txt$/);
+    const actual = readFileSync(join(diskRoot, bound.storageReference));
+    expect(actual).toEqual(bytes);
+    expect(createHash('sha256').update(actual).digest('hex')).toBe(sha256);
+  });
+
+  it('本机原件已存在且一致时复用原引用，不创建新文件', async () => {
+    const reference = `${'b'.repeat(32)}.txt`;
+    const { diskRoot, resolveBoundFile, restore } = setup(reference);
+    const existing = join(diskRoot, reference);
+    writeFileSync(existing, bytes);
+    const before = statSync(existing);
+
+    await expect(restore()).resolves.toEqual({ restored: 1, failed: 0, reason: null });
+
+    expect(resolveBoundFile()?.storageReference).toBe(reference);
+    expect(readdirSync(diskRoot)).toEqual([reference]);
+    expect(statSync(existing)).toMatchObject({ ino: before.ino, mtimeMs: before.mtimeMs });
+    expect(readFileSync(existing)).toEqual(bytes);
+  });
+
+  it.each(['.bad-ext', ''])('不合法或缺失的后缀 %j 不创建文件或绑定', async (suffix) => {
+    const reference = `${'c'.repeat(32)}${suffix}`;
+    const { diskRoot, update, resolveBoundFile, restore } = setup(reference);
+
+    await expect(restore()).resolves.toMatchObject({ restored: 0, failed: 1 });
+
+    expect(update).not.toHaveBeenCalled();
+    expect(readdirSync(diskRoot)).toEqual([]);
+    expect(resolveBoundFile()?.storageReference).toBe(reference);
   });
 });

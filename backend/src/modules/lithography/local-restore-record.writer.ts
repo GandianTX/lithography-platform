@@ -25,12 +25,13 @@ import { PinoLogger } from 'nestjs-pino';
 import { createHash } from 'node:crypto';
 import { existsSync, readFileSync } from 'node:fs';
 import * as nodePath from 'node:path';
-import { Repository, type ObjectLiteral } from 'typeorm';
+import { In, Repository, type EntityManager, type ObjectLiteral } from 'typeorm';
 
 import { LOCAL_BACKUP_FAILURE_REASON } from '@core/local-runtime/policy/local-backup-failure-reason';
 import {
   BACKUP_RESTORE_TABLE_ORDER,
   BACKUP_TABLE_DESCRIPTORS,
+  buildAmbiguousIntakeScopePredicate,
   buildOrganizationScopePredicate,
   type BackupScopeTable,
   type BackupTableSuppression,
@@ -52,6 +53,24 @@ import type {
   LocalRestoreRecordWriteRequest,
   LocalRestoreRecordWriter,
 } from '@usecases/common/ports/local-restore-record-writer.contract';
+
+import {
+  assertRestoreRows,
+  RESTORE_ORIGINAL_TABLES,
+  restoreIdentity,
+  restoreKey,
+  RestoreScopeRejected,
+  type RestoreKey,
+  type RestoreRow,
+  type RestoreRows,
+} from './local-restore-scope.plan';
+
+import {
+  isRetainedRepairEdge,
+  planRetainedRepairOriginals,
+  verifyRetainedRepairOriginals,
+  type RetainedRepairOriginal,
+} from './local-restore-retained-original';
 
 import { AiConversationEntity } from './entities/ai-conversation.entity';
 import { AiMessageAnalysisEntity } from './entities/ai-message-analysis.entity';
@@ -414,7 +433,7 @@ export class LocalRestoreRecordWriterService implements LocalRestoreRecordWriter
     } catch {
       // 本机已无该引用（或不可读）：按包内字节重新写入
     }
-    const extension = nodePath.extname(originalReference).slice(0, 20);
+    const extension = nodePath.extname(originalReference).slice(1);
     try {
       const storageReference = await this.fileStorage.save(bytes, extension);
       return { storageReference, created: true };
@@ -501,88 +520,369 @@ export class LocalRestoreRecordWriterService implements LocalRestoreRecordWriter
   async write(request: LocalRestoreRecordWriteRequest): Promise<LocalRestoreRecordWriteOutcome> {
     const consistency = this.checkScopeConsistency(request);
     if (consistency !== null) {
-      return { status: 'FAILED', written: 0, counts: {}, reason: consistency };
+      return {
+        status: 'FAILED',
+        rejectedBeforeWrite: true,
+        written: 0,
+        counts: {},
+        reason: consistency,
+      };
     }
-
     if (this.transactionRunner === null) {
       return {
         status: 'FAILED',
+        rejectedBeforeWrite: true,
         written: 0,
         counts: {},
         reason: '事务边界不可用，不能在无事务条件下恢复业务数据',
       };
     }
 
+    let writeStarted = false;
     try {
-      return await this.transactionRunner.run(async (transactionContext) => {
-        const counts: Record<string, number> = {};
-        // ① 清空：逆外键顺序（先子后父），只清载荷里出现的表
-        const payloadTables = request.tables.map((entry) => entry.table);
-        // ①-0 采集**抑制事实**（删除／下架／历史标记）：
-        //      备份之后才被删除的记录，恢复后不得复活（R086「不复活删除下架」）。
-        //
-        //      **必须先于打断循环外键采集**（顺序敏感）：
-        //      `repair_request_intake` 的范围口径是 `SERVICE_OR_PARENT_ORGANIZATION`
-        //      （自身服务公司 ∪ 引用了本公司工单的行），打断循环外键会把
-        //      `converted_request_id` 置空 ⇒ 那些"服务公司为空、只靠父行归属"的原稿
-        //      会**掉出范围** ⇒ 采集不到其删除事实（删除的报修原稿会被旧包复活）；
-        //      且采集到的行会带着 `converted_request_id = null`，
-        //      后面回填抑制事实时会把**已还原的"原稿 → 工单"关联覆盖回空**（事实丢失）。
-        const suppressionFacts = await this.captureSuppressionFacts(
+      return await this.transactionRunner.run(async (context) => {
+        const rawPayload = new Map(request.tables.map((entry) => [entry.table, entry.rows]));
+        const rawCurrent = await this.lockCurrentRows(request, context);
+        const retained = await planRetainedRepairOriginals(
           request.organizationId,
-          request.installationId,
-          transactionContext,
+          rawPayload,
+          rawCurrent,
+          request.originals ?? [],
+          this.retainedLookup(context, 'pessimistic_write'),
+          this.fileStorage.verifyIntegrity.bind(this.fileStorage),
         );
-        // ①-1 打断循环外键：`repair_request_intake.converted_request_id → repair_request.id`
-        //      与 `repair_request.intake_id → repair_request_intake.id` 互指，
-        //      任何删除顺序都会被其中一侧挡住（真实库 `ER_ROW_IS_REFERENCED_2`）。
-        //      先把"指向本次将被清空的工单"的引用置空——被置空的行都在恢复范围内，
-        //      随写回按原值还原（延后外键回填），业务事实不丢。
-        await this.breakCircularForeignKeys(
-          request.organizationId,
-          request.installationId,
-          transactionContext,
+        const keptIds = new Set(retained.map((file) => file.fileId));
+        const keptSources = retained.map((file) => 'stored_file:' + file.fileId);
+        const payload = this.excludeRetainedFileWrites(rawPayload, keptIds);
+        const current = this.excludeRetainedFileWrites(rawCurrent, keptIds);
+        const originals = request.originals?.filter(
+          (original) => !keptSources.includes(original.source),
         );
-        for (const table of [...RESTORE_TABLES].reverse()) {
-          if (!payloadTables.includes(table)) {
-            continue;
-          }
-          await this.clearCompanyScope(
-            table,
-            request.organizationId,
-            request.installationId,
-            transactionContext,
+        assertRestoreRows(payload, request.organizationId, request.installationId, originals);
+        assertRestoreRows(current, request.organizationId, request.installationId);
+
+        const suppressionFacts = this.captureSuppressionFacts(current, payload);
+        const effective = new Map(payload);
+        for (const fact of suppressionFacts) {
+          effective.set(
+            fact.table,
+            (effective.get(fact.table) ?? []).map((row) =>
+              restoreIdentity(fact.table, row) === restoreIdentity(fact.table, fact.entity)
+                ? fact.entity
+                : row,
+            ),
           );
         }
-        // ② 写回：正外键顺序（先父后子）
+        assertRestoreRows(effective, request.organizationId, request.installationId, originals);
+        await this.assertCurrentBoundary(current, payload, effective, retained, context);
+        // From this point on, a failure must not be reported as a no-write rejection.
+        writeStarted = [...current.values(), ...payload.values()].some((rows) => rows.length > 0);
+
+        const intakes = current.get('repair_request_intake') ?? [];
+        const linkedKeys = intakes
+          .filter((row) => row.convertedRequestId != null)
+          .map((row) => restoreKey('repair_request_intake', row));
+        if (linkedKeys.length > 0) {
+          const repository = this.requireRepository('repair_request_intake', context);
+          for (const keys of this.keyBatches(linkedKeys)) {
+            await repository
+              .createQueryBuilder()
+              .update()
+              .set({ convertedRequestId: null })
+              .whereInIds(keys)
+              .execute();
+          }
+        }
+        for (const table of [...RESTORE_TABLES].reverse()) {
+          const keys = (current.get(table) ?? []).map((row) => restoreKey(table, row));
+          for (const batch of this.keyBatches(keys)) {
+            await this.requireRepository(table, context)
+              .createQueryBuilder()
+              .delete()
+              .whereInIds(batch)
+              .execute();
+          }
+        }
+        const counts: Record<string, number> = {};
         let written = 0;
         const deferred: { id: number; value: number | null }[] = [];
         for (const table of RESTORE_TABLES) {
-          const entry = request.tables.find((candidate) => candidate.table === table);
-          if (entry === undefined) {
-            continue;
+          const rows = payload.get(table);
+          if (rows !== undefined) {
+            counts[table] = await this.insertRows(table, rows, deferred, context);
+            written += counts[table];
           }
-          const count = await this.insertRows(table, entry.rows, deferred, transactionContext);
-          counts[table] = count;
-          written += count;
         }
-        // ③ 回填延后外键（`repair_request_intake.converted_request_id`）：
-        //    双向外键无法单趟插入 ⇒ 写完工单后再按 intake 主键回填。
-        await this.applyDeferredForeignKeys(deferred, transactionContext);
-        // ④ 回填抑制事实：当前事实优先 ⇒ 已删除／已下架的内容不会被旧包复活。
-        await this.applySuppressionFacts(suppressionFacts, transactionContext);
-        return { status: 'WRITTEN', written, counts, reason: null };
+        await this.applyDeferredForeignKeys(deferred, context);
+        await this.applySuppressionFacts(suppressionFacts, context);
+        return {
+          status: 'WRITTEN',
+          written,
+          counts,
+          reason: null,
+          ...(retained.length === 0
+            ? {}
+            : {
+                retainedOriginals: {
+                  sources: keptSources,
+                  verify: () => this.verifyRetainedOriginals(retained),
+                },
+              }),
+        };
       });
     } catch (error) {
-      // 原始异常（约束名／SQL 片段／绝对路径）**只进服务端日志**；
-      // 对外只给受控原因码，避免把数据库内部结构暴露到 API 响应。
       this.logger.error({ err: error }, '恢复写入失败');
       return {
         status: 'FAILED',
+        ...(writeStarted ? {} : { rejectedBeforeWrite: true as const }),
         written: 0,
         counts: {},
-        reason: LOCAL_BACKUP_FAILURE_REASON.RESTORE_WRITE_FAILED,
+        reason:
+          error instanceof RestoreScopeRejected
+            ? error.message
+            : LOCAL_BACKUP_FAILURE_REASON.RESTORE_WRITE_FAILED,
       };
+    }
+  }
+
+  private excludeRetainedFileWrites(rows: RestoreRows, keptIds: ReadonlySet<string>): RestoreRows {
+    const fileRows = rows.get('stored_file');
+    if (fileRows === undefined || keptIds.size === 0) {
+      return rows;
+    }
+    return new Map(rows).set(
+      'stored_file',
+      fileRows.filter((row) => typeof row.fileId !== 'string' || !keptIds.has(row.fileId)),
+    );
+  }
+
+  private retainedLookup(
+    context: PersistenceTransactionContext,
+    mode: 'pessimistic_read' | 'pessimistic_write',
+  ) {
+    return (table: LocalRestoreRecordTable, key: RestoreKey): Promise<RestoreRow[]> =>
+      this.requireRepository(table, context).find({
+        where: key,
+        withDeleted: true,
+        lock: { mode },
+      });
+  }
+
+  private async verifyRetainedOriginals(
+    retained: readonly RetainedRepairOriginal[],
+  ): Promise<void> {
+    if (this.transactionRunner === null) {
+      throw new RestoreScopeRejected();
+    }
+    await this.transactionRunner.run((context) =>
+      verifyRetainedRepairOriginals(
+        retained,
+        this.retainedLookup(context, 'pessimistic_read'),
+        this.fileStorage.verifyIntegrity.bind(this.fileStorage),
+      ),
+    );
+  }
+
+  private requireRepository(
+    table: LocalRestoreRecordTable,
+    context: PersistenceTransactionContext,
+  ): Repository<ObjectLiteral> {
+    const repository = this.repositoryForTable(table, context);
+    if (repository === null) {
+      throw new Error('恢复缺少业务仓储');
+    }
+    return repository;
+  }
+
+  private keyBatches(keys: readonly RestoreKey[]): RestoreKey[][] {
+    const batches: RestoreKey[][] = [];
+    for (let i = 0; i < keys.length; i += 200) {
+      batches.push(keys.slice(i, i + 200));
+    }
+    return batches;
+  }
+
+  private async lockCurrentRows(
+    request: LocalRestoreRecordWriteRequest,
+    context: PersistenceTransactionContext,
+  ): Promise<RestoreRows> {
+    const current = new Map<LocalRestoreRecordTable, RestoreRow[]>();
+    const ambiguous = await this.requireRepository('repair_request_intake', context)
+      .createQueryBuilder('t')
+      .withDeleted()
+      .setLock('pessimistic_write')
+      .where(buildAmbiguousIntakeScopePredicate(), { organizationId: request.organizationId })
+      .getMany();
+    if (ambiguous.length > 0) {
+      throw new RestoreScopeRejected();
+    }
+    // Keep the explicit row set inside the same transaction as unlink/delete/insert.
+    // The scope predicates are never re-evaluated to select rows for DML.
+    const present = new Set(request.tables.map((entry) => entry.table));
+    for (const table of RESTORE_TABLES) {
+      if (!present.has(table)) {
+        continue;
+      }
+      const query = this.requireRepository(table, context)
+        .createQueryBuilder('t')
+        .withDeleted()
+        .setLock('pessimistic_write');
+      this.applyScopeFilter(query, table, request.organizationId, request.installationId);
+      current.set(table, await query.getMany());
+    }
+    return current;
+  }
+
+  private async assertCurrentBoundary(
+    current: RestoreRows,
+    source: RestoreRows,
+    effective: RestoreRows,
+    retained: readonly RetainedRepairOriginal[],
+    context: PersistenceTransactionContext,
+  ): Promise<void> {
+    const manager: EntityManager = getTypeOrmEntityManager(context);
+    const currentKeys = new Map(
+      [...current].map(([table, rows]) => [
+        table,
+        new Set(rows.map((row) => restoreIdentity(table, row))),
+      ]),
+    );
+
+    // Primary key reuse may otherwise target a live row outside the restore scope.
+    for (const [table, rows] of source) {
+      for (const keys of this.keyBatches(rows.map((row) => restoreKey(table, row)))) {
+        const found = await this.requireRepository(table, context).find({
+          where: keys,
+          withDeleted: true,
+          lock: { mode: 'pessimistic_write' },
+        });
+        if (found.some((row) => !currentKeys.get(table)?.has(restoreIdentity(table, row)))) {
+          throw new RestoreScopeRejected();
+        }
+      }
+    }
+
+    await this.assertForeignKeyBoundary(
+      current,
+      [source, effective, current],
+      currentKeys,
+      retained,
+      manager,
+    );
+    await this.assertPhysicalOriginalBoundary([current, source, effective], currentKeys, context);
+  }
+
+  private async assertForeignKeyBoundary(
+    current: RestoreRows,
+    snapshots: readonly RestoreRows[],
+    currentKeys: ReadonlyMap<LocalRestoreRecordTable, ReadonlySet<string>>,
+    retained: readonly RetainedRepairOriginal[],
+    manager: EntityManager,
+  ): Promise<void> {
+    const tableNames = new Map(RESTORE_TABLES.map((table) => [String(table), table]));
+    // The registered entity foreign keys include incoming references from tables not
+    // in the replaceable set. Check those too, without selecting unrelated rows.
+    for (const entity of manager.connection.entityMetadatas) {
+      const table = tableNames.get(entity.tableName);
+      for (const fk of entity.foreignKeys) {
+        const parent = tableNames.get(fk.referencedEntityMetadata.tableName);
+        if (parent === undefined) {
+          continue;
+        }
+        const local = fk.columns.map((column) => column.propertyName);
+        const remote = fk.referencedColumns.map((column) => column.propertyName);
+        if (table !== undefined) {
+          const relationKey = (row: RestoreRow, columns: string[]) =>
+            JSON.stringify(columns.map((column) => String(row[column])));
+          for (const subset of snapshots) {
+            const parentKeys = new Set(
+              (subset.get(parent) ?? []).map((row) => relationKey(row, remote)),
+            );
+            if (
+              (subset.get(table) ?? []).some(
+                (row) =>
+                  local.every((column) => row[column] != null) &&
+                  !parentKeys.has(relationKey(row, local)) &&
+                  !(
+                    parent === 'stored_file' &&
+                    isRetainedRepairEdge(table, local, remote, row, retained)
+                  ),
+              )
+            ) {
+              throw new RestoreScopeRejected();
+            }
+          }
+        }
+        const kept = parent === 'stored_file' ? retained : [];
+        if (
+          kept.length > 0 &&
+          (remote.length !== 1 || remote[0] !== 'fileId' || local.length !== 1)
+        ) {
+          throw new RestoreScopeRejected();
+        }
+        const lookup = [
+          ...(current.get(parent) ?? []),
+          ...kept.map(({ fileId }) => ({ fileId })),
+        ].map((row: RestoreRow) => {
+          const key: RestoreKey = {};
+          local.forEach((column, index) => {
+            const value = row[remote[index]];
+            if (typeof value !== 'string' && typeof value !== 'number') {
+              throw new RestoreScopeRejected();
+            }
+            key[column] = value;
+          });
+          return key;
+        });
+        for (const keys of this.keyBatches(lookup)) {
+          const incoming = await manager.getRepository<ObjectLiteral>(entity.target).find({
+            where: keys,
+            withDeleted: true,
+            lock: { mode: 'pessimistic_write' },
+          });
+          if (
+            incoming.some((row) =>
+              kept.some((file) => row[local[0]] === file.fileId)
+                ? !isRetainedRepairEdge(table, local, remote, row, kept)
+                : table === undefined || !currentKeys.get(table)?.has(restoreIdentity(table, row)),
+            )
+          ) {
+            throw new RestoreScopeRejected();
+          }
+        }
+      }
+    }
+  }
+
+  private async assertPhysicalOriginalBoundary(
+    snapshots: readonly RestoreRows[],
+    currentKeys: ReadonlyMap<LocalRestoreRecordTable, ReadonlySet<string>>,
+    context: PersistenceTransactionContext,
+  ): Promise<void> {
+    const references = [
+      ...new Set(
+        snapshots.flatMap((subset) =>
+          RESTORE_ORIGINAL_TABLES.flatMap((table) =>
+            (subset.get(table) ?? [])
+              .map((row) => row.storageReference)
+              .filter((value): value is string => typeof value === 'string' && value !== ''),
+          ),
+        ),
+      ),
+    ];
+    // Check physical references as well as FK edges: aliases can point at the
+    // same object without sharing a row or having a relational constraint.
+    for (const table of RESTORE_ORIGINAL_TABLES) {
+      for (let i = 0; i < references.length; i += 200) {
+        const found = await this.requireRepository(table, context).find({
+          where: { storageReference: In(references.slice(i, i + 200)) },
+          withDeleted: true,
+          lock: { mode: 'pessimistic_write' },
+        });
+        if (found.some((row) => !currentKeys.get(table)?.has(restoreIdentity(table, row)))) {
+          throw new RestoreScopeRejected();
+        }
+      }
     }
   }
 
@@ -612,6 +912,12 @@ export class LocalRestoreRecordWriterService implements LocalRestoreRecordWriter
    */
   private checkScopeConsistency(request: LocalRestoreRecordWriteRequest): string | null {
     const payloadTables = new Set(request.tables.map((entry) => entry.table));
+    if (
+      payloadTables.size !== request.tables.length ||
+      request.tables.some((entry) => !Array.isArray(entry.rows))
+    ) {
+      return '备份载荷包含重复表或非法行集，请重新生成备份';
+    }
     for (const table of payloadTables) {
       if (!this.supportedTables.includes(table)) {
         return `备份载荷包含本机不支持恢复的业务表（${table}），该次恢复已拒绝`;
@@ -648,62 +954,21 @@ export class LocalRestoreRecordWriterService implements LocalRestoreRecordWriter
     return null;
   }
 
-  /** 清空本公司在该表的全部行（按逐表口径圈定范围） */
-  private async clearCompanyScope(
-    table: LocalRestoreRecordTable,
-    organizationId: number,
-    installationId: string,
-    transactionContext?: PersistenceTransactionContext,
-  ): Promise<void> {
-    const repository = this.repositoryForTable(table, transactionContext);
-    if (repository === null) {
-      // 失败关闭：清空被静默跳过 ⇒ 该表旧数据残留 ⇒ 出现"部分表已替换、
-      // 部分表还是旧值"的自相矛盾状态（正是本文件头注释明令要避免的）。
-      throw new Error(`恢复写入缺少仓储：${table}`);
-    }
-    const queryBuilder = repository.createQueryBuilder('t');
-    // DELETE 语句没有表别名 ⇒ 范围过滤必须用**不带别名**的列名
-    this.applyScopeFilter(queryBuilder, table, organizationId, installationId, null);
-    await queryBuilder.delete().execute();
-  }
-
-  /**
-   * 采集**抑制事实**（删除／下架）。
-   *
-   * 为什么要采集：恢复把公司数据区**整体替换**成备份时刻的内容，
-   * 若不额外处理，**备份之后才被删除的记录会被旧包复活**（R086 明令"不复活删除下架"）。
-   *
-   * 口径＝"**当前事实优先**"：命中抑制的行，**整行**按恢复当下的事实还原
-   * （删除事实是复合事实：工单还要求 `deprecated = 1` ⇒ `is_accepted = 0` ＋ 接单人与接单时间为空，
-   * 只还原部分列会撞库级 CHECK）；未命中抑制的行**完全按备份载荷写回**。
-   *
-   * 采集范围＝本次将被清空的表范围（与清库口径完全一致，不多不少）。
-   */
-  private async captureSuppressionFacts(
-    organizationId: number,
-    installationId: string,
-    transactionContext?: PersistenceTransactionContext,
-  ): Promise<SuppressionFact[]> {
+  /** 只保留同时出现在来源包中的删除／下架事实，不把仅存在于当前库的行重新插回。 */
+  private captureSuppressionFacts(current: RestoreRows, payload: RestoreRows): SuppressionFact[] {
     const facts: SuppressionFact[] = [];
-    for (const table of RESTORE_TABLES) {
+    for (const [table, rows] of current) {
       const suppression = BACKUP_TABLE_DESCRIPTORS[table].suppression;
       if (suppression === undefined) {
         continue;
       }
-      const repository = this.repositoryForTable(table, transactionContext);
-      if (repository === null) {
-        // 失败关闭：采集被静默跳过 ⇒ 备份之后才被删除／下架的记录**采集不到**
-        // 抑制事实 ⇒ 会被旧包复活（违反 R086「不复活删除下架」）。
-        throw new Error(`恢复写入缺少仓储：${table}`);
-      }
-      const queryBuilder = repository.createQueryBuilder('t');
-      this.applyScopeFilter(queryBuilder, table, organizationId, installationId);
-      const rows = await queryBuilder.getMany();
+      const incoming = new Set(
+        (payload.get(table) ?? []).map((row) => restoreIdentity(table, row)),
+      );
       for (const row of rows) {
-        if (!isSuppressed(row, suppression)) {
-          continue;
+        if (incoming.has(restoreIdentity(table, row)) && isSuppressed(row, suppression)) {
+          facts.push({ table, entity: row });
         }
-        facts.push({ table, entity: row });
       }
     }
     return facts;
@@ -727,37 +992,6 @@ export class LocalRestoreRecordWriterService implements LocalRestoreRecordWriter
       }
       await repository.save(fact.entity as never);
     }
-  }
-
-  /**
-   * 打断循环外键（`repair_request_intake` ⇄ `repair_request`）。
-   *
-   * 双向外键无法靠删除顺序解决：清空工单行时，
-   * 引用它的 intake 行会挡住删除（真实库 `ER_ROW_IS_REFERENCED_2`）。
-   *
-   * 口径：只把"引用了**本次将被清空的工单**"的 `converted_request_id` 置空——
-   * 正好是那些阻塞者；它们都在恢复范围内，会随写回按原值还原，
-   * 因此**业务事实不丢**（还原值来自备份载荷，见延后外键回填）。
-   */
-  private async breakCircularForeignKeys(
-    organizationId: number,
-    installationId: string,
-    transactionContext?: PersistenceTransactionContext,
-  ): Promise<void> {
-    const parentPredicate = buildOrganizationScopePredicate('repair_request', 'p');
-    const intakeRepository = this.repositoryForTable('repair_request_intake', transactionContext);
-    if (intakeRepository === null) {
-      throw new Error('恢复写入缺少仓储：repair_request_intake');
-    }
-    await intakeRepository
-      .createQueryBuilder()
-      .update()
-      .set({ convertedRequestId: null })
-      .where(
-        `converted_request_id IN (SELECT p.id FROM repair_request p WHERE ${parentPredicate})`,
-        { organizationId, installationId },
-      )
-      .execute();
   }
 
   /**

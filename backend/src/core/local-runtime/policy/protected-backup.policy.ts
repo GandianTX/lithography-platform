@@ -73,12 +73,8 @@ export type BackupScopeTable = (typeof BACKUP_SCOPE_TABLES)[number];
  *   （报告版本／附件／报警／步骤／故障分支、报告审核、工单修订、资料修订、AI 消息等）；
  * - `PARENT_OR_OWNER_ORGANIZATION`：父表优先；**父键为空**（尚未挂接工单）时
  *   回落到自身 `owner_organization_id`（`ai_conversation`）；
- * - `SERVICE_OR_PARENT_ORGANIZATION`：自身服务公司优先，**并**纳入"引用了本公司工单"
- *   的行（`repair_request_intake`）——后者是清空工单行时唯一可能的阻塞者，
- *   漏掉它就会在真实库上撞 `ER_ROW_IS_REFERENCED_2`；
- * - `INSTALLATION_COMPANY`：本机运行数据，按**本机安装 × 本公司**圈定
- *   （未传任务、备份运行事实）——**不再按设备全量**，避免一台设备上
- *   多个公司的运行事实被整表替换。
+ * - INTAKE_COMPANY：双向一致时随工单归属；无任一方向关联时才随服务公司。
+ *   单边或冲突关联不从备份选择，并由有权恢复/备份该范围的入口提前拒绝。
  */
 export type BackupTableDescriptor = {
   readonly scope:
@@ -86,7 +82,7 @@ export type BackupTableDescriptor = {
     | 'SERVICE_ORGANIZATION'
     | 'PARENT_OWNER_ORGANIZATION'
     | 'PARENT_OR_OWNER_ORGANIZATION'
-    | 'SERVICE_OR_PARENT_ORGANIZATION'
+    | 'INTAKE_COMPANY'
     | 'INSTALLATION_COMPANY';
   /** `PARENT_*` 时的父表 */
   readonly parentTable?: BackupScopeTable;
@@ -237,7 +233,7 @@ export const BACKUP_TABLE_DESCRIPTORS: Readonly<Record<BackupScopeTable, BackupT
     orderColumns: ['file_id'],
   },
   repair_request_intake: {
-    scope: 'SERVICE_OR_PARENT_ORGANIZATION',
+    scope: 'INTAKE_COMPANY',
     parentTable: 'repair_request',
     parentColumn: 'converted_request_id',
     timeColumn: 'created_at',
@@ -360,6 +356,22 @@ export type BackupRestoreTable = (typeof BACKUP_RESTORE_TABLE_ORDER)[number];
  *               清库路径必须传 `null`。
  * @returns SQL 布尔表达式；绑定参数固定为 `:organizationId` 与 `:installationId`。
  */
+/** Shared with the freeze guard and the decrypted-payload check. */
+export function resolveIntakeScopeOrganization(
+  intake: {
+    readonly convertedRequestId?: number | null;
+    readonly serviceOrganizationId?: number | null;
+  },
+  referencingRequest: { readonly id: number; readonly ownerOrganizationId: number | null } | null,
+): number | null {
+  if (intake.convertedRequestId == null) {
+    return referencingRequest === null ? (intake.serviceOrganizationId ?? null) : null;
+  }
+  return referencingRequest?.id === intake.convertedRequestId
+    ? referencingRequest.ownerOrganizationId
+    : null;
+}
+
 export function buildOrganizationScopePredicate(
   table: BackupScopeTable,
   alias: string | null = null,
@@ -375,15 +387,15 @@ function scopePredicate(table: BackupScopeTable, alias: string | null): string {
       return `${prefix}owner_organization_id = :organizationId`;
     case 'SERVICE_ORGANIZATION':
       return `${prefix}service_organization_id = :organizationId`;
-    case 'SERVICE_OR_PARENT_ORGANIZATION': {
-      const { parentTable, parentColumn } = requireParent(table, descriptor);
-      // 自身服务公司 ∪ 引用了本公司工单的行：
-      // 后者是清空工单行时唯一可能的阻塞者（`converted_request_id` 外键），
-      // 必须与工单同进同出，否则真实库上直接 `ER_ROW_IS_REFERENCED_2`。
+    case 'INTAKE_COMPANY': {
+      const intake = alias ?? 'repair_request_intake';
+      // Converted intakes follow the owner of the mutually linked request. A service
+      // company only owns an intake when there is no link in either direction.
       return (
-        `(${prefix}service_organization_id = :organizationId` +
-        ` OR ${prefix}${parentColumn} IN (SELECT p.id FROM ${parentTable} p` +
-        ` WHERE ${scopePredicate(parentTable, 'p')}))`
+        `(EXISTS (SELECT 1 FROM repair_request rr WHERE rr.intake_id = ${intake}.id` +
+        ` AND rr.id = ${intake}.converted_request_id AND rr.owner_organization_id = :organizationId)` +
+        ` OR (${intake}.converted_request_id IS NULL AND ${intake}.service_organization_id = :organizationId` +
+        ` AND NOT EXISTS (SELECT 1 FROM repair_request rr WHERE rr.intake_id = ${intake}.id)))`
       );
     }
     case 'INSTALLATION_COMPANY':
@@ -413,6 +425,27 @@ function scopePredicate(table: BackupScopeTable, alias: string | null): string {
       throw new Error(`未知的备份范围口径：${String(exhaustive)}`);
     }
   }
+}
+
+export function buildAmbiguousIntakeScopePredicate(): string {
+  const forward = 'SELECT 1 FROM repair_request rr WHERE rr.intake_id = t.id';
+  const reverse = 'SELECT 1 FROM repair_request rr WHERE rr.id = t.converted_request_id';
+  return (
+    '(t.service_organization_id = :organizationId' +
+    ' OR EXISTS (' +
+    forward +
+    ' AND rr.owner_organization_id = :organizationId)' +
+    ' OR EXISTS (' +
+    reverse +
+    ' AND rr.owner_organization_id = :organizationId))' +
+    ' AND NOT ((t.converted_request_id IS NULL AND NOT EXISTS (' +
+    forward +
+    ')' +
+    ' AND t.service_organization_id IS NOT NULL)' +
+    ' OR EXISTS (' +
+    forward +
+    ' AND rr.id = t.converted_request_id AND rr.owner_organization_id IS NOT NULL))'
+  );
 }
 
 function requireParent(

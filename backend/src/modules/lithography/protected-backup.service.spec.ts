@@ -17,6 +17,12 @@ import {
   decryptBackupPayload,
 } from '@core/local-runtime/policy/protected-backup.policy';
 
+import {
+  S1_B,
+  s1CrossCompanyRows,
+  s1ScopeStore,
+} from '../../../test/utils/issue58-restore.fixture';
+
 import { ProtectedBackupService } from './protected-backup.service';
 
 describe('protected backup service', () => {
@@ -26,6 +32,7 @@ describe('protected backup service', () => {
 
   const buildService = (
     overrides: {
+      scopeRepositories?: ReturnType<typeof s1ScopeStore>['repositories'];
       documents?: Record<string, unknown>[];
       storedFiles?: Record<string, unknown>[];
       missingOriginal?: boolean;
@@ -97,7 +104,7 @@ describe('protected backup service', () => {
 
     const service = new ProtectedBackupService(
       { findOne: jest.fn().mockResolvedValue({ installationId: 'inst-uuid-1' }) } as never,
-      repoOf([]) as never, // repair_request：空
+      (overrides.scopeRepositories?.repair_request ?? repoOf([])) as never, // repair_request：空
       repoOf([]) as never, // maintenance_report：空
       repoOf(overrides.documents ?? []) as never, // reference_document
       repoOf(overrides.storedFiles ?? []) as never, // stored_file
@@ -111,8 +118,8 @@ describe('protected backup service', () => {
       repoOf([]) as never, // maintenance_report_step
       repoOf([]) as never, // maintenance_report_fault
       repoOf([]) as never, // reference_document_revision
-      repoOf([]) as never, // repair_request_intake
-      repoOf([]) as never, // intake_analysis_attempt
+      (overrides.scopeRepositories?.repair_request_intake ?? repoOf([])) as never, // repair_request_intake
+      (overrides.scopeRepositories?.intake_analysis_attempt ?? repoOf([])) as never, // intake_analysis_attempt
       repoOf([]) as never, // repair_process_entry
       repoOf([]) as never, // repair_request_diagnostic_step
       repoOf([]) as never, // repair_request_fault_panel
@@ -206,6 +213,39 @@ describe('protected backup service', () => {
       manifest.encryption.auth_tag,
     );
     expect(JSON.parse(decrypted.toString('utf8')).reference_document).toHaveLength(1);
+  });
+
+  it('Issue #58 RED B：备份 B 的清单与载荷不带 A 工单的原稿和首析', async () => {
+    const { repositories } = s1ScopeStore(s1CrossCompanyRows());
+    const service = buildService({ scopeRepositories: repositories });
+    const result = await service.generateProtectedBackup({
+      organizationId: S1_B,
+      runId: 58,
+      targetPath: nodePath.join(targetRoot, 's1-company-b'),
+    });
+    const manifest = parseBackupManifest(
+      JSON.parse(readFileSync(nodePath.join(result.packagePath, 'manifest.json'), 'utf8')),
+    );
+    const raw = decryptBackupPayload(
+      parseProtectionKey(KEY_HEX),
+      readFileSync(nodePath.join(result.packagePath, BACKUP_PAYLOAD_PATH)),
+      manifest.encryption.iv,
+      manifest.encryption.auth_tag,
+    );
+    const payload = JSON.parse(raw.toString('utf8')) as Record<string, readonly { id: number }[]>;
+    const tables = ['repair_request', 'repair_request_intake', 'intake_analysis_attempt'];
+    expect({
+      ids: Object.fromEntries(tables.map((table) => [table, payload[table]?.map((row) => row.id)])),
+      counts: Object.fromEntries(
+        tables.map((table) => [
+          table,
+          manifest.scope.find((entry) => entry.table === table)?.rowCount,
+        ]),
+      ),
+    }).toEqual({
+      ids: { repair_request: [], repair_request_intake: [], intake_analysis_attempt: [] },
+      counts: { repair_request: 0, repair_request_intake: 0, intake_analysis_attempt: 0 },
+    });
   });
 
   it('保护密钥未配置：生成失败关闭（不产出可用包）', async () => {

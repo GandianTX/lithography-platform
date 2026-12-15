@@ -1,0 +1,262 @@
+import {
+  BACKUP_TABLE_DESCRIPTORS,
+  resolveIntakeScopeOrganization,
+  type BackupRestoreTable,
+} from '@core/local-runtime/policy/protected-backup.policy';
+
+import {
+  StoredFileBindingStatus,
+  StoredFileBusinessType,
+} from '@app-types/models/stored-file.types';
+
+import type { LocalRestoreOriginalFact } from '@usecases/common/ports/local-restore-record-writer.contract';
+
+export type RestoreRow = Record<string, unknown>;
+export type RestoreRows = ReadonlyMap<BackupRestoreTable, readonly RestoreRow[]>;
+export type RestoreKey = Record<string, string | number>;
+
+export class RestoreScopeRejected extends Error {
+  constructor() {
+    super('无法证明恢复范围和原件归属完整，请重新生成备份或由管理员核查');
+  }
+}
+
+export function restoreField(column: string): string {
+  return column.replace(/_([a-z])/g, (_match, letter: string) => letter.toUpperCase());
+}
+
+function isKey(value: unknown): value is string | number {
+  return (
+    (typeof value === 'string' && value !== '') ||
+    (typeof value === 'number' && Number.isSafeInteger(value))
+  );
+}
+
+export function restoreKey(table: BackupRestoreTable, row: RestoreRow): RestoreKey {
+  const key: RestoreKey = {};
+  for (const column of BACKUP_TABLE_DESCRIPTORS[table].orderColumns ?? ['id']) {
+    const field = restoreField(column);
+    const value = row[field];
+    if (!isKey(value)) {
+      throw new RestoreScopeRejected();
+    }
+    key[field] = value;
+  }
+  return key;
+}
+
+export function restoreIdentity(table: BackupRestoreTable, row: RestoreRow): string {
+  return JSON.stringify(Object.values(restoreKey(table, row)).map(String));
+}
+
+const originalsTables = [
+  'stored_file',
+  'reference_document',
+  'maintenance_report_attachment',
+] as const;
+export const RESTORE_ORIGINAL_TABLES: readonly (typeof originalsTables)[number][] = originalsTables;
+
+type IndexedRows = Map<string, Map<string, RestoreRow>>;
+
+function indexRows(rowsByTable: RestoreRows): IndexedRows {
+  const tables = new Map<string, Map<string, RestoreRow>>();
+  for (const [table, rows] of rowsByTable) {
+    const indexed = new Map<string, RestoreRow>();
+    for (const row of rows) {
+      if (row === null || typeof row !== 'object' || Array.isArray(row)) {
+        throw new RestoreScopeRejected();
+      }
+      const id = restoreIdentity(table, row);
+      if (indexed.has(id)) {
+        throw new RestoreScopeRejected();
+      }
+      indexed.set(id, row);
+    }
+    tables.set(table, indexed);
+  }
+  return tables;
+}
+
+function indexWorkOrdersByIntake(tables: IndexedRows): Map<string, RestoreRow> {
+  const workOrders = tables.get('repair_request');
+  const workOrderByIntake = new Map<string, RestoreRow>();
+  for (const row of workOrders?.values() ?? []) {
+    const id = row.intakeId;
+    if (id === null) {
+      continue;
+    }
+    if (!isKey(id)) {
+      throw new RestoreScopeRejected();
+    }
+    const key = String(id);
+    const intake = tables.get('repair_request_intake')?.get(JSON.stringify([key]));
+    if (
+      intake === undefined ||
+      intake.convertedRequestId !== row.id ||
+      workOrderByIntake.has(key)
+    ) {
+      throw new RestoreScopeRejected();
+    }
+    workOrderByIntake.set(key, row);
+  }
+
+  return workOrderByIntake;
+}
+
+function intakeCompany(row: RestoreRow, workOrderByIntake: Map<string, RestoreRow>): number | null {
+  const convertedRequestId = row.convertedRequestId;
+  if (convertedRequestId !== null && typeof convertedRequestId !== 'number') {
+    return null;
+  }
+  const request = workOrderByIntake.get(String(row.id));
+  return resolveIntakeScopeOrganization(
+    {
+      convertedRequestId,
+      serviceOrganizationId:
+        typeof row.serviceOrganizationId === 'number' ? row.serviceOrganizationId : null,
+    },
+    request === undefined || typeof request.id !== 'number'
+      ? null
+      : {
+          id: request.id,
+          ownerOrganizationId:
+            typeof request.ownerOrganizationId === 'number' ? request.ownerOrganizationId : null,
+        },
+  );
+}
+
+export function assertRestoreRows(
+  rowsByTable: RestoreRows,
+  organizationId: number,
+  installationId: string,
+  originals?: readonly LocalRestoreOriginalFact[],
+): void {
+  const tables = indexRows(rowsByTable);
+  const workOrderByIntake = indexWorkOrdersByIntake(tables);
+  function belongs(table: BackupRestoreTable, row: RestoreRow): boolean {
+    const descriptor = BACKUP_TABLE_DESCRIPTORS[table];
+    if (descriptor.scope === 'INTAKE_COMPANY') {
+      return intakeCompany(row, workOrderByIntake) === organizationId;
+    }
+    if (descriptor.scope === 'INSTALLATION_COMPANY') {
+      return row.organizationId === organizationId && row.installationId === installationId;
+    }
+    if (descriptor.scope === 'SERVICE_ORGANIZATION') {
+      return row.serviceOrganizationId === organizationId;
+    }
+    if (descriptor.scope === 'OWNER_ORGANIZATION') {
+      return row.ownerOrganizationId === organizationId;
+    }
+    const parentTable = descriptor.parentTable;
+    const parentColumn = descriptor.parentColumn;
+    if (
+      parentTable === undefined ||
+      parentColumn === undefined ||
+      parentTable === 'local_backup_run'
+    ) {
+      return false;
+    }
+    const parentId = row[restoreField(parentColumn)];
+    if (parentId == null && descriptor.scope === 'PARENT_OR_OWNER_ORGANIZATION') {
+      return row.ownerOrganizationId === organizationId;
+    }
+    const parent = isKey(parentId)
+      ? tables.get(parentTable)?.get(JSON.stringify([String(parentId)]))
+      : undefined;
+    return parent !== undefined && belongs(parentTable, parent);
+  }
+  for (const [table, rows] of rowsByTable) {
+    if (rows.some((row) => !belongs(table, row))) {
+      throw new RestoreScopeRejected();
+    }
+  }
+
+  assertStoredFileBindings(tables);
+  if (originals !== undefined) {
+    assertOriginalManifest(tables, originals);
+  }
+}
+
+function assertStoredFileBindings(tables: IndexedRows): void {
+  const workOrders = tables.get('repair_request');
+  // The stored-file row's polymorphic binding is not a database FK. For formally
+  // bound repair originals, require the corresponding typed business relation too.
+  const reportAttachments = [...(tables.get('maintenance_report_attachment')?.values() ?? [])];
+  for (const file of tables.get('stored_file')?.values() ?? []) {
+    if (file.bindingStatus !== StoredFileBindingStatus.BOUND) {
+      continue;
+    }
+    if (file.businessType === StoredFileBusinessType.REPAIR_REQUEST) {
+      const intake = tables
+        .get('repair_request_intake')
+        ?.get(JSON.stringify([String(file.businessId)]));
+      if (intake?.fileId !== file.fileId) {
+        throw new RestoreScopeRejected();
+      }
+    } else if (file.businessType === StoredFileBusinessType.REPAIR_PROCESS) {
+      const requestKey = JSON.stringify([String(file.businessId)]);
+      const request = workOrders?.get(requestKey);
+      const process = [...(tables.get('repair_process_entry')?.values() ?? [])].some(
+        (entry) =>
+          String(entry.requestId) === String(file.businessId) && entry.fileId === file.fileId,
+      );
+      if (
+        request === undefined ||
+        (request.maintenanceAttachmentFileId !== file.fileId && !process)
+      ) {
+        throw new RestoreScopeRejected();
+      }
+    } else if (file.businessType === StoredFileBusinessType.MAINTENANCE_REPORT) {
+      if (
+        !reportAttachments.some(
+          (attachment) =>
+            String(attachment.reportId) === String(file.businessId) &&
+            attachment.fileId === file.fileId,
+        )
+      ) {
+        throw new RestoreScopeRejected();
+      }
+    } else {
+      throw new RestoreScopeRejected();
+    }
+  }
+}
+
+function assertOriginalManifest(
+  tables: IndexedRows,
+  originals: readonly LocalRestoreOriginalFact[],
+): void {
+  const expected = new Map<string, RestoreRow>();
+  const references = new Set<string>();
+  for (const table of originalsTables) {
+    for (const row of tables.get(table)?.values() ?? []) {
+      const reference = row.storageReference;
+      if (typeof reference !== 'string' || reference === '') {
+        continue;
+      }
+      // A shared physical reference cannot be independently replaced without deciding
+      // how to preserve the other owner. Do not guess for existing shared packages.
+      if (references.has(reference)) {
+        throw new RestoreScopeRejected();
+      }
+      references.add(reference);
+      const id = table === 'stored_file' ? row.fileId : row.id;
+      expected.set(table + ':' + String(id), row);
+    }
+  }
+  for (const original of originals) {
+    const row = expected.get(original.source);
+    if (
+      row === undefined ||
+      row.storageReference !== original.storage_reference ||
+      (typeof row.checksumSha256 === 'string' &&
+        row.checksumSha256.toLowerCase() !== original.sha256?.toLowerCase())
+    ) {
+      throw new RestoreScopeRejected();
+    }
+    expected.delete(original.source);
+  }
+  if (expected.size > 0) {
+    throw new RestoreScopeRejected();
+  }
+}
