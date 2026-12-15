@@ -37,6 +37,7 @@ import { detectLocalRestoreReasonSensitiveContent } from './local-restore-reason
 export const LOCAL_RESTORE_AUDIT_STAGES = {
   /** 恢复执行到达终态（成功） */
   EXECUTION_SUCCEEDED: 'RESTORE_SUCCEEDED',
+  EXECUTION_REJECTED_BEFORE_WRITE: 'RESTORE_REJECTED_BEFORE_WRITE',
   /** 恢复执行失败，且已按保护副本回滚（本机保持恢复前状态） */
   EXECUTION_ROLLED_BACK: 'RESTORE_ROLLED_BACK',
   /** 恢复执行失败，且**回滚也失败**（保留保护副本、设备继续停写停传） */

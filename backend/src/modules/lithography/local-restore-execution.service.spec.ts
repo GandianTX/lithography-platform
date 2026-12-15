@@ -13,16 +13,26 @@
  *    ⇒ 不出现"成功＋失败"双终态（旧单测把双终态写成预期，这里已改正）。
  */
 
-import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 import {
   BACKUP_PAYLOAD_PATH,
+  BACKUP_RESTORE_TABLE_ORDER,
   buildProtectedBackupManifest,
   encryptBackupPayload,
   parseProtectionKey,
 } from '@core/local-runtime/policy/protected-backup.policy';
 
+import {
+  buildWriter,
+  S1_B,
+  s1CrossCompanyRows,
+  s1Payload,
+  s1ScopeStore,
+} from '../../../test/utils/issue58-restore.fixture';
 import { asPinoLogger, createTestPinoLogger } from '../../../test/utils/test-pino-logger';
 
 import { LocalRestoreExecutionService } from './local-restore-execution.service';
@@ -42,35 +52,75 @@ type RunRow = {
   confirmation: unknown;
 };
 
-function buildPackage(root: string, payload: Record<string, unknown>, dirName = 'package'): string {
+type SourceOriginal = { fileId: string; bytes: Buffer };
+
+function buildPackage(
+  root: string,
+  payload: Record<string, unknown>,
+  dirName = 'package',
+  source?: { organizationId: number; original?: SourceOriginal },
+): string {
   const packageDir = join(root, dirName);
   mkdirSync(packageDir, { recursive: true });
   const key = parseProtectionKey(KEY_HEX);
   const encrypted = encryptBackupPayload(key, Buffer.from(JSON.stringify(payload), 'utf8'));
   writeFileSync(join(packageDir, BACKUP_PAYLOAD_PATH), encrypted.data);
+  const originalReference = 's1-original.txt';
+  const originalSha =
+    source?.original === undefined
+      ? null
+      : createHash('sha256').update(source.original.bytes).digest('hex');
+  if (source?.original !== undefined) {
+    mkdirSync(join(packageDir, 'files'));
+    writeFileSync(join(packageDir, 'files', originalReference), source.original.bytes);
+  }
   const manifest = buildProtectedBackupManifest({
-    organizationId: ORGANIZATION_ID,
+    organizationId: source?.organizationId ?? ORGANIZATION_ID,
     installationId: INSTALLATION_ID,
     runId: 1,
     generatedAt: new Date('2026-10-01T00:00:00.000Z'),
     encryption: { keyId: 'kid-1', iv: encrypted.iv, authTag: encrypted.authTag },
     // 清单必须覆盖**全部范围表**（生成端与恢复端共用同一契约）
-    scope: [
-      { table: 'repair_request', rowCount: 0, lastUpdatedAt: null },
-      { table: 'maintenance_report', rowCount: 1, lastUpdatedAt: null },
-      { table: 'reference_document', rowCount: 0, lastUpdatedAt: null },
-      { table: 'stored_file', rowCount: 0, lastUpdatedAt: null },
-      { table: 'local_upload_task', rowCount: 0, lastUpdatedAt: null },
-      { table: 'local_backup_run', rowCount: 0, lastUpdatedAt: null },
-    ],
+    scope:
+      source !== undefined
+        ? BACKUP_RESTORE_TABLE_ORDER.map((table) => {
+            const rows = payload[table];
+            return { table, rowCount: Array.isArray(rows) ? rows.length : 0, lastUpdatedAt: null };
+          })
+        : [
+            { table: 'repair_request', rowCount: 0, lastUpdatedAt: null },
+            { table: 'maintenance_report', rowCount: 1, lastUpdatedAt: null },
+            { table: 'reference_document', rowCount: 0, lastUpdatedAt: null },
+            { table: 'stored_file', rowCount: 0, lastUpdatedAt: null },
+            { table: 'local_upload_task', rowCount: 0, lastUpdatedAt: null },
+            { table: 'local_backup_run', rowCount: 0, lastUpdatedAt: null },
+          ],
     files: [
       {
         relative_path: BACKUP_PAYLOAD_PATH,
-        sha256: 'b'.repeat(64),
+        sha256: createHash('sha256').update(encrypted.data).digest('hex'),
         byte_size: encrypted.data.byteLength,
       },
+      ...(source?.original !== undefined && originalSha !== null
+        ? [
+            {
+              relative_path: 'files/' + originalReference,
+              sha256: originalSha,
+              byte_size: source.original.bytes.length,
+            },
+          ]
+        : []),
     ],
-    originals: [],
+    originals:
+      source?.original === undefined
+        ? []
+        : [
+            {
+              source: 'stored_file:' + source.original.fileId,
+              storage_reference: originalReference,
+              sha256: originalSha,
+            },
+          ],
   });
   writeFileSync(join(packageDir, 'manifest.json'), JSON.stringify(manifest), 'utf8');
   return packageDir;
@@ -81,6 +131,12 @@ function buildService(options: {
   checkStatus?: string;
   protectionStatus?: string;
   writer?: unknown;
+  fixtureRoot?: string;
+  sourcePayload?: Record<string, unknown>;
+  protectionPayload?: Record<string, unknown>;
+  protectionOriginal?: SourceOriginal;
+  sourceOriginal?: SourceOriginal;
+  organizationId?: number;
   /** 冻结解除失败（模拟"终态已发布但停写停传没解除"） */
   releaseError?: boolean;
   /** 保护副本可读（回滚能成功 ⇒ 走到"冻结解除失败"那条路径） */
@@ -105,13 +161,29 @@ function buildService(options: {
   /** 当前该公司数据区的活动冻结条数（用于如实回报 holdRetained） */
   activeHoldCount?: number;
 }) {
-  const root = '/tmp/task09-restore-spec';
-  rmSync(root, { force: true, recursive: true });
-  mkdirSync(root, { recursive: true });
-  const packageDir = buildPackage(root, { maintenance_report: [{ id: 1 }] });
+  const organizationId = options.organizationId ?? ORGANIZATION_ID;
+  const root = options.fixtureRoot ?? '/tmp/task09-restore-spec';
+  if (options.fixtureRoot === undefined) {
+    rmSync(root, { force: true, recursive: true });
+    mkdirSync(root, { recursive: true });
+  }
+  const packageDir =
+    options.sourcePayload === undefined
+      ? buildPackage(root, { maintenance_report: [{ id: 1 }] })
+      : buildPackage(root, options.sourcePayload, 'package', {
+          organizationId: options.latestRun?.organizationId ?? organizationId,
+          original: options.sourceOriginal,
+        });
   if (options.protectionPackageReady === true) {
     // 保护副本可读 ⇒ 按保护副本回滚能成功
-    buildPackage(root, { maintenance_report: [{ id: 1 }] }, 'protection');
+    if (options.protectionPayload !== undefined) {
+      buildPackage(root, options.protectionPayload, 'protection', {
+        organizationId,
+        original: options.protectionOriginal,
+      });
+    } else {
+      buildPackage(root, { maintenance_report: [{ id: 1 }] }, 'protection');
+    }
   }
 
   const baseRun: RunRow = {
@@ -119,7 +191,7 @@ function buildService(options: {
     backupId: 'backup-source',
     protectionBackupId: 'backup-protection',
     targetInstallationId: INSTALLATION_ID,
-    organizationId: ORGANIZATION_ID,
+    organizationId,
     status: 'RUNNING',
     checkStatus: 'PASSED',
     confirmation: { accepted_at: '2026-11-23T00:00:00.000Z' },
@@ -673,6 +745,7 @@ describe('执行占用与过期状态（独立验收 P1-2）', () => {
   it('执行占用成功后**以最新事实**为准（公司／资产都取最新值）', async () => {
     const { service, hold } = buildService({
       latestRun: { organizationId: 7 },
+      sourcePayload: { maintenance_report: [{ id: 1 }] },
       allowedOrganizationId: null,
     });
 
@@ -1007,4 +1080,429 @@ describe('恢复审计的操作者等级（P2）', () => {
     expect(payload.stage).toBe('RESTORE_ROLLBACK_FAILED');
     expect(payload.result).toBe('FAILED');
   });
+});
+
+it('Issue #58 RED 来源：旧 B 包携带 A 原稿和首析，在业务写入和原件发布之前拒绝', async () => {
+  const root = mkdtempSync(join(tmpdir(), 'issue58-source-'));
+  try {
+    // 当前目标无冲突、无任何跨公司引用；问题只存在于来源包。
+    const { repositories, writes } = s1ScopeStore({});
+    const fileStorage = {
+      verifyIntegrity: jest.fn().mockResolvedValue(false),
+      save: jest.fn().mockResolvedValue('restored-s1-original.txt'),
+      delete: jest.fn().mockResolvedValue(undefined),
+    };
+    const { service: writer } = buildWriter({ repositories, fileStorage });
+    const write = jest.spyOn(writer, 'write');
+    const oldBackup = s1CrossCompanyRows();
+    oldBackup.repair_request = []; // 旧 B 取数中不包含 A 工单。
+    oldBackup.stored_file = [
+      { fileId: 's1-b-file', ownerOrganizationId: S1_B, storageReference: 's1-original.txt' },
+    ];
+    const { service, release, appendRestoreEvent } = buildService({
+      writer,
+      fixtureRoot: root,
+      organizationId: S1_B,
+      sourcePayload: s1Payload(oldBackup),
+      protectionPackageReady: true,
+      protectionPayload: s1Payload({}),
+      sourceOriginal: { fileId: 's1-b-file', bytes: Buffer.from('S1 synthetic B original') },
+    });
+
+    const result = await service.execute({
+      restoreId: 'restore-1',
+      actorAccountId: 900101,
+      actorAdminLevel: 1,
+    });
+
+    expect({
+      status: result.status,
+      businessCalls: writes.length,
+      firstCall: writes[0] ?? null,
+      insertedIntake:
+        writes.find(
+          (entry) => entry.operation === 'insert' && entry.table === 'repair_request_intake',
+        )?.ids ?? [],
+      filePublishes: fileStorage.save.mock.calls.length,
+    }).toEqual({
+      status: 'FAILED',
+      businessCalls: 0,
+      firstCall: null,
+      insertedIntake: [],
+      filePublishes: 0,
+    });
+    expect(write).toHaveBeenCalledTimes(1);
+    expect(release).toHaveBeenCalledTimes(1);
+    expect(appendRestoreEvent.mock.calls[0]?.[0]).toMatchObject({
+      result: 'FAILED',
+      stage: 'RESTORE_REJECTED_BEFORE_WRITE',
+    });
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+describe('Issue #58：保护副本与旧包', () => {
+  const rowsAt = (description: string) => ({
+    repair_request: [
+      { id: 101, ownerOrganizationId: S1_B, serviceOrganizationId: S1_B, intakeId: 201 },
+    ],
+    repair_request_intake: [
+      { id: 201, convertedRequestId: 101, serviceOrganizationId: S1_B, description },
+    ],
+    intake_analysis_attempt: [{ id: 301, intakeId: 201 }],
+  });
+  const execute = (service: LocalRestoreExecutionService) =>
+    service.execute({
+      restoreId: 'restore-1',
+      actorAccountId: 900101,
+      actorAdminLevel: 1,
+    });
+
+  it('可证明闭合的旧包仍可恢复：同公司互引、首析和原件绑定完整', async () => {
+    const root = mkdtempSync(join(tmpdir(), 'issue58-compatible-'));
+    try {
+      const { repositories, rowsOf } = s1ScopeStore(rowsAt('current'));
+      const bytes = Buffer.from('legacy B original');
+      const fileId = 'legacy-b-file';
+      const fileStorage = {
+        verifyIntegrity: jest.fn().mockResolvedValue(false),
+        save: jest.fn().mockResolvedValue('restored-legacy-original.txt'),
+        delete: jest.fn().mockResolvedValue(undefined),
+      };
+      const { service: writer } = buildWriter({ repositories, fileStorage });
+      const rows = rowsAt('legacy snapshot');
+      const originals = [
+        {
+          fileId,
+          ownerOrganizationId: S1_B,
+          storageReference: 's1-original.txt',
+          businessType: 'REPAIR_REQUEST',
+          bindingStatus: 'BOUND',
+          businessId: '201',
+          checksumSha256: createHash('sha256').update(bytes).digest('hex'),
+        },
+      ];
+      const originalIntakes = rows.repair_request_intake.map((row) => ({ ...row, fileId }));
+      const { service } = buildService({
+        writer,
+        fixtureRoot: root,
+        organizationId: S1_B,
+        sourcePayload: s1Payload({
+          ...rows,
+          stored_file: originals,
+          repair_request_intake: originalIntakes,
+        }),
+        sourceOriginal: { fileId, bytes },
+      });
+      await expect(execute(service)).resolves.toMatchObject({
+        status: 'SUCCEEDED',
+        holdRetained: false,
+      });
+      expect(rowsOf('repair_request')).toEqual(rows.repair_request);
+      expect(rowsOf('repair_request_intake')).toEqual(originalIntakes);
+      expect(rowsOf('intake_analysis_attempt')).toEqual(rows.intake_analysis_attempt);
+      expect(fileStorage.save).toHaveBeenCalledWith(bytes, 'txt');
+      expect(rowsOf('stored_file')[0]).toMatchObject({
+        fileId,
+        storageReference: 'restored-legacy-original.txt',
+      });
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  it.each([true, false])(
+    '主恢复写后出错；保护副本闭合=%s（仅补偿成功才能解除冻结）',
+    async (closedProtection) => {
+      const root = mkdtempSync(join(tmpdir(), 'issue58-rollback-'));
+      try {
+        const { repositories, rowsOf } = s1ScopeStore(rowsAt('before'));
+        const { service: writer } = buildWriter({ repositories });
+        const write = jest.spyOn(writer, 'write');
+        jest
+          .spyOn(writer, 'count')
+          .mockRejectedValueOnce(new Error('controlled failure after business commit'));
+        const backupRows = rowsAt('before');
+        if (!closedProtection) {
+          backupRows.repair_request = [];
+        }
+        const { service, release, appendRestoreEvent } = buildService({
+          writer,
+          fixtureRoot: root,
+          organizationId: S1_B,
+          sourcePayload: s1Payload(rowsAt('source')),
+          protectionPackageReady: true,
+          protectionPayload: s1Payload(backupRows),
+        });
+        await expect(execute(service)).resolves.toMatchObject({
+          status: 'FAILED',
+          holdRetained: !closedProtection,
+        });
+        expect(write).toHaveBeenCalledTimes(2);
+        expect(release).toHaveBeenCalledTimes(closedProtection ? 1 : 0);
+        expect(rowsOf('repair_request_intake')).toEqual(
+          rowsAt(closedProtection ? 'before' : 'source').repair_request_intake,
+        );
+        expect(appendRestoreEvent.mock.calls[0]?.[0]).toMatchObject({
+          result: 'FAILED',
+          stage: closedProtection ? 'RESTORE_ROLLED_BACK' : 'RESTORE_ROLLBACK_FAILED',
+        });
+      } finally {
+        rmSync(root, { recursive: true, force: true });
+      }
+    },
+  );
+});
+
+type RetainedFault =
+  | 'record missing'
+  | 'bytes missing'
+  | 'binding changed'
+  | 'checksum changed'
+  | 'unrelated intake references file';
+
+function retainedFixture(
+  direction: 'A' | 'B',
+  fault?: RetainedFault,
+  placement: 'record' | 'process' = 'record',
+) {
+  const fileId = '598271e9-685c-5257-a5bc-0f9161406752';
+  const bytes = Buffer.from(
+    'Issue 58: bound B service original; these bytes must never be replaced',
+  );
+  const checksumSha256 = createHash('sha256').update(bytes).digest('hex');
+  const file = {
+    fileId,
+    ownerOrganizationId: S1_B,
+    storageReference: 's1-original.txt',
+    checksumSha256,
+    byteSize: String(bytes.length),
+    status: 'VALID',
+    verifiedAt: '2026-10-01T00:00:00.000Z',
+    bindingStatus: 'BOUND',
+    businessType: 'REPAIR_PROCESS',
+    businessId: '101',
+    uploadedByAccountId: 901,
+    uploadContextId: '7b1a83c2-deb5-496d-a472-f778a2aec47a',
+  };
+  const request = {
+    id: 101,
+    requestNo: 'I58-CROSS-01',
+    intakeId: 201,
+    ownerOrganizationId: 4,
+    serviceOrganizationId: S1_B,
+    customerOrganizationId: 4,
+    maintenanceAttachmentFileId: placement === 'record' ? fileId : null,
+    supplementaryNote: 'A current',
+  };
+  const ownB = {
+    id: 102,
+    requestNo: 'I58-B-01',
+    intakeId: null,
+    ownerOrganizationId: S1_B,
+    serviceOrganizationId: S1_B,
+    customerOrganizationId: S1_B,
+    supplementaryNote: 'B current',
+  };
+  const cross = s1CrossCompanyRows();
+  const processEntries =
+    placement === 'process' ? [{ id: 401, requestId: request.id, fileId }] : [];
+  const live = {
+    ...cross,
+    repair_process_entry: processEntries,
+    repair_request: [request, ownB],
+    repair_request_intake: cross.repair_request_intake?.map((row) =>
+      fault === 'unrelated intake references file' ? { ...row, fileId } : row,
+    ),
+    stored_file:
+      fault === 'record missing'
+        ? []
+        : [{ ...file, ...(fault === 'binding changed' ? { businessId: '102' } : {}) }],
+  };
+  const source =
+    direction === 'B'
+      ? s1Payload({
+          repair_request: [{ ...ownB, supplementaryNote: 'B from source' }],
+          stored_file: [file],
+        })
+      : s1Payload({
+          ...cross,
+          repair_process_entry: processEntries,
+          repair_request: [{ ...request, supplementaryNote: 'A from source' }],
+        });
+  const liveBytes =
+    fault === 'bytes missing'
+      ? null
+      : fault === 'checksum changed'
+        ? Buffer.alloc(bytes.length, 33)
+        : Buffer.from(bytes);
+  const storage = {
+    verifyIntegrity: jest.fn((ref: string, sha: string, size: number) =>
+      Promise.resolve(
+        ref === file.storageReference &&
+          liveBytes !== null &&
+          sha === createHash('sha256').update(liveBytes).digest('hex') &&
+          size === liveBytes.length,
+      ),
+    ),
+    save: jest.fn().mockResolvedValue('should-never-be-published.txt'),
+    delete: jest.fn().mockResolvedValue(undefined),
+  };
+  return { live, source, file, bytes, liveBytes, storage, request, ownB, fileId };
+}
+
+describe('Issue #58 supplement: formally bound cross-company original', () => {
+  it.each([
+    ['B', 'record'],
+    ['A', 'record'],
+    ['B', 'process'],
+    ['A', 'process'],
+  ] as const)(
+    'restores %s only and never replaces the bound B original (%s)',
+    async (direction, placement) => {
+      const f = retainedFixture(direction, undefined, placement);
+      const root = mkdtempSync(join(tmpdir(), 'issue58-retained-positive-'));
+      try {
+        const { repositories, rowsOf, writes } = s1ScopeStore(f.live);
+        const { service: writer } = buildWriter({ repositories, fileStorage: f.storage });
+        const { service } = buildService({
+          fixtureRoot: root,
+          writer,
+          organizationId: direction === 'B' ? S1_B : 4,
+          sourcePayload: f.source,
+          ...(direction === 'B' ? { sourceOriginal: { fileId: f.fileId, bytes: f.bytes } } : {}),
+        });
+        const out = await service.execute({
+          restoreId: 'restore-1',
+          actorAccountId: 900101,
+          actorAdminLevel: 1,
+        });
+        const owned = direction === 'B' ? f.ownB : f.request;
+        const other = direction === 'B' ? f.request : f.ownB;
+        expect({
+          status: out.status,
+          owned: rowsOf('repair_request').find((row) => row.id === owned.id),
+          other: rowsOf('repair_request').find((row) => row.id === other.id),
+          retained: rowsOf('stored_file'),
+          fileDml: writes.filter(
+            (event) => event.table === 'stored_file' && event.ids.includes(f.fileId),
+          ),
+          publishes: f.storage.save.mock.calls.length,
+        }).toEqual({
+          status: 'SUCCEEDED',
+          owned: { ...owned, supplementaryNote: direction + ' from source' },
+          other,
+          retained: [f.file],
+          fileDml: [],
+          publishes: 0,
+        });
+        expect(f.storage.verifyIntegrity).toHaveBeenCalledWith(
+          f.file.storageReference,
+          f.file.checksumSha256,
+          f.bytes.length,
+        );
+        expect(rowsOf('repair_process_entry')).toEqual(f.live.repair_process_entry);
+        expect(f.storage.verifyIntegrity).toHaveBeenCalledTimes(2);
+        expect(f.storage.delete).not.toHaveBeenCalled();
+        expect(f.liveBytes).toEqual(f.bytes);
+      } finally {
+        rmSync(root, { recursive: true, force: true });
+      }
+    },
+  );
+
+  it.each<RetainedFault>([
+    'record missing',
+    'bytes missing',
+    'binding changed',
+    'checksum changed',
+    'unrelated intake references file',
+  ])(
+    'rejects %s before business writes/publication without applying the protection copy',
+    async (fault) => {
+      const f = retainedFixture('B', fault);
+      const root = mkdtempSync(join(tmpdir(), 'issue58-retained-reject-'));
+      try {
+        const { repositories, writes, rowsOf } = s1ScopeStore(f.live);
+        const { service: writer } = buildWriter({ repositories, fileStorage: f.storage });
+        const writeSpy = jest.spyOn(writer, 'write');
+        const { service, appendRestoreEvent } = buildService({
+          fixtureRoot: root,
+          writer,
+          organizationId: S1_B,
+          sourcePayload: f.source,
+          sourceOriginal: { fileId: f.fileId, bytes: f.bytes },
+          protectionPackageReady: true,
+          protectionPayload: s1Payload({}),
+        });
+        const out = await service.execute({
+          restoreId: 'restore-1',
+          actorAccountId: 900101,
+          actorAdminLevel: 1,
+        });
+        expect(out).toMatchObject({ status: 'FAILED', holdRetained: false });
+        expect(writes).toEqual([]);
+        expect(f.storage.save).not.toHaveBeenCalled();
+        expect(writeSpy).toHaveBeenCalledTimes(1);
+        expect(rowsOf('repair_request')).toEqual(f.live.repair_request);
+        expect(rowsOf('stored_file')).toEqual(f.live.stored_file);
+        expect(appendRestoreEvent.mock.calls[0]?.[0]).toMatchObject({
+          result: 'FAILED',
+          stage: 'RESTORE_REJECTED_BEFORE_WRITE',
+        });
+      } finally {
+        rmSync(root, { recursive: true, force: true });
+      }
+    },
+  );
+});
+
+it('Issue #58 supplement: real compensation uses the same retained B original rule', async () => {
+  const f = retainedFixture('B');
+  const root = mkdtempSync(join(tmpdir(), 'issue58-retained-rollback-'));
+  try {
+    const { repositories, rowsOf, writes } = s1ScopeStore(f.live);
+    const { service: writer } = buildWriter({ repositories, fileStorage: f.storage });
+    const writeSpy = jest.spyOn(writer, 'write');
+    jest.spyOn(writer, 'count').mockImplementationOnce(() => {
+      expect(rowsOf('repair_request').find((row) => row.id === f.ownB.id)?.supplementaryNote).toBe(
+        'B from source',
+      );
+      return Promise.reject(new Error('controlled failure after B writes'));
+    });
+    const original = { fileId: f.fileId, bytes: f.bytes };
+    const { service, release, appendRestoreEvent } = buildService({
+      fixtureRoot: root,
+      writer,
+      organizationId: S1_B,
+      sourcePayload: f.source,
+      sourceOriginal: original,
+      protectionPackageReady: true,
+      protectionPayload: s1Payload({ repair_request: [f.ownB], stored_file: [f.file] }),
+      protectionOriginal: original,
+    });
+    const result = await service.execute({
+      restoreId: 'restore-1',
+      actorAccountId: 900101,
+      actorAdminLevel: 1,
+    });
+    expect(result).toMatchObject({ status: 'FAILED', holdRetained: false });
+    expect(writeSpy).toHaveBeenCalledTimes(2);
+    expect(release).toHaveBeenCalledTimes(1);
+    expect(appendRestoreEvent.mock.calls[0]?.[0]).toMatchObject({
+      result: 'FAILED',
+      stage: 'RESTORE_ROLLED_BACK',
+    });
+    expect(rowsOf('repair_request')).toEqual(f.live.repair_request);
+    expect(rowsOf('stored_file')).toEqual([f.file]);
+    expect(f.storage.save).not.toHaveBeenCalled();
+    expect(
+      writes.some((event) => event.table === 'stored_file' && event.ids.includes(f.fileId)),
+    ).toBe(false);
+    expect(f.storage.verifyIntegrity).toHaveBeenCalledTimes(4);
+    expect(f.liveBytes).toEqual(f.bytes);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
 });

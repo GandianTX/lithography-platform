@@ -7,6 +7,7 @@ import {
   BACKUP_TABLE_DESCRIPTORS,
   backupManifestChecksum,
   buildProtectedBackupManifest,
+  buildAmbiguousIntakeScopePredicate,
   buildOrganizationScopePredicate,
   encryptBackupPayload,
   isSafeBackupRelativePath,
@@ -254,6 +255,17 @@ export class ProtectedBackupService {
     }
 
     await this.assertTargetWritable(input.targetPath);
+
+    const ambiguous = await this.repairRequestIntakeRepository
+      .createQueryBuilder('t')
+      .where(buildAmbiguousIntakeScopePredicate(), { organizationId: input.organizationId })
+      .getCount();
+    if (ambiguous > 0) {
+      throw new DomainError(
+        RECORD_PACKAGE_ERROR.INVALID_PARAMS,
+        '无法确认原稿所属公司，请核查后重新备份',
+      );
+    }
 
     const scope = await this.collectScope(input.organizationId, installation.installationId);
     const originals = await this.collectOriginals(input.organizationId);

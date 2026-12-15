@@ -40,6 +40,10 @@ import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 
+import { DomainError, REPAIR_REQUEST_ERROR } from '@core/common/errors/domain-error';
+import { resolveIntakeScopeOrganization } from '@core/local-runtime/policy/protected-backup.policy';
+import { getTypeOrmEntityManager } from '@src/infrastructure/database/transaction/typeorm-persistence-transaction-context';
+
 import type { PersistenceTransactionContext } from '@app-types/common/transaction.types';
 
 import { AiConversationEntity } from './entities/ai-conversation.entity';
@@ -90,20 +94,38 @@ export class RestoreScopeWriteGuardService {
   /**
    * 报修原稿数据区守卫。
    *
-   * 覆盖 `repair_request_intake`（服务公司口径）与 `intake_analysis_attempt`（按父表归属）。
+   * 覆盖 `repair_request_intake`（双向一致时随工单，确实未转时随服务公司）与 `intake_analysis_attempt`（按父表归属）。
    */
   async assertIntakeScopeWritable(
     intakeId: number,
     transactionContext: PersistenceTransactionContext,
   ): Promise<void> {
-    const intake = await this.repairRequestIntakeRepository.findOne({
-      where: { id: intakeId },
-      select: { serviceOrganizationId: true },
-    });
-    await this.assertOrganizationScopeWritable(
-      intake?.serviceOrganizationId ?? null,
-      transactionContext,
-    );
+    const manager = getTypeOrmEntityManager(transactionContext);
+    const intake = await manager
+      .getRepository<RepairRequestIntakeEntity>(this.repairRequestIntakeRepository.target)
+      .findOne({
+        where: { id: intakeId },
+        select: { convertedRequestId: true, serviceOrganizationId: true },
+        lock: { mode: 'pessimistic_read' },
+      });
+    if (intake === null) {
+      return;
+    }
+    const request = await manager
+      .getRepository<RepairRequestEntity>(this.repairRequestRepository.target)
+      .findOne({
+        where: { intakeId },
+        select: { id: true, ownerOrganizationId: true },
+        lock: { mode: 'pessimistic_read' },
+      });
+    const organizationId = resolveIntakeScopeOrganization(intake, request);
+    if (organizationId === null) {
+      throw new DomainError(
+        REPAIR_REQUEST_ERROR.CREATION_FAILED,
+        '无法确认原稿所属公司，暂不能写入首析',
+      );
+    }
+    await this.assertOrganizationScopeWritable(organizationId, transactionContext);
   }
 
   /**
