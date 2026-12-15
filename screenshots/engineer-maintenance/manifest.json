@@ -1,0 +1,65 @@
+{
+  "baseline": "a6f4ed89292f3d5294bcd82ac245174bb5b4c976",
+  "baselineFrontend": "f6ba3aa8 (identical frontend tree to the baseline)",
+  "candidate": "c283942f8cfc7254ef8b2fb01a371ff2245e975b",
+  "zoom": "100%",
+  "environment": "Isolated local test; synthetic data only; same engineer and database before/after.",
+  "screenshots": [
+    {
+      "file": "fault-after-desktop.png",
+      "feature": "fault",
+      "phase": "after",
+      "viewport": "1440x900",
+      "sha256": "a0fe5e5001aa0efd0e8096c31262a0e1ad2ba74cc9e790b06a43e59d8a7e7dd9"
+    },
+    {
+      "file": "fault-after-mobile.png",
+      "feature": "fault",
+      "phase": "after",
+      "viewport": "390x844",
+      "sha256": "bed767386f8b72bfe370437c4aedb63aeccb23be7d0b7cafa525242d05cafa14"
+    },
+    {
+      "file": "fault-before-desktop.png",
+      "feature": "fault",
+      "phase": "before",
+      "viewport": "1440x900",
+      "sha256": "fe8eb2073c09164b1f468b379de844db8f3a0334ce44f49602bafddf886b316b"
+    },
+    {
+      "file": "fault-before-mobile.png",
+      "feature": "fault",
+      "phase": "before",
+      "viewport": "390x844",
+      "sha256": "0eab02319e76169b2fdc82cee4e08b4378cf16266909bda8ac2281584c1d52a1"
+    },
+    {
+      "file": "maintenance-after-desktop.png",
+      "feature": "maintenance",
+      "phase": "after",
+      "viewport": "1440x900",
+      "sha256": "4c844912f391938fbe4aebdf3e6f2d3c85e87d8ba9ca04518264863898ba98f4"
+    },
+    {
+      "file": "maintenance-after-mobile.png",
+      "feature": "maintenance",
+      "phase": "after",
+      "viewport": "390x844",
+      "sha256": "0c55b5351767abc3a855b93601c126b437cec115c0a454ad1c03d5160712c16c"
+    },
+    {
+      "file": "maintenance-before-desktop.png",
+      "feature": "maintenance",
+      "phase": "before",
+      "viewport": "1440x900",
+      "sha256": "9e70fb5eb646cc8e1e82847828747ae658e0b574664c85e2b5914a1683277f2d"
+    },
+    {
+      "file": "maintenance-before-mobile.png",
+      "feature": "maintenance",
+      "phase": "before",
+      "viewport": "390x844",
+      "sha256": "94945afaa34f08bd3a6256976c6c8d69f88df36ff002ef8f0b9f0e7336faaa29"
+    }
+  ]
+}
