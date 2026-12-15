@@ -57,7 +57,7 @@ const STABLE_NAVIGATION_ITEMS: NavigationItem[] = [
     descriptionKey: 'nav.engineer-ai.description',
     id: 'engineer-ai',
     kind: 'stable',
-    labelKey: 'nav.engineer-ai.label',
+    labelKey: 'nav.engineer-ai-diagnosis.label',
     // 任务05 S3：/engineer/ai 路由与工作区已落地，方可进入目录（不留死链接）。
     // 角色可见性与后端一致：获批工程师与管理员可读；客户由路由层拒绝。
     path: '/engineer/ai',

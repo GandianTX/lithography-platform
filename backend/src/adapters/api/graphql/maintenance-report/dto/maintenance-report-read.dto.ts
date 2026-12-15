@@ -67,6 +67,9 @@ export class MyRecordSummaryDTO {
   @Field(() => String, { nullable: true, description: '维修日期' })
   maintenanceDate?: string | null;
 
+  @Field(() => String, { nullable: true, description: '本人报告中的设备型号展示值' })
+  equipmentModelLabel?: string | null;
+
   @Field(() => Date, { description: '最近更新时间' })
   updatedAt!: Date;
 

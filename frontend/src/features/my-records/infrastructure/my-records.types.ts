@@ -30,6 +30,7 @@ export type MyRecordSummary = {
   status: MyRecordStatus;
   currentVersionNo: number;
   maintenanceDate: string | null;
+  equipmentModelLabel?: string | null;
   updatedAt: string;
   publishedDocumentId: number | null;
   /** 后端逐记录同步状态；不从保存成功推断已同步 */

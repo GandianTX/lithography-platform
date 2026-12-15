@@ -424,12 +424,38 @@ export class MaintenanceReportQueryService {
       }),
       pagination.withTotal ? reportRepository.count({ where }) : Promise.resolve(undefined),
     ]);
+    const modelById = await this.findEquipmentModelRefs(
+      rows.flatMap((row) => (row.equipmentModelId == null ? [] : [row.equipmentModelId])),
+      transactionContext,
+    );
     return {
-      items: rows.map(toMaintenanceReportSummary),
+      items: rows.map((row) => {
+        const model =
+          row.equipmentModelId == null ? undefined : modelById.get(row.equipmentModelId);
+        return {
+          ...toMaintenanceReportSummary(row),
+          equipmentModelLabel: model ? model.modelName : (row.equipmentModelText ?? null),
+        };
+      }),
       total,
       page: pagination.page,
       pageSize: pagination.pageSize,
     };
+  }
+
+  private async findEquipmentModelRefs(
+    ids: number[],
+    transactionContext?: PersistenceTransactionContext,
+  ) {
+    if (ids.length === 0) return new Map<number, EquipmentModelEntity>();
+    const models = await this.pickRepository(
+      this.equipmentModelRepository,
+      transactionContext,
+    ).find({
+      where: { id: In([...new Set(ids)]) },
+      select: { id: true, modelCode: true, modelName: true },
+    });
+    return new Map(models.map((model) => [model.id, model]));
   }
 
   /** 型号库只读引用：工单总结入口带出设备型号用 */
@@ -568,15 +594,10 @@ export class MaintenanceReportQueryService {
       .getRawMany<WorkOrderSummaryCandidateRawRow>();
     const total = await totalPromise;
 
-    const modelIds = [...new Set(rows.map((row) => Number(row.equipmentModelId)))];
-    const models =
-      modelIds.length === 0
-        ? []
-        : await this.pickRepository(this.equipmentModelRepository, transactionContext).find({
-            where: { id: In(modelIds) },
-            select: { id: true, modelCode: true, modelName: true },
-          });
-    const modelById = new Map(models.map((model) => [model.id, model]));
+    const modelById = await this.findEquipmentModelRefs(
+      rows.map((row) => Number(row.equipmentModelId)),
+      transactionContext,
+    );
 
     return {
       items: rows.map((row) => {

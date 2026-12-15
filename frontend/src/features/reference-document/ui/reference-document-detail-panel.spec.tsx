@@ -23,6 +23,7 @@ import {
   type RenderOptions,
   screen,
   waitFor,
+  within,
 } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -595,7 +596,12 @@ describe('ReferenceDocumentDetailPanel（只读）', () => {
 
     // 结构化生效内容：故障字段/复位/步骤/维修结果全展示
     expect(await screen.findByText('管理修订后报告内容')).toBeTruthy();
-    expect(screen.getByText('Z 轴超限报警（描述更正）')).toBeTruthy();
+    const faultRegion = screen.getAllByRole('region', { name: '故障现象' })[0];
+    const faultTable = within(faultRegion).getByRole('table');
+    expect(within(faultTable).getByRole('columnheader', { name: '故障分支' })).toBeInTheDocument();
+    const faultRow = within(faultTable).getByRole('row', { name: /Z 轴超限报警（描述更正）/ });
+    expect(within(faultRow).getByRole('cell', { name: '初始故障' })).toBeInTheDocument();
+    expect(within(faultRow).getByRole('cell', { name: '停机检查' })).toBeInTheDocument();
     expect(screen.getByText(/Main Error：Z AXIS OVER LIMIT（更正）/)).toBeTruthy();
     expect(screen.getByText('相同故障')).toBeTruthy();
     expect(screen.getByText('检查电机接线（更正）')).toBeTruthy();

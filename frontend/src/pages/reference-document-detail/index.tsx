@@ -32,7 +32,7 @@ export function ReferenceDocumentDetailPage() {
 
   const back = usePageReturn(
     viewer.role === 'ENGINEER'
-      ? '/engineer/repair-requests#history-library'
+      ? '/reference-documents'
       : '/admin/company-workspace/data?section=documents',
     t('workspace.engineer.backToLibrary'),
   );

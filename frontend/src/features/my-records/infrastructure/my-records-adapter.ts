@@ -31,6 +31,7 @@ const MY_RECORDS_QUERY = `
         status
         currentVersionNo
         maintenanceDate
+        equipmentModelLabel
         updatedAt
         publishedDocumentId
         syncStatus {
