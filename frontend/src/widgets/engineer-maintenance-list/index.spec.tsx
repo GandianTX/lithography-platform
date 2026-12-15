@@ -108,41 +108,28 @@ describe('engineer maintenance list', () => {
     expect(row('RR-11').queryByRole('button', { name: '查看正式资料' })).not.toBeInTheDocument();
   });
 
-  it('keeps the same snapshot between pages when a supplement is updated', async () => {
-    const rows = Array.from({ length: 12 }, (_, i) => historical(i + 1, 'DRAFT'));
+  it('clears a stale page and retries from page one with a fresh version', async () => {
     const fetch = vi.mocked(loadMaintenancePage).mockReset();
-    fetch.mockResolvedValueOnce({ total: 12, items: rows });
-    fetch.mockResolvedValue({ total: 12, items: [rows[11], ...rows.slice(0, 11)] });
+    fetch.mockResolvedValueOnce({ total: 101, items: [historical(11, 'DRAFT')] });
+    fetch.mockRejectedValueOnce(new MaintenanceSnapshotError());
+    fetch.mockResolvedValue({ total: 101, items: [historical(15, 'SUBMITTED')] });
     render(
       <MemoryRouter>
         <EngineerMaintenanceList engineerName="陈工" initialSource="ALL" initialStatus="ALL" />
       </MemoryRouter>,
     );
-    expect(await screen.findByText('测试补档 10', { exact: true })).toBeInTheDocument();
-    // An edit would move #12 to the top; a fresh second-page read would repeat #10.
+    expect(await screen.findByText('测试补档 11')).toBeInTheDocument();
     fireEvent.click(screen.getByTitle('2'));
-    expect(await screen.findByText('测试补档 12', { exact: true })).toBeInTheDocument();
-    expect(screen.getByText('测试补档 11', { exact: true })).toBeInTheDocument();
-    expect(screen.queryByText('测试补档 10', { exact: true })).not.toBeInTheDocument();
-    expect(fetch).toHaveBeenCalledTimes(1);
-  });
-
-  it('gives an explicit refresh action if the initial read changes', async () => {
-    const fetch = vi.mocked(loadMaintenancePage).mockReset();
-    fetch.mockRejectedValueOnce(new MaintenanceSnapshotError('CHANGED'));
-    fetch.mockResolvedValue({ total: 1, items: [historical(15, 'SUBMITTED')] });
-    render(
-      <MemoryRouter>
-        <EngineerMaintenanceList engineerName="陈工" initialSource="ALL" initialStatus="ALL" />
-      </MemoryRouter>,
-    );
     expect(
       await screen.findByText('读取期间记录有变动。请刷新，从第一页重新查看。'),
     ).toBeInTheDocument();
     expect(screen.queryByRole('table')).not.toBeInTheDocument();
+    expect(fetch.mock.calls[1]?.[0].page).toBe(2);
+    expect(fetch.mock.calls[1]?.[2]).toBe(fetch.mock.calls[0]?.[2]);
     fireEvent.click(screen.getByRole('button', { name: '刷新列表并返回第一页' }));
     expect(await screen.findByText('测试补档 15')).toBeInTheDocument();
     expect(fetch.mock.lastCall?.[0].page).toBe(1);
+    expect(fetch.mock.lastCall?.[2]).not.toBe(fetch.mock.calls[0]?.[2]);
   });
 
   it('reports errors without showing an empty successful list', async () => {

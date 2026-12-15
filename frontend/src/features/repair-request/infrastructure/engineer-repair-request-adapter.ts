@@ -87,8 +87,8 @@ import type {
 import { uploadStagedStoredFile } from './stored-file-upload';
 
 const ENGINEER_REPAIR_REQUESTS_QUERY = `
-  query EngineerRepairRequests($scope: String!, $pagination: PaginationArgs!, $filter: EngineerRepairRequestFilterInput) {
-    engineerRepairRequests(scope: $scope, pagination: $pagination, filter: $filter) {
+  query EngineerRepairRequests($scope: String!, $pagination: PaginationArgs!, $filter: EngineerRepairRequestFilterInput, $withOrderingVersion: Boolean) {
+    engineerRepairRequests(scope: $scope, pagination: $pagination, filter: $filter, withOrderingVersion: $withOrderingVersion) {
       items {
         id
         requestNo
@@ -108,6 +108,7 @@ const ENGINEER_REPAIR_REQUESTS_QUERY = `
         handlingStatus
       }
       total
+      orderingVersion
       page
       pageSize
     }
@@ -760,11 +761,13 @@ export async function fetchEngineerRepairRequests(
       scope: string;
       pagination: RepairRequestPaginationVariables;
       filter?: { equipmentModelId?: number; customerNickname?: string };
+      withOrderingVersion?: boolean;
     }
   >(ENGINEER_REPAIR_REQUESTS_QUERY, {
     scope: query.scope,
     pagination,
     filter: Object.keys(filterVariables).length > 0 ? filterVariables : undefined,
+    ...(query.withOrderingVersion ? { withOrderingVersion: true } : {}),
   });
   const page = data.engineerRepairRequests;
 
@@ -772,6 +775,7 @@ export async function fetchEngineerRepairRequests(
   return {
     items: (page.items ?? []).map(mapListItemDTO),
     total: page.total ?? 0,
+    ...(page.orderingVersion ? { orderingVersion: page.orderingVersion } : {}),
     page: page.page ?? query.page,
     pageSize: page.pageSize ?? query.pageSize,
   };

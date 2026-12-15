@@ -21,8 +21,8 @@ import type {
  */
 
 const MY_RECORDS_QUERY = `
-  query MyMaintenanceRecordList($pagination: PaginationArgs!, $filter: MaintenanceReportFilterInput, $organizationId: Int) {
-    myMaintenanceRecordList(pagination: $pagination, filter: $filter, organizationId: $organizationId) {
+  query MyMaintenanceRecordList($pagination: PaginationArgs!, $filter: MaintenanceReportFilterInput, $organizationId: Int, $withOrderingVersion: Boolean) {
+    myMaintenanceRecordList(pagination: $pagination, filter: $filter, organizationId: $organizationId, withOrderingVersion: $withOrderingVersion) {
       items {
         id
         sourceType
@@ -42,6 +42,7 @@ const MY_RECORDS_QUERY = `
         }
       }
       total
+      orderingVersion
       page
       pageSize
     }
@@ -146,6 +147,7 @@ type MyRecordsData = {
   // 查询名与后端任务 07 读侧对齐（myMaintenanceRecordList）；此处曾遗留旧名
   // myMaintenanceReports 导致 tsc 失败，2026-11-22 同步修正
   myMaintenanceRecordList: {
+    orderingVersion?: string | null;
     items: MyRecordSummary[];
     total?: number | null;
     page?: number | null;
@@ -158,6 +160,7 @@ type MyRecordDetailData = {
 };
 
 type MyRecordsVariables = {
+  withOrderingVersion?: boolean;
   organizationId?: number;
   pagination: {
     mode: 'OFFSET';
@@ -181,6 +184,7 @@ export async function fetchMyRecords(params: {
   pageSize: number;
   filter?: MyRecordListFilter;
   organizationId?: number;
+  withOrderingVersion?: boolean;
 }): Promise<MyRecordListPage> {
   const filter = params.filter;
   const hasFilter =
@@ -189,6 +193,7 @@ export async function fetchMyRecords(params: {
       filter.recordKind !== undefined ||
       filter.titleKeyword !== undefined);
   const variables: MyRecordsVariables = {
+    ...(params.withOrderingVersion ? { withOrderingVersion: true } : {}),
     ...(params.organizationId === undefined ? {} : { organizationId: params.organizationId }),
     pagination: {
       mode: 'OFFSET',
@@ -211,6 +216,9 @@ export async function fetchMyRecords(params: {
 
   return {
     items: data.myMaintenanceRecordList.items,
+    ...(data.myMaintenanceRecordList.orderingVersion
+      ? { orderingVersion: data.myMaintenanceRecordList.orderingVersion }
+      : {}),
     total: data.myMaintenanceRecordList.total ?? 0,
     page: data.myMaintenanceRecordList.page ?? params.page,
     pageSize: data.myMaintenanceRecordList.pageSize ?? params.pageSize,

@@ -21,14 +21,12 @@ export type MaintenanceRow =
   | { kind: 'REQUEST'; record: EngineerRepairRequestListItem }
   | { kind: 'SUPPLEMENT'; record: MyRecordSummary };
 
-type Page = { items: MaintenanceRow[]; total: number };
+type Page = { items: MaintenanceRow[]; total: number; orderingVersion?: string };
 type ReadPage = (page: number, size: number) => Promise<Page>;
 
 const PAGE_SIZE = 10;
-// The existing endpoints accept at most 100 rows. Reserve the last slot as an
-// overflow sentinel, even if the separate count agrees (it can race the row read).
-const SNAPSHOT_READ_SIZE = 100;
-export const MIXED_SOURCE_LIMIT = SNAPSHOT_READ_SIZE - 1;
+const BATCH_SIZE = 50;
+const CACHED_BATCHES_PER_SOURCE = 8;
 
 export function statusSource(status: Status): Source {
   if (status === 'ALL') return 'ALL';
@@ -52,56 +50,120 @@ function compare(a: MaintenanceRow, b: MaintenanceRow): number {
   );
 }
 
-export class MaintenanceSnapshotError extends Error {
-  constructor(readonly reason: 'CHANGED' | 'LIMIT') {
-    super(reason);
-  }
+export class MaintenanceSnapshotError extends Error {}
+
+type SourceView = {
+  orderingVersion?: string;
+  total?: number;
+  batches: Map<number, MaintenanceRow[]>;
+};
+
+export type MaintenanceOrderingView = {
+  requests: SourceView;
+  supplements: SourceView;
+  // For each visited page boundary, store only the two source offsets.
+  checkpoints: Map<number, [number, number]>;
+};
+
+export function createMaintenanceOrderingView(): MaintenanceOrderingView {
+  const source = (): SourceView => ({ batches: new Map() });
+  return { requests: source(), supplements: source(), checkpoints: new Map([[0, [0, 0]]]) };
 }
 
-/** Read each scoped source once. Never stitch independent offsets together. */
-export async function loadMaintenanceSnapshot(
+async function readAt(
+  read: ReadPage,
+  view: SourceView,
+  offset: number,
+  cancelled: () => boolean,
+): Promise<MaintenanceRow | undefined> {
+  if (cancelled()) throw new MaintenanceSnapshotError();
+  if (view.total !== undefined && offset >= view.total) return undefined;
+
+  const batch = Math.floor(offset / BATCH_SIZE);
+  let items = view.batches.get(batch);
+  if (!items) {
+    const result = await read(batch + 1, BATCH_SIZE);
+    const size = Math.max(0, Math.min(BATCH_SIZE, result.total - batch * BATCH_SIZE));
+    if (
+      cancelled() ||
+      !result.orderingVersion ||
+      (view.orderingVersion !== undefined && result.orderingVersion !== view.orderingVersion) ||
+      (view.total !== undefined && result.total !== view.total) ||
+      result.items.length !== size
+    ) {
+      throw new MaintenanceSnapshotError();
+    }
+    view.orderingVersion = result.orderingVersion;
+    view.total = result.total;
+    items = result.items;
+    view.batches.set(batch, items);
+    if (view.batches.size > CACHED_BATCHES_PER_SOURCE) {
+      const oldest = view.batches.keys().next();
+      if (!oldest.done) view.batches.delete(oldest.value);
+    }
+  }
+  return items[offset % BATCH_SIZE];
+}
+
+/** Merge only batches whose scoped ordering versions match the first read of each source. */
+export async function mergeMaintenancePage(
   readRequests: ReadPage,
   readSupplements: ReadPage,
+  view: MaintenanceOrderingView,
+  page: number,
+  cancelled: () => boolean,
 ): Promise<Page> {
-  const [requests, supplements] = await Promise.all([
-    readRequests(1, SNAPSHOT_READ_SIZE),
-    readSupplements(1, SNAPSHOT_READ_SIZE),
-  ]);
-  for (const source of [requests, supplements]) {
-    if (source.total > MIXED_SOURCE_LIMIT || source.items.length > MIXED_SOURCE_LIMIT) {
-      throw new MaintenanceSnapshotError('LIMIT');
+  const start = (page - 1) * PAGE_SIZE;
+  let offset = 0;
+  for (const checkpoint of view.checkpoints.keys()) {
+    if (checkpoint <= start && checkpoint > offset) offset = checkpoint;
+  }
+  let [requestOffset, supplementOffset] = view.checkpoints.get(offset) ?? [0, 0];
+  const items: MaintenanceRow[] = [];
+
+  for (; offset < start + PAGE_SIZE; offset++) {
+    const [request, supplement] = await Promise.all([
+      readAt(readRequests, view.requests, requestOffset, cancelled),
+      readAt(readSupplements, view.supplements, supplementOffset, cancelled),
+    ]);
+    if (!request && !supplement) break;
+    if (request && (!supplement || compare(request, supplement) <= 0)) {
+      if (offset >= start) items.push(request);
+      requestOffset++;
+    } else if (supplement) {
+      if (offset >= start) items.push(supplement);
+      supplementOffset++;
     }
-    if (
-      source.items.length !== source.total ||
-      new Set(source.items.map(({ record }) => record.id)).size !== source.items.length
-    ) {
-      throw new MaintenanceSnapshotError('CHANGED');
+    if ((offset + 1) % PAGE_SIZE === 0) {
+      view.checkpoints.set(offset + 1, [requestOffset, supplementOffset]);
     }
   }
-  const items = [...requests.items, ...supplements.items].sort(compare);
-  return { items, total: items.length };
+
+  return { items, total: (view.requests.total ?? 0) + (view.supplements.total ?? 0) };
 }
 
-export function sliceMaintenanceSnapshot(snapshot: Page, page: number): Page {
-  const start = (page - 1) * PAGE_SIZE;
-  return { items: snapshot.items.slice(start, start + PAGE_SIZE), total: snapshot.total };
-}
-
-export async function loadMaintenancePage(query: Query): Promise<Page> {
+export async function loadMaintenancePage(
+  query: Query,
+  cancelled: () => boolean,
+  view?: MaintenanceOrderingView,
+): Promise<Page> {
   const keyword = query.keyword.trim();
   const status = availableStatus(query.source, query.status);
   const scope = status === 'DRAFT' || status === 'FORMAL' ? 'ALL' : status;
   const recordKind = status === 'DRAFT' || status === 'FORMAL' ? status : undefined;
   const effectiveSource = query.source !== 'ALL' ? query.source : statusSource(status);
+  const withVersion = effectiveSource === 'ALL' ? { withOrderingVersion: true } : {};
   const requests: ReadPage = async (page, pageSize) => {
     const result = await fetchEngineerRepairRequests({
       page,
       pageSize,
+      ...withVersion,
       scope,
       filter: { equipmentModelId: query.modelId, customerNickname: keyword || null },
     });
     return {
       total: result.total,
+      orderingVersion: result.orderingVersion,
       items: result.items.map((record) => ({ kind: 'REQUEST', record })),
     };
   };
@@ -109,17 +171,25 @@ export async function loadMaintenancePage(query: Query): Promise<Page> {
     const result = await fetchMyRecords({
       page,
       pageSize,
+      ...withVersion,
       filter: { sourceType: 'HISTORICAL_CASE', recordKind, titleKeyword: keyword || undefined },
     });
     return {
       total: result.total,
+      orderingVersion: result.orderingVersion,
       items: result.items.map((record) => ({ kind: 'SUPPLEMENT', record })),
     };
   };
 
   if (effectiveSource === 'REQUEST') return requests(query.page, PAGE_SIZE);
   if (effectiveSource === 'SUPPLEMENT') return supplements(query.page, PAGE_SIZE);
-  return loadMaintenanceSnapshot(requests, supplements);
+  return mergeMaintenancePage(
+    requests,
+    supplements,
+    view ?? createMaintenanceOrderingView(),
+    query.page,
+    cancelled,
+  );
 }
 
 export { PAGE_SIZE };

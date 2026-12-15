@@ -487,9 +487,12 @@ export class RepairRequestResolver {
       description: '可选筛选：设备型号 / 客户昵称关键词',
     })
     filter?: EngineerRepairRequestFilterInput,
+    @Args('withOrderingVersion', { type: () => Boolean, nullable: true })
+    withOrderingVersion?: boolean,
   ): Promise<RepairRequestEngineerPaginatedDTO> {
     const page = await this.listEngineerRepairRequestsUsecase.execute({
       session: mapJwtToUsecaseSession(user),
+      ...(withOrderingVersion === true ? { withOrderingVersion: true } : {}),
       scope,
       filter: {
         equipmentModelId: filter?.equipmentModelId,
@@ -500,6 +503,7 @@ export class RepairRequestResolver {
     return {
       items: page.items.map((item) => this.toEngineerListItemDTO(item)),
       total: page.total,
+      ...(page.orderingVersion ? { orderingVersion: page.orderingVersion } : {}),
       page: page.page,
       pageSize: page.pageSize,
     };

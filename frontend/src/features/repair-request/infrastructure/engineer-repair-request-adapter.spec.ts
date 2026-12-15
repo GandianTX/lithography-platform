@@ -182,7 +182,7 @@ describe('fetchEngineerRepairRequests', () => {
       Record<string, unknown>,
     ];
     expect(document).toContain(
-      'engineerRepairRequests(scope: $scope, pagination: $pagination, filter: $filter)',
+      'engineerRepairRequests(scope: $scope, pagination: $pagination, filter: $filter, withOrderingVersion: $withOrderingVersion)',
     );
     expect(variables.scope).toBe(scope);
     expect(variables.pagination).toEqual({ mode: 'OFFSET', page, pageSize: 10, withTotal: true });

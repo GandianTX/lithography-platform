@@ -350,7 +350,10 @@ export class RepairRequestEngineerListItemDTO extends RepairRequestListItemDTO {
 @ObjectType({ description: '工程师维修申请分页结果' })
 export class RepairRequestEngineerPaginatedDTO extends paginatedTypeFactory(
   RepairRequestEngineerListItemDTO,
-) {}
+) {
+  @Field(() => String, { nullable: true, description: '授权筛选结果的排序版本，仅按需返回' })
+  orderingVersion?: string;
+}
 
 /**
  * 客户维修申请列表项：基础列表项 + 首析状态事实（仅客户列表装配；旧单为空）

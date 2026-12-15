@@ -29,13 +29,13 @@ import { ToolbarSearchField } from '@/shared/ui/toolbar-controls';
 
 import {
   availableStatus,
+  createMaintenanceOrderingView,
   loadMaintenancePage,
+  type MaintenanceOrderingView,
   type MaintenanceRow,
   MaintenanceSnapshotError,
-  MIXED_SOURCE_LIMIT,
   PAGE_SIZE,
   type Query,
-  sliceMaintenanceSnapshot,
   type Source,
   type Status,
   statusSource,
@@ -46,7 +46,7 @@ const orderStatuses = ['AVAILABLE', 'MINE', 'TAKEN_BY_OTHER'] as const;
 const reportStatuses = ['DRAFT', 'FORMAL'] as const;
 const rowKey = ({ kind, record }: MaintenanceRow) => `${kind}:${record.id}`;
 type Page = Awaited<ReturnType<typeof loadMaintenancePage>>;
-type MixedSnapshot = { key: string; stamp: number; data: Page };
+type MixedView = { key: string; stamp: number; view: MaintenanceOrderingView };
 type Load = { query: Query; stamp: number } & ({ data: Page } | { error: unknown });
 
 export function EngineerMaintenanceList({
@@ -75,7 +75,7 @@ export function EngineerMaintenanceList({
   const [keyword, setKeyword] = useState(query.keyword);
   const [stamp, setStamp] = useState(0);
   const [load, setLoad] = useState<Load>();
-  const mixedSnapshot = useRef<MixedSnapshot>(undefined);
+  const mixedView = useRef<MixedView>(undefined);
   const [models, setModels] = useState<EquipmentModelOption[]>();
   const [modelError, setModelError] = useState(false);
 
@@ -131,29 +131,19 @@ export function EngineerMaintenanceList({
 
   useEffect(() => {
     let cancelled = false;
-    if (
-      mixedKey === null ||
-      mixedSnapshot.current?.key !== mixedKey ||
-      mixedSnapshot.current.stamp !== stamp
-    ) {
-      mixedSnapshot.current = undefined;
+    if (mixedKey === null) {
+      mixedView.current = undefined;
+    } else if (mixedView.current?.key !== mixedKey || mixedView.current.stamp !== stamp) {
+      mixedView.current = { key: mixedKey, stamp, view: createMaintenanceOrderingView() };
     }
-    const result = mixedSnapshot.current
-      ? Promise.resolve(mixedSnapshot.current.data)
-      : loadMaintenancePage(query);
-    void result.then(
+    void loadMaintenancePage(query, () => cancelled, mixedView.current?.view).then(
       (data) => {
         if (cancelled) return;
-        if (mixedKey !== null) mixedSnapshot.current = { key: mixedKey, stamp, data };
         const lastPage = Math.max(1, Math.ceil(data.total / PAGE_SIZE));
         if (query.page > lastPage) {
           setQuery((current) => (current === query ? { ...query, page: lastPage } : current));
         } else {
-          setLoad({
-            query,
-            stamp,
-            data: mixedKey === null ? data : sliceMaintenanceSnapshot(data, query.page),
-          });
+          setLoad({ query, stamp, data });
         }
       },
       (error: unknown) => {
@@ -391,22 +381,17 @@ export function EngineerMaintenanceList({
           <ErrorState
             title={
               state.error instanceof MaintenanceSnapshotError
-                ? state.error.reason === 'LIMIT'
-                  ? t('maintenanceList.snapshotLimit', { count: MIXED_SOURCE_LIMIT })
-                  : t('maintenanceList.snapshotChanged')
+                ? t('maintenanceList.snapshotChanged')
                 : isGraphQLIngressError(state.error)
                   ? state.error.userMessage
                   : t('maintenanceList.loadFailed')
             }
             action={
-              !(
-                state.error instanceof MaintenanceSnapshotError && state.error.reason === 'LIMIT'
-              ) &&
-              (mixedKey === null ? (
+              mixedKey === null ? (
                 <Button onClick={() => setStamp((n) => n + 1)}>{t('common.retry')}</Button>
               ) : (
                 <Button onClick={refresh}>{t('maintenanceList.refresh')}</Button>
-              ))
+              )
             }
           />
         ) : state.data.total === 0 ? (

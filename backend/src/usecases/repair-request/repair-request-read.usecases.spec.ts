@@ -129,6 +129,7 @@ describe('ListEngineerRepairRequestsUsecase', () => {
       queryService as unknown as RepairRequestQueryService,
       accountQueryService as unknown as AccountQueryService,
       organizationContextQueryService as unknown as TrustedOrganizationContextQueryService,
+      { run: jest.fn() },
     );
 
   it('合法范围（ALL / AVAILABLE / MINE / TAKEN_BY_OTHER）透传至读侧查询服务', async () => {

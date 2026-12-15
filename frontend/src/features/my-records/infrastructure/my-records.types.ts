@@ -38,6 +38,7 @@ export type MyRecordSummary = {
 };
 
 export type MyRecordListPage = {
+  orderingVersion?: string;
   items: MyRecordSummary[];
   total: number;
   page: number;

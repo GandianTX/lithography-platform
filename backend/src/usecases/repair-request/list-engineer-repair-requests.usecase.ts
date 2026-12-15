@@ -4,7 +4,7 @@ import { UsecaseSession } from '@app-types/auth/session.types';
 import { DomainError, REPAIR_REQUEST_ERROR } from '@core/common/errors/domain-error';
 import { applyDefaults, enforceMaxPageSize } from '@core/pagination/pagination.policy';
 import { OffsetParams, PaginationParams } from '@core/pagination/pagination.types';
-import { Injectable } from '@nestjs/common';
+import { Inject, Injectable } from '@nestjs/common';
 import { AccountQueryService } from '@src/modules/account/queries/account.query.service';
 import {
   REPAIR_REQUEST_ENGINEER_LIST_SCOPES,
@@ -14,6 +14,12 @@ import {
 } from '@src/modules/lithography/lithography.types';
 import { RepairRequestQueryService } from '@src/modules/lithography/queries/repair-request.query.service';
 import { TrustedOrganizationContextQueryService } from '@src/modules/lithography/queries/trusted-organization-context.query.service';
+import type { PersistenceTransactionContext } from '@app-types/common/transaction.types';
+import { EMPTY_LIST_ORDERING_VERSION } from '@src/modules/lithography/queries/list-ordering-version';
+import {
+  TRANSACTION_RUNNER,
+  type TransactionRunner,
+} from '../common/ports/transaction-runner.contract';
 import { enrichEngineerListItems } from './enrich-repair-request-nicknames';
 import { normalizeEngineerListFilter } from './repair-request-list-filter.input.normalize';
 
@@ -38,6 +44,7 @@ export class ListEngineerRepairRequestsUsecase {
     private readonly repairRequestQueryService: RepairRequestQueryService,
     private readonly accountQueryService: AccountQueryService,
     private readonly organizationContextQueryService: TrustedOrganizationContextQueryService,
+    @Inject(TRANSACTION_RUNNER) private readonly transactionRunner: TransactionRunner,
   ) {}
 
   async execute(params: {
@@ -45,6 +52,7 @@ export class ListEngineerRepairRequestsUsecase {
     scope: string;
     filter?: RepairRequestEngineerListFilter;
     pagination: PaginationParams;
+    withOrderingVersion?: boolean;
   }): Promise<RepairRequestEngineerListPage> {
     const scopes: readonly string[] = REPAIR_REQUEST_ENGINEER_LIST_SCOPES;
     if (!scopes.includes(params.scope)) {
@@ -74,7 +82,13 @@ export class ListEngineerRepairRequestsUsecase {
         filter.customerNickname,
       );
       if (customerAccountIds.length === 0) {
-        return { items: [], total: withTotal ? 0 : undefined, page, pageSize };
+        return {
+          items: [],
+          total: withTotal || params.withOrderingVersion ? 0 : undefined,
+          ...(params.withOrderingVersion ? { orderingVersion: EMPTY_LIST_ORDERING_VERSION } : {}),
+          page,
+          pageSize,
+        };
       }
     }
 
@@ -82,16 +96,25 @@ export class ListEngineerRepairRequestsUsecase {
       accountId: params.session.accountId,
     });
 
-    const queryPage = await this.repairRequestQueryService.listByEngineer({
-      engineerAccountId: params.session.accountId,
-      scope,
-      filter: {
-        equipmentModelId: filter.equipmentModelId,
-        customerAccountIds,
-      },
-      pagination: { page, pageSize, withTotal: withTotal ?? false },
-      viewerOrganizationId: organizationFact?.organizationId ?? null,
-    });
+    const readPage = (orderingReadContext?: PersistenceTransactionContext) =>
+      this.repairRequestQueryService.listByEngineer({
+        engineerAccountId: params.session.accountId,
+        scope,
+        filter: {
+          equipmentModelId: filter.equipmentModelId,
+          customerAccountIds,
+        },
+        pagination: {
+          page,
+          pageSize,
+          withTotal: params.withOrderingVersion || (withTotal ?? false),
+        },
+        viewerOrganizationId: organizationFact?.organizationId ?? null,
+        ...(orderingReadContext ? { orderingReadContext } : {}),
+      });
+    const queryPage = params.withOrderingVersion
+      ? await this.transactionRunner.run(readPage, { consistentRead: true })
+      : await readPage();
     return {
       items: await enrichEngineerListItems(
         this.accountQueryService,
@@ -99,6 +122,7 @@ export class ListEngineerRepairRequestsUsecase {
         params.session.accountId,
       ),
       total: queryPage.total,
+      ...(queryPage.orderingVersion ? { orderingVersion: queryPage.orderingVersion } : {}),
       page: queryPage.page,
       pageSize: queryPage.pageSize,
     };

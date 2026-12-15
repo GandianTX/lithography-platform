@@ -12,6 +12,10 @@ import type {
   MaintenanceReportListFilter,
   MaintenanceReportRecordSummaryView,
 } from '@src/modules/lithography/maintenance-report.types';
+import {
+  TRANSACTION_RUNNER,
+  type TransactionRunner,
+} from '../common/ports/transaction-runner.contract';
 import type { ListMyMaintenanceReportsCommand } from './maintenance-report-command.types';
 import { normalizeListFilter } from './maintenance-report-list-filter';
 import { normalizePagination } from './maintenance-report-pagination';
@@ -59,6 +63,7 @@ export class ListMyMaintenanceReportsUsecase {
     private readonly accountQueryService: AccountQueryService,
     @Inject(MAINTENANCE_REPORT_SYNC_STATUS_READER)
     private readonly syncStatusReader: MaintenanceReportSyncStatusReader,
+    @Inject(TRANSACTION_RUNNER) private readonly transactionRunner: TransactionRunner,
   ) {}
 
   async execute(
@@ -80,12 +85,25 @@ export class ListMyMaintenanceReportsUsecase {
       readerScope,
       command.organizationId,
     );
-    const page = await this.maintenanceReportQueryService.listMine(
-      command.session.accountId,
-      organizationId,
-      pagination,
-      filter,
-    );
+    const page = command.withOrderingVersion
+      ? await this.transactionRunner.run(
+          (context) =>
+            this.maintenanceReportQueryService.listMine(
+              command.session.accountId,
+              organizationId,
+              pagination,
+              filter,
+              context,
+              true,
+            ),
+          { consistentRead: true },
+        )
+      : await this.maintenanceReportQueryService.listMine(
+          command.session.accountId,
+          organizationId,
+          pagination,
+          filter,
+        );
     if (page.items.length === 0) {
       return { ...page, items: [] };
     }

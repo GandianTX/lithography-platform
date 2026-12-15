@@ -172,6 +172,7 @@ export type GetMaintenanceReportCommand = {
 };
 
 export type ListMyMaintenanceReportsCommand = {
+  withOrderingVersion?: boolean;
   session: UsecaseSession;
   organizationId?: number;
   pagination?: MaintenanceReportPagination;

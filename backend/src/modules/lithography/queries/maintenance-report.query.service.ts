@@ -45,6 +45,8 @@ import {
   WorkOrderSummaryCandidateView,
 } from '../maintenance-report.types';
 
+import { readListOrderingVersion } from './list-ordering-version';
+
 /** 本人列表/审核队列分页参数（默认与上限由调用方按契约传入） */
 export type MaintenanceReportListPagination = {
   page: number;
@@ -54,6 +56,7 @@ export type MaintenanceReportListPagination = {
 
 export type MaintenanceReportListPage<T> = {
   items: T[];
+  orderingVersion?: string;
   total?: number;
   page: number;
   pageSize: number;
@@ -370,6 +373,7 @@ export class MaintenanceReportQueryService {
     pagination: MaintenanceReportListPagination,
     filter: MaintenanceReportListFilter = {},
     transactionContext?: PersistenceTransactionContext,
+    withOrderingVersion?: boolean,
   ): Promise<MaintenanceReportListPage<MaintenanceReportSummaryView>> {
     const reportRepository = this.getReportRepository(transactionContext);
     // R052 / 页面 V6.5 §9.2（2026-11-21 页面设计确认）：页面只展示「本人创建且本人有权
@@ -415,6 +419,13 @@ export class MaintenanceReportQueryService {
     } else {
       where = [ownDraftWhere, ownNonDraftWhere];
     }
+    const version = withOrderingVersion
+      ? await readListOrderingVersion(
+          reportRepository.createQueryBuilder('report').setFindOptions({ where }),
+          'report.id',
+          'report.updatedAt',
+        )
+      : undefined;
     const [rows, total] = await Promise.all([
       reportRepository.find({
         where,
@@ -422,7 +433,9 @@ export class MaintenanceReportQueryService {
         skip: (pagination.page - 1) * pagination.pageSize,
         take: pagination.pageSize,
       }),
-      pagination.withTotal ? reportRepository.count({ where }) : Promise.resolve(undefined),
+      pagination.withTotal && !version
+        ? reportRepository.count({ where })
+        : Promise.resolve(version?.total),
     ]);
     const modelById = await this.findEquipmentModelRefs(
       rows.flatMap((row) => (row.equipmentModelId == null ? [] : [row.equipmentModelId])),
@@ -438,6 +451,7 @@ export class MaintenanceReportQueryService {
         };
       }),
       total,
+      ...(version ? { orderingVersion: version.orderingVersion } : {}),
       page: pagination.page,
       pageSize: pagination.pageSize,
     };
