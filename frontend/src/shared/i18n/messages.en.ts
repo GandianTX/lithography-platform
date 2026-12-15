@@ -1823,6 +1823,11 @@ export const EN_MESSAGES = {
   'maintenanceList.search': 'Search customer name or supplement title',
   'maintenanceList.searchReport': 'Search supplement title',
   'maintenanceList.loadFailed': 'Could not load maintenance documents. Please retry.',
+  'maintenanceList.snapshotLimit':
+    'The combined list supports up to {count} per source. Narrow the search or choose a single source to view all its matches.',
+  'maintenanceList.snapshotChanged':
+    'Records changed while loading. Refresh to start again on page one.',
+  'maintenanceList.refresh': 'Refresh and return to page one',
   'maintenanceList.empty': 'No maintenance documents match these filters.',
   'maintenanceList.formalFilter': 'Submitted records',
   'maintenanceList.savedDocument': 'View published record',

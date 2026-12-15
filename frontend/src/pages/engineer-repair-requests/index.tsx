@@ -1,6 +1,6 @@
 // src/pages/engineer-repair-requests/index.tsx
 
-import { useLocation, useSearchParams } from 'react-router';
+import { Navigate, useLocation, useSearchParams } from 'react-router';
 
 import { EngineerMaintenanceList } from '@/widgets/engineer-maintenance-list';
 import { useAuthSession } from '@/features/auth-session';
@@ -18,7 +18,11 @@ export function EngineerRepairRequestsPage() {
     scope === 'ALL' || scope === 'AVAILABLE' || scope === 'MINE' || scope === 'TAKEN_BY_OTHER'
       ? scope
       : null;
-  const relatedHistory = hash === '#historical-supplements' || hash === '#history-library';
+  if (session?.role === 'ENGINEER' && hash === '#history-library') {
+    return <Navigate replace to="/reference-documents" />;
+  }
+
+  const relatedHistory = hash === '#historical-supplements';
 
   return (
     <div className="page-stack">
@@ -27,8 +31,8 @@ export function EngineerRepairRequestsPage() {
         <EngineerMaintenanceList
           key={`${session.accountId}:${session.engineerOrganizationId ?? ''}:${key}`}
           engineerName={session.userInfo?.nickname?.trim() || String(session.accountId)}
-          initialSource={orderScope ? 'REQUEST' : relatedHistory ? 'SUPPLEMENT' : 'ALL'}
-          initialStatus={orderScope ?? (hash === '#history-library' ? 'FORMAL' : 'ALL')}
+          initialSource={relatedHistory ? 'SUPPLEMENT' : orderScope ? 'REQUEST' : 'ALL'}
+          initialStatus={relatedHistory ? 'ALL' : (orderScope ?? 'ALL')}
         />
       ) : null}
     </div>

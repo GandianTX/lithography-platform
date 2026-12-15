@@ -1,6 +1,6 @@
 // src/widgets/engineer-maintenance-list/index.tsx
 
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import type { TableColumnsType } from 'antd';
 import { Button, Pagination, Select, Table } from 'antd';
 import { Link, useNavigate } from 'react-router';
@@ -31,8 +31,11 @@ import {
   availableStatus,
   loadMaintenancePage,
   type MaintenanceRow,
+  MaintenanceSnapshotError,
+  MIXED_SOURCE_LIMIT,
   PAGE_SIZE,
   type Query,
+  sliceMaintenanceSnapshot,
   type Source,
   type Status,
   statusSource,
@@ -42,10 +45,9 @@ const sources = ['ALL', 'REQUEST', 'SUPPLEMENT'] as const;
 const orderStatuses = ['AVAILABLE', 'MINE', 'TAKEN_BY_OTHER'] as const;
 const reportStatuses = ['DRAFT', 'FORMAL'] as const;
 const rowKey = ({ kind, record }: MaintenanceRow) => `${kind}:${record.id}`;
-type Load = { query: Query; stamp: number } & (
-  | { data: Awaited<ReturnType<typeof loadMaintenancePage>> }
-  | { error: unknown }
-);
+type Page = Awaited<ReturnType<typeof loadMaintenancePage>>;
+type MixedSnapshot = { key: string; stamp: number; data: Page };
+type Load = { query: Query; stamp: number } & ({ data: Page } | { error: unknown });
 
 export function EngineerMaintenanceList({
   initialSource,
@@ -73,14 +75,32 @@ export function EngineerMaintenanceList({
   const [keyword, setKeyword] = useState(query.keyword);
   const [stamp, setStamp] = useState(0);
   const [load, setLoad] = useState<Load>();
+  const mixedSnapshot = useRef<MixedSnapshot>(undefined);
   const [models, setModels] = useState<EquipmentModelOption[]>();
   const [modelError, setModelError] = useState(false);
 
   const effectiveSource = query.source !== 'ALL' ? query.source : statusSource(query.status);
   const showModels = effectiveSource === 'REQUEST';
+  const mixedKey =
+    effectiveSource === 'ALL' ? JSON.stringify([query.keyword, query.modelId]) : null;
+  const refresh = () => {
+    setQuery((current) => (current.page === 1 ? current : { ...current, page: 1 }));
+    setStamp((n) => n + 1);
+  };
 
   useEffect(() => save(query), [query, save]);
-  useEffect(() => onEngineerRepairListsInvalidated(() => setStamp((n) => n + 1)), []);
+  useEffect(
+    () =>
+      onEngineerRepairListsInvalidated(() => {
+        setQuery((current) =>
+          current.source === 'ALL' && current.status === 'ALL' && current.page !== 1
+            ? { ...current, page: 1 }
+            : current,
+        );
+        setStamp((n) => n + 1);
+      }),
+    [],
+  );
   useEffect(() => {
     const timer = window.setTimeout(() => {
       const value = keyword.trim();
@@ -111,14 +131,29 @@ export function EngineerMaintenanceList({
 
   useEffect(() => {
     let cancelled = false;
-    void loadMaintenancePage(query, () => cancelled).then(
+    if (
+      mixedKey === null ||
+      mixedSnapshot.current?.key !== mixedKey ||
+      mixedSnapshot.current.stamp !== stamp
+    ) {
+      mixedSnapshot.current = undefined;
+    }
+    const result = mixedSnapshot.current
+      ? Promise.resolve(mixedSnapshot.current.data)
+      : loadMaintenancePage(query);
+    void result.then(
       (data) => {
         if (cancelled) return;
+        if (mixedKey !== null) mixedSnapshot.current = { key: mixedKey, stamp, data };
         const lastPage = Math.max(1, Math.ceil(data.total / PAGE_SIZE));
         if (query.page > lastPage) {
           setQuery((current) => (current === query ? { ...query, page: lastPage } : current));
         } else {
-          setLoad({ query, stamp, data });
+          setLoad({
+            query,
+            stamp,
+            data: mixedKey === null ? data : sliceMaintenanceSnapshot(data, query.page),
+          });
         }
       },
       (error: unknown) => {
@@ -128,7 +163,7 @@ export function EngineerMaintenanceList({
     return () => {
       cancelled = true;
     };
-  }, [query, stamp]);
+  }, [mixedKey, query, stamp]);
 
   const state = load?.query === query && load.stamp === stamp ? load : undefined;
   const statuses: Status[] = [
@@ -355,11 +390,24 @@ export function EngineerMaintenanceList({
         ) : 'error' in state ? (
           <ErrorState
             title={
-              isGraphQLIngressError(state.error)
-                ? state.error.userMessage
-                : t('maintenanceList.loadFailed')
+              state.error instanceof MaintenanceSnapshotError
+                ? state.error.reason === 'LIMIT'
+                  ? t('maintenanceList.snapshotLimit', { count: MIXED_SOURCE_LIMIT })
+                  : t('maintenanceList.snapshotChanged')
+                : isGraphQLIngressError(state.error)
+                  ? state.error.userMessage
+                  : t('maintenanceList.loadFailed')
             }
-            action={<Button onClick={() => setStamp((n) => n + 1)}>{t('common.retry')}</Button>}
+            action={
+              !(
+                state.error instanceof MaintenanceSnapshotError && state.error.reason === 'LIMIT'
+              ) &&
+              (mixedKey === null ? (
+                <Button onClick={() => setStamp((n) => n + 1)}>{t('common.retry')}</Button>
+              ) : (
+                <Button onClick={refresh}>{t('maintenanceList.refresh')}</Button>
+              ))
+            }
           />
         ) : state.data.total === 0 ? (
           <EmptyState title={t('maintenanceList.empty')} />

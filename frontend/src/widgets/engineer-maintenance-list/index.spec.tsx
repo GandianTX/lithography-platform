@@ -1,11 +1,15 @@
 // src/widgets/engineer-maintenance-list/index.spec.tsx
 
-import { act, render, screen, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router';
 import { describe, expect, it, vi } from 'vitest';
 
 import { EngineerMaintenanceList } from './index';
-import { loadMaintenancePage, type MaintenanceRow } from './load-maintenance-page';
+import {
+  loadMaintenancePage,
+  type MaintenanceRow,
+  MaintenanceSnapshotError,
+} from './load-maintenance-page';
 
 vi.mock('./load-maintenance-page', async (original) => ({
   ...(await original<typeof import('./load-maintenance-page')>()),
@@ -73,8 +77,13 @@ describe('engineer maintenance list', () => {
       </MemoryRouter>,
     );
     const table = await screen.findByRole('table');
-    const row = (label: string) =>
-      within(within(table).getByRole('row', { name: new RegExp(label) }));
+    const row = (label: string) => {
+      const match = Array.from(table.querySelectorAll('tbody tr')).find((candidate) =>
+        candidate.firstElementChild?.textContent?.includes(label),
+      );
+      if (!(match instanceof HTMLElement)) throw new Error(`Missing row: ${label}`);
+      return within(match);
+    };
     expect(row('RR-11').getByText('未结单')).toBeInTheDocument();
     expect(row('RR-11').getByText('处理状态：已完成')).toBeInTheDocument();
     expect(row('RR-11').getByText('已解决')).toBeInTheDocument();
@@ -97,6 +106,43 @@ describe('engineer maintenance list', () => {
       row('测试补档 11').queryByRole('button', { name: '查看正式资料' }),
     ).not.toBeInTheDocument();
     expect(row('RR-11').queryByRole('button', { name: '查看正式资料' })).not.toBeInTheDocument();
+  });
+
+  it('keeps the same snapshot between pages when a supplement is updated', async () => {
+    const rows = Array.from({ length: 12 }, (_, i) => historical(i + 1, 'DRAFT'));
+    const fetch = vi.mocked(loadMaintenancePage).mockReset();
+    fetch.mockResolvedValueOnce({ total: 12, items: rows });
+    fetch.mockResolvedValue({ total: 12, items: [rows[11], ...rows.slice(0, 11)] });
+    render(
+      <MemoryRouter>
+        <EngineerMaintenanceList engineerName="陈工" initialSource="ALL" initialStatus="ALL" />
+      </MemoryRouter>,
+    );
+    expect(await screen.findByText('测试补档 10', { exact: true })).toBeInTheDocument();
+    // An edit would move #12 to the top; a fresh second-page read would repeat #10.
+    fireEvent.click(screen.getByTitle('2'));
+    expect(await screen.findByText('测试补档 12', { exact: true })).toBeInTheDocument();
+    expect(screen.getByText('测试补档 11', { exact: true })).toBeInTheDocument();
+    expect(screen.queryByText('测试补档 10', { exact: true })).not.toBeInTheDocument();
+    expect(fetch).toHaveBeenCalledTimes(1);
+  });
+
+  it('gives an explicit refresh action if the initial read changes', async () => {
+    const fetch = vi.mocked(loadMaintenancePage).mockReset();
+    fetch.mockRejectedValueOnce(new MaintenanceSnapshotError('CHANGED'));
+    fetch.mockResolvedValue({ total: 1, items: [historical(15, 'SUBMITTED')] });
+    render(
+      <MemoryRouter>
+        <EngineerMaintenanceList engineerName="陈工" initialSource="ALL" initialStatus="ALL" />
+      </MemoryRouter>,
+    );
+    expect(
+      await screen.findByText('读取期间记录有变动。请刷新，从第一页重新查看。'),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole('table')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: '刷新列表并返回第一页' }));
+    expect(await screen.findByText('测试补档 15')).toBeInTheDocument();
+    expect(fetch.mock.lastCall?.[0].page).toBe(1);
   });
 
   it('reports errors without showing an empty successful list', async () => {

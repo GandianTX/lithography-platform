@@ -25,7 +25,10 @@ type Page = { items: MaintenanceRow[]; total: number };
 type ReadPage = (page: number, size: number) => Promise<Page>;
 
 const PAGE_SIZE = 10;
-const BATCH_SIZE = 50;
+// The existing endpoints accept at most 100 rows. Reserve the last slot as an
+// overflow sentinel, even if the separate count agrees (it can race the row read).
+const SNAPSHOT_READ_SIZE = 100;
+export const MIXED_SOURCE_LIMIT = SNAPSHOT_READ_SIZE - 1;
 
 export function statusSource(status: Status): Source {
   if (status === 'ALL') return 'ALL';
@@ -49,78 +52,42 @@ function compare(a: MaintenanceRow, b: MaintenanceRow): number {
   );
 }
 
-class ConcurrentListChange extends Error {}
-
-function createStream(read: ReadPage, cancelled: () => boolean) {
-  let items: MaintenanceRow[] = [];
-  let index = 0;
-  let readPage = 0;
-  let total: number | undefined;
-  let previous: MaintenanceRow | undefined;
-
-  return {
-    total: () => total ?? 0,
-    advance: () => {
-      previous = items[index];
-      index++;
-    },
-    async head(): Promise<MaintenanceRow | undefined> {
-      if (cancelled()) throw new ConcurrentListChange();
-      if (index < items.length) return items[index];
-      if (total !== undefined && readPage * BATCH_SIZE >= total) return undefined;
-
-      const result = await read(++readPage, BATCH_SIZE);
-      const expected = Math.max(
-        0,
-        Math.min(BATCH_SIZE, result.total - (readPage - 1) * BATCH_SIZE),
-      );
-      if (
-        cancelled() ||
-        (total !== undefined && total !== result.total) ||
-        result.items.length !== expected ||
-        (previous !== undefined &&
-          result.items[0] !== undefined &&
-          (previous.record.id === result.items[0].record.id ||
-            compare(previous, result.items[0]) >= 0))
-      ) {
-        throw new ConcurrentListChange();
-      }
-      total = result.total;
-      items = result.items;
-      index = 0;
-      return items[0];
-    },
-  };
+export class MaintenanceSnapshotError extends Error {
+  constructor(readonly reason: 'CHANGED' | 'LIMIT') {
+    super(reason);
+  }
 }
 
-/** Merge two already authorized streams. Never concatenate page N of each source. */
-export async function mergeMaintenancePage(
+/** Read each scoped source once. Never stitch independent offsets together. */
+export async function loadMaintenanceSnapshot(
   readRequests: ReadPage,
   readSupplements: ReadPage,
-  page: number,
-  cancelled: () => boolean,
 ): Promise<Page> {
-  const requests = createStream(readRequests, cancelled);
-  const supplements = createStream(readSupplements, cancelled);
-  const start = (page - 1) * PAGE_SIZE;
-  const items: MaintenanceRow[] = [];
-
-  for (let offset = 0; offset < start + PAGE_SIZE; offset++) {
-    const [request, supplement] = await Promise.all([requests.head(), supplements.head()]);
-    if (!request && !supplement) break;
-    if (request && (!supplement || compare(request, supplement) <= 0)) {
-      if (offset >= start) items.push(request);
-      requests.advance();
-    } else if (supplement) {
-      if (offset >= start) items.push(supplement);
-      supplements.advance();
+  const [requests, supplements] = await Promise.all([
+    readRequests(1, SNAPSHOT_READ_SIZE),
+    readSupplements(1, SNAPSHOT_READ_SIZE),
+  ]);
+  for (const source of [requests, supplements]) {
+    if (source.total > MIXED_SOURCE_LIMIT || source.items.length > MIXED_SOURCE_LIMIT) {
+      throw new MaintenanceSnapshotError('LIMIT');
+    }
+    if (
+      source.items.length !== source.total ||
+      new Set(source.items.map(({ record }) => record.id)).size !== source.items.length
+    ) {
+      throw new MaintenanceSnapshotError('CHANGED');
     }
   }
-
-  return { items, total: requests.total() + supplements.total() };
+  const items = [...requests.items, ...supplements.items].sort(compare);
+  return { items, total: items.length };
 }
 
-export async function loadMaintenancePage(query: Query, cancelled: () => boolean): Promise<Page> {
+export function sliceMaintenanceSnapshot(snapshot: Page, page: number): Page {
+  const start = (page - 1) * PAGE_SIZE;
+  return { items: snapshot.items.slice(start, start + PAGE_SIZE), total: snapshot.total };
+}
+
+export async function loadMaintenancePage(query: Query): Promise<Page> {
   const keyword = query.keyword.trim();
   const status = availableStatus(query.source, query.status);
   const scope = status === 'DRAFT' || status === 'FORMAL' ? 'ALL' : status;
@@ -152,7 +119,7 @@ export async function loadMaintenancePage(query: Query, cancelled: () => boolean
 
   if (effectiveSource === 'REQUEST') return requests(query.page, PAGE_SIZE);
   if (effectiveSource === 'SUPPLEMENT') return supplements(query.page, PAGE_SIZE);
-  return mergeMaintenancePage(requests, supplements, query.page, cancelled);
+  return loadMaintenanceSnapshot(requests, supplements);
 }
 
 export { PAGE_SIZE };

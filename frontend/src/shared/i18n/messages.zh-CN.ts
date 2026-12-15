@@ -1653,6 +1653,10 @@ export const ZH_CN_MESSAGES = {
   'maintenanceList.search': '搜索客户昵称或补档标题',
   'maintenanceList.searchReport': '搜索补档标题',
   'maintenanceList.loadFailed': '维修文档列表加载失败，请重试。',
+  'maintenanceList.snapshotLimit':
+    '混合列表每种来源最多显示 {count} 条。请缩小搜索范围，或选择单个来源查看全部匹配记录。',
+  'maintenanceList.snapshotChanged': '读取期间记录有变动。请刷新，从第一页重新查看。',
+  'maintenanceList.refresh': '刷新列表并返回第一页',
   'maintenanceList.empty': '没有符合当前筛选的维修文档。',
   'maintenanceList.formalFilter': '已提交记录',
   'maintenanceList.savedDocument': '查看正式资料',
