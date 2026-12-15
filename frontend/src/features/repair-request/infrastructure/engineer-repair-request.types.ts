@@ -208,6 +208,7 @@ export type RepairRequestDetailDTO = {
 };
 
 export type RepairRequestPaginatedDTO = {
+  orderingVersion?: string | null;
   items: RepairRequestListItemDTO[];
   total: number;
   page: number;
@@ -338,12 +339,14 @@ export type EngineerRepairProcessEntry = {
 
 export type EngineerRepairRequestPage = Omit<RepairRequestListPage, 'items'> & {
   items: EngineerRepairRequestListItem[];
+  orderingVersion?: string;
 };
 
 export type EngineerRepairRequestResponseItem = EngineerResponse;
 
 /** 列表查询参数（scope/filter 与 GraphQL 参数一一对应，分页为 OFFSET 页码口径） */
 export type EngineerRepairListQuery = {
+  withOrderingVersion?: boolean;
   scope: EngineerRepairListScope;
   filter: EngineerRepairListFilter;
   page: number;

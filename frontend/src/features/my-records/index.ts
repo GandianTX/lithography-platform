@@ -16,6 +16,7 @@ export type {
   MyRecordSummary,
 } from './infrastructure/my-records.types';
 export { isDraftRecordStatus } from './infrastructure/my-records.types';
+export { fetchMyRecords } from './infrastructure/my-records-adapter';
 export { MyRecordDetailPanel } from './ui/my-record-detail-panel';
 export {
   buildMyRecordDetailPath,

@@ -260,6 +260,29 @@ describe('MaintenanceReportQueryService.listMine（R052 本人资料记录谓词
     return { repositories, service: buildService(repositories) };
   };
 
+  it('在授权列表内批量解析型号，手填型号保留原文，缺失数据不猜测', async () => {
+    const { repositories, service } = buildListService();
+    repositories.report.find.mockResolvedValue([
+      { id: 1, equipmentModelId: 41, equipmentModelText: null },
+      { id: 2, equipmentModelId: 41, equipmentModelText: null },
+      { id: 3, equipmentModelId: null, equipmentModelText: '手填型号 B' },
+      { id: 4, equipmentModelId: null, equipmentModelText: null },
+    ]);
+    repositories.equipmentModel.find.mockResolvedValue([
+      { id: 41, modelCode: 'CAT-A', modelName: '目录型号 A' },
+    ]);
+
+    const result = await service.listMine(ENGINEER_ACCOUNT_ID, ORGANIZATION_ID, pagination);
+
+    expect(repositories.equipmentModel.find).toHaveBeenCalledTimes(1);
+    expect(result.items.map((item) => item.equipmentModelLabel)).toEqual([
+      '目录型号 A',
+      '目录型号 A',
+      '手填型号 B',
+      null,
+    ]);
+  });
+
   it('未完成筛选只按「本人草稿/退回」收敛：作者 + 本组织 + 草稿态状态集合', async () => {
     const { repositories, service } = buildListService();
 

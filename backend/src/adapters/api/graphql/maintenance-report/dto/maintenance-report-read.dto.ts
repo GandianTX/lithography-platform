@@ -67,6 +67,9 @@ export class MyRecordSummaryDTO {
   @Field(() => String, { nullable: true, description: '维修日期' })
   maintenanceDate?: string | null;
 
+  @Field(() => String, { nullable: true, description: '本人报告中的设备型号展示值' })
+  equipmentModelLabel?: string | null;
+
   @Field(() => Date, { description: '最近更新时间' })
   updatedAt!: Date;
 
@@ -84,7 +87,10 @@ export class MyRecordSummaryDTO {
 
 /** 本人记录列表分页结果（OFFSET：items/total/page/pageSize） */
 @ObjectType({ description: '本人维修记录分页结果' })
-export class MyRecordPaginatedDTO extends paginatedTypeFactory(MyRecordSummaryDTO) {}
+export class MyRecordPaginatedDTO extends paginatedTypeFactory(MyRecordSummaryDTO) {
+  @Field(() => String, { nullable: true, description: '授权筛选结果的排序版本，仅按需返回' })
+  orderingVersion?: string;
+}
 
 /** 报告基本信息（详情内嵌；不返回账号与组织内部 ID） */
 @ObjectType({ description: '维修报告基本信息' })

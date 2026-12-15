@@ -248,7 +248,7 @@ describe('AppLayout（S3 壳层）', () => {
     expect(nav.getByRole('link', { name: '维护需求' })).toHaveAttribute('aria-current', 'page');
     expect(nav.queryByRole('link', { name: '我的资料记录' })).not.toBeInTheDocument();
 
-    fireEvent.click(nav.getByRole('link', { name: 'AI 对话' }));
+    fireEvent.click(nav.getByRole('link', { name: 'AI 诊断' }));
     await waitFor(() => expect(path).toHaveTextContent('/engineer/ai'));
     fireEvent.click(work);
     expect(path).toHaveTextContent('/engineer/ai');

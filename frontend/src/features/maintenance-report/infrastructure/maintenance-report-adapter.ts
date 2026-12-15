@@ -19,7 +19,6 @@ import type {
   MaintenanceReportDraftResult,
   MaintenanceReportExportFormat,
   MaintenanceReportExportResult,
-  MaintenanceReportPage,
   MaintenanceReportSourceType,
   MaintenanceReportSubmitResult,
   MaintenanceReportUploadFailureReason,
@@ -143,29 +142,6 @@ const UPDATE_DRAFT_MUTATION = `
 const MY_REPORT_QUERY = `
   query MyMaintenanceReport($reportId: Int!) {
     myMaintenanceReport(reportId: $reportId) { ${REPORT_DETAIL_FIELDS} }
-  }
-`;
-
-const MY_REPORTS_QUERY = `
-  query MyMaintenanceReports(
-    $pagination: MaintenanceReportPaginationInput
-    $filter: MyMaintenanceReportFilterInput
-  ) {
-    myMaintenanceReports(pagination: $pagination, filter: $filter) {
-      items {
-        id
-        sourceType
-        repairRequestId
-        title
-        status
-        currentVersionNo
-        maintenanceDate
-        updatedAt
-      }
-      total
-      page
-      pageSize
-    }
   }
 `;
 
@@ -438,21 +414,6 @@ export async function fetchMyMaintenanceReport(reportId: number): Promise<Mainte
     { reportId: number }
   >(MY_REPORT_QUERY, { reportId });
   return data.myMaintenanceReport;
-}
-
-export async function fetchMyMaintenanceReports(params: {
-  page?: number;
-  pageSize?: number;
-  sourceType?: MaintenanceReportSourceType;
-}): Promise<MaintenanceReportPage> {
-  const data = await executeGraphQL<
-    { myMaintenanceReports: MaintenanceReportPage },
-    { pagination?: Record<string, unknown>; filter?: Record<string, unknown> }
-  >(MY_REPORTS_QUERY, {
-    pagination: { page: params.page, pageSize: params.pageSize, withTotal: true },
-    filter: params.sourceType === undefined ? undefined : { sourceType: params.sourceType },
-  });
-  return data.myMaintenanceReports;
 }
 
 export async function fetchMyWorkOrderSummary(

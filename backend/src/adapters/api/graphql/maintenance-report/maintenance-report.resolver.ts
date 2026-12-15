@@ -420,10 +420,13 @@ export class MaintenanceReportResolver {
     @Args('filter', { nullable: true, description: '筛选条件（均可选）' })
     filter?: MaintenanceReportFilterInput,
     @Args('organizationId', { type: () => Int, nullable: true }) organizationId?: number,
+    @Args('withOrderingVersion', { type: () => Boolean, nullable: true })
+    withOrderingVersion?: boolean,
   ): Promise<MyRecordPaginatedDTO> {
     const mapped = mapGqlToCoreParams(pagination);
     const page = await this.listMyMaintenanceReportsUsecase.execute({
       session: mapJwtToUsecaseSession(user),
+      ...(withOrderingVersion === true ? { withOrderingVersion: true } : {}),
       ...(organizationId == null ? {} : { organizationId }),
       pagination:
         mapped.mode === 'OFFSET'
@@ -448,6 +451,7 @@ export class MaintenanceReportResolver {
     return {
       items: page.items,
       total: page.total,
+      ...(page.orderingVersion ? { orderingVersion: page.orderingVersion } : {}),
       page: page.page,
       pageSize: page.pageSize,
     };

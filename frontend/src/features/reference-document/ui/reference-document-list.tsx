@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Alert, Button, Card, Empty, Pagination, Select, Skeleton } from 'antd';
 import type { ReactNode } from 'react';
-import { useLocation, useNavigate } from 'react-router';
+import { useNavigate } from 'react-router';
 
 import { type MessageKey, useI18n } from '@/shared/i18n';
 import { usePageEntryState, usePageViewMemory } from '@/shared/navigation';
@@ -50,9 +50,7 @@ export function ReferenceDocumentList({
 }: ReferenceDocumentListProps) {
   const { t } = useI18n();
   const navigate = useNavigate();
-  const entryState = usePageEntryState(
-    useLocation().pathname === '/engineer/repair-requests' ? '#history-library' : undefined,
-  );
+  const entryState = usePageEntryState();
   const { snapshot, save } = usePageViewMemory<{
     searchText: string;
     keyword: string;

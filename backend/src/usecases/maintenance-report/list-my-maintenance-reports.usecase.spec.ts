@@ -109,6 +109,7 @@ const makeUsecase = (
       organizationContextService as unknown as TrustedOrganizationContextQueryService,
       accountQueryService as unknown as AccountQueryService,
       syncStatusReader,
+      { run: jest.fn() },
     ),
   };
 };

@@ -2,7 +2,7 @@ import type { PersistenceTransactionContext } from '@app-types/common/transactio
 import type { TransactionRunner } from '@src/usecases/common/ports/transaction-runner.contract';
 import { Injectable } from '@nestjs/common';
 import { InjectDataSource } from '@nestjs/typeorm';
-import { DataSource } from 'typeorm';
+import { DataSource, type EntityManager } from 'typeorm';
 import { createTypeOrmPersistenceTransactionContext } from './typeorm-persistence-transaction-context';
 
 @Injectable()
@@ -14,10 +14,12 @@ export class TypeOrmTransactionRunner implements TransactionRunner {
 
   async run<T>(
     callback: (transactionContext: PersistenceTransactionContext) => Promise<T>,
+    options?: { consistentRead?: boolean },
   ): Promise<T> {
-    return await this.dataSource.manager.transaction(async (manager) => {
-      const transactionContext = createTypeOrmPersistenceTransactionContext(manager);
-      return await callback(transactionContext);
-    });
+    const execute = (manager: EntityManager) =>
+      callback(createTypeOrmPersistenceTransactionContext(manager));
+    return options?.consistentRead
+      ? this.dataSource.manager.transaction('REPEATABLE READ', execute)
+      : this.dataSource.manager.transaction(execute);
   }
 }

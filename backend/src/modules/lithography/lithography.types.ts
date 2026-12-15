@@ -460,6 +460,7 @@ export type RepairRequestEngineerListItemView = RepairRequestListItemView & {
  */
 export type RepairRequestEngineerListPage = {
   items: RepairRequestEngineerListItemView[];
+  orderingVersion?: string;
   total?: number;
   page: number;
   pageSize: number;
@@ -470,6 +471,7 @@ export type RepairRequestEngineerListPage = {
  */
 export type RepairRequestEngineerListQueryPage = {
   items: RepairRequestEngineerListItemQueryResult[];
+  orderingVersion?: string;
   total?: number;
   page: number;
   pageSize: number;

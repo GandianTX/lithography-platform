@@ -7,15 +7,11 @@ import { Alert } from 'antd';
 import { useParams } from 'react-router';
 
 import { useAuthSession } from '@/features/auth-session';
-import { MaintenanceReportEditorPage, MaintenanceReportList } from '@/features/maintenance-report';
+import { MaintenanceReportEditorPage } from '@/features/maintenance-report';
 
 import { useI18n } from '@/shared/i18n';
 import { usePageReturn } from '@/shared/navigation';
 import { PageHeader } from '@/shared/ui/page-header';
-
-export function EngineerMaintenanceRecordsPage() {
-  return <MaintenanceReportList />;
-}
 
 export function EngineerMaintenanceRecordNewPage() {
   const { session } = useAuthSession();

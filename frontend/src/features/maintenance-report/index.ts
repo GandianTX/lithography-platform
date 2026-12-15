@@ -8,6 +8,6 @@ export {
   MaintenanceReportEditorPage,
   WORK_ORDER_SUMMARIES_PATH,
 } from './ui/maintenance-report-editor-page';
-export { MaintenanceReportList } from './ui/maintenance-report-list';
+export { reportStatusLabelKey } from './ui/report-status-label';
 export { WorkOrderSummaryEntryCard } from './ui/work-order-summary-entry-card';
 export { WorkOrderSummaryList } from './ui/work-order-summary-list';

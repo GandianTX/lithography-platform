@@ -729,66 +729,93 @@ function ReferenceDocumentManagementSection({
   );
 }
 
-/** 故障面板只读卡：Main Error/Unit Error/Source/Error Type/GPIB Status/Status/Action 全字段展示 */
-function StructuredFaultCard({
-  fault,
-  t,
-}: {
-  fault: ReferenceDocumentStructuredContent['faults'][number];
-  t: Translate;
-}) {
-  const fields: Array<[string, string | null]> = [
-    ['Main Error', fault.mainError],
-    ['Unit Error', fault.unitError],
-    ['Source', fault.source],
-    ['Error Type', fault.errorType],
-    ['GPIB Status', fault.gpibStatus],
-    ['Status', fault.faultStatus],
-    [t('refDocDetail.column.phase'), fault.phaseCode],
-  ];
-  const branchLabel = t(FAULT_BRANCH_LABEL_KEYS[fault.branchKind] ?? 'refDocDetail.branch.INITIAL');
-  const cardTitle =
-    fault.branchKind === 'STEP_NEW_FAULT' && fault.stepCode !== null
-      ? `${branchLabel} ${t('refDocDetail.faultCard.stepSuffix', { step: fault.stepCode })}`
-      : branchLabel;
-  return (
-    <Card size="small" title={cardTitle}>
-      <div className="flex flex-col gap-1 text-sm">
-        <div>{fault.description}</div>
-        {fields
-          .filter(([, value]) => value !== null && value !== '')
-          .map(([label, value]) => (
-            <div key={label} className="text-text-secondary">
-              {label}：{value}
-            </div>
-          ))}
-        {fault.action !== null && fault.action !== '' ? <div>Action：{fault.action}</div> : null}
-      </div>
-    </Card>
-  );
+type StructuredFault = ReferenceDocumentStructuredContent['faults'][number];
+
+function faultText(value: string | null | undefined) {
+  return <span className="wrap-break-word whitespace-pre-wrap">{value || '—'}</span>;
 }
 
-/** 结构化故障区（冻结报告与管理修订共用） */
-function StructuredFaultsSection({
-  faults,
-  t,
-}: {
-  faults: ReferenceDocumentStructuredContent['faults'];
-  t: Translate;
-}) {
+/** 冻结报告和管理修订共用一张只读故障表，每条分支占一行。 */
+function StructuredFaultsSection({ faults, t }: { faults: StructuredFault[]; t: Translate }) {
+  const detailFields: Array<[keyof StructuredFault, string]> = [
+    ['mainError', 'Main Error'],
+    ['unitError', 'Unit Error'],
+    ['source', 'Source'],
+    ['errorType', 'Error Type'],
+    ['gpibStatus', 'GPIB Status'],
+    ['faultStatus', 'Status'],
+    ['phaseCode', t('refDocDetail.column.phase')],
+  ];
+  const hasDetails = faults.some((fault) => detailFields.some(([key]) => Boolean(fault[key])));
+  const hasAction = faults.some((fault) => Boolean(fault.action));
+  const columns: TableColumnsType<StructuredFault & { rowId: number }> = [
+    {
+      key: 'branch',
+      title: t('refDocDetail.column.faultBranch'),
+      width: 120,
+      render: (_value, fault) => {
+        const branch = t(
+          FAULT_BRANCH_LABEL_KEYS[fault.branchKind] ?? 'refDocDetail.branch.INITIAL',
+        );
+        return faultText(
+          fault.branchKind === 'STEP_NEW_FAULT' && fault.stepCode !== null
+            ? `${branch} ${t('refDocDetail.faultCard.stepSuffix', { step: fault.stepCode })}`
+            : branch,
+        );
+      },
+    },
+    {
+      key: 'description',
+      title: t('refDocDetail.column.faultDescription'),
+      render: (_value, fault) => faultText(fault.description),
+    },
+  ];
+  if (hasDetails) {
+    columns.push({
+      key: 'details',
+      title: t('refDocDetail.column.faultDetails'),
+      render: (_value, fault) => {
+        const fields = detailFields.filter(([key]) => Boolean(fault[key]));
+        return fields.length ? (
+          <div className="flex flex-col gap-1">
+            {fields.map(([key, label]) => (
+              <span className="wrap-break-word text-xs" key={key}>
+                {label}：{fault[key]}
+              </span>
+            ))}
+          </div>
+        ) : (
+          '—'
+        );
+      },
+    });
+  }
+  if (hasAction) {
+    columns.push({
+      key: 'action',
+      title: t('refDocDetail.column.action'),
+      render: (_value, fault) => faultText(fault.action),
+    });
+  }
+
   return (
-    <div>
+    <section aria-label={t('refDocDetail.section.faults')}>
       <div className="mb-2 font-medium">{t('refDocDetail.section.faults')}</div>
       {faults.length > 0 ? (
-        <div className="grid gap-2 md:grid-cols-2">
-          {faults.map((fault, index) => (
-            <StructuredFaultCard fault={fault} key={`fault-${index}`} t={t} />
-          ))}
-        </div>
+        <Table
+          bordered
+          columns={columns}
+          dataSource={faults.map((fault, index) => ({ ...fault, rowId: index }))}
+          pagination={false}
+          rowKey="rowId"
+          size="small"
+          tableLayout="fixed"
+          scroll={hasDetails || hasAction ? { x: hasDetails && hasAction ? 640 : 480 } : undefined}
+        />
       ) : (
         <div className="text-text-secondary text-sm">{t('refDocDetail.empty.faults')}</div>
       )}
-    </div>
+    </section>
   );
 }
 

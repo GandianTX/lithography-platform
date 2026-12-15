@@ -3,5 +3,8 @@ import type { PersistenceTransactionContext } from '@app-types/common/transactio
 export const TRANSACTION_RUNNER = Symbol('TRANSACTION_RUNNER');
 
 export interface TransactionRunner {
-  run<T>(callback: (transactionContext: PersistenceTransactionContext) => Promise<T>): Promise<T>;
+  run<T>(
+    callback: (transactionContext: PersistenceTransactionContext) => Promise<T>,
+    options?: { consistentRead?: boolean },
+  ): Promise<T>;
 }

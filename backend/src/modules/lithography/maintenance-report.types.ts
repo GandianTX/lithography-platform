@@ -476,6 +476,7 @@ export type MaintenanceReportSummaryView = {
   currentVersionNo: number;
   maintenanceDate: string | null;
   maintenanceEngineerAccountId: number;
+  equipmentModelLabel?: string | null;
   updatedAt: Date;
 };
 

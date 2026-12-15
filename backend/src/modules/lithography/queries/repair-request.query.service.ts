@@ -31,6 +31,7 @@ import { OrganizationEntity } from '../entities/organization.entity';
 import { RepairRequestEntity } from '../entities/repair-request.entity';
 import { RepairRequestIntakeEntity } from '../entities/repair-request-intake.entity';
 import { StoredFileEntity } from '../entities/stored-file.entity';
+import { EMPTY_LIST_ORDERING_VERSION, readListOrderingVersion } from './list-ordering-version';
 import { RepairProcessEntryQueryService } from './repair-process-entry.query.service';
 import { RepairRequestMaintenanceQueryService } from './repair-request-maintenance.query.service';
 import { SyncConflictQueryService } from './sync-conflict.query.service';
@@ -151,7 +152,9 @@ export class RepairRequestQueryService {
     pagination: RepairRequestListPagination;
     /** 可信组织上下文；为空表示无组织归属（无任何可见工单） */
     viewerOrganizationId?: number | null;
+    orderingReadContext?: PersistenceTransactionContext;
   }): Promise<RepairRequestEngineerListQueryPage> {
+    const { orderingReadContext } = params;
     const viewerOrganizationId = params.viewerOrganizationId ?? null;
     const page = Math.max(params.pagination.page, 1);
     const pageSize = Math.max(params.pagination.pageSize, 1);
@@ -160,6 +163,7 @@ export class RepairRequestQueryService {
       return {
         items: [],
         total: params.pagination.withTotal ? 0 : undefined,
+        ...(orderingReadContext ? { orderingVersion: EMPTY_LIST_ORDERING_VERSION } : {}),
         page,
         pageSize,
       };
@@ -168,13 +172,17 @@ export class RepairRequestQueryService {
       return {
         items: [],
         total: params.pagination.withTotal ? 0 : undefined,
+        ...(orderingReadContext ? { orderingVersion: EMPTY_LIST_ORDERING_VERSION } : {}),
         page,
         pageSize,
       };
     }
 
     // 内连接 intake 并强制两处服务公司一致：冲突或缺失的工单天然被排除
-    const query = this.requestRepository
+    const repository = orderingReadContext
+      ? getTypeOrmEntityManager(orderingReadContext).getRepository(RepairRequestEntity)
+      : this.requestRepository;
+    const query = repository
       .createQueryBuilder('request')
       .innerJoin(
         RepairRequestIntakeEntity,
@@ -215,20 +223,25 @@ export class RepairRequestQueryService {
       });
     }
 
+    const version = orderingReadContext
+      ? await readListOrderingVersion(query, 'request.id', 'request.createdAt')
+      : undefined;
     query
       .orderBy('request.createdAt', 'DESC')
       .addOrderBy('request.id', 'DESC')
       .skip((page - 1) * pageSize)
       .take(pageSize);
 
-    const totalPromise = params.pagination.withTotal
-      ? query.clone().getCount()
-      : Promise.resolve(undefined);
+    const totalPromise =
+      params.pagination.withTotal && !version
+        ? query.clone().getCount()
+        : Promise.resolve(version?.total);
     const entities = await query.getMany();
     const total = await totalPromise;
     return {
-      items: await this.toEngineerListItemQueryResults(entities),
+      items: await this.toEngineerListItemQueryResults(entities, orderingReadContext),
       total,
+      ...(version ? { orderingVersion: version.orderingVersion } : {}),
       page,
       pageSize,
     };
@@ -729,12 +742,16 @@ export class RepairRequestQueryService {
    */
   private async loadListItemAssembleContext(
     entities: RepairRequestEntity[],
+    transactionContext?: PersistenceTransactionContext,
   ): Promise<ListItemAssembleContext> {
     const modelIds = [...new Set(entities.map((entity) => entity.equipmentModelId))];
     const requestIds = entities.map((entity) => entity.id);
+    const repository = transactionContext
+      ? getTypeOrmEntityManager(transactionContext).getRepository(EquipmentModelEntity)
+      : this.equipmentModelRepository;
     const [models, latestStatusByRequestId] = await Promise.all([
-      this.equipmentModelRepository.find({ where: { id: In(modelIds) } }),
-      this.findLatestResolutionStatusByRequestIds(requestIds),
+      repository.find({ where: { id: In(modelIds) } }),
+      this.findLatestResolutionStatusByRequestIds(requestIds, transactionContext),
     ]);
     return {
       modelById: new Map(models.map((model) => [model.id, model])),
@@ -780,11 +797,12 @@ export class RepairRequestQueryService {
    */
   private async toEngineerListItemQueryResults(
     entities: RepairRequestEntity[],
+    transactionContext?: PersistenceTransactionContext,
   ): Promise<RepairRequestEngineerListItemQueryResult[]> {
     if (entities.length === 0) {
       return [];
     }
-    const context = await this.loadListItemAssembleContext(entities);
+    const context = await this.loadListItemAssembleContext(entities, transactionContext);
     return entities.map((entity) => ({
       ...this.toListItemView(entity, context),
       customerAccountId: entity.customerAccountId,
@@ -801,8 +819,12 @@ export class RepairRequestQueryService {
    */
   private async findLatestResolutionStatusByRequestIds(
     requestIds: number[],
+    transactionContext?: PersistenceTransactionContext,
   ): Promise<Map<number, EngineerResponseEntity['resolutionStatus']>> {
-    const responses = await this.responseRepository.find({
+    const repository = transactionContext
+      ? getTypeOrmEntityManager(transactionContext).getRepository(EngineerResponseEntity)
+      : this.responseRepository;
+    const responses = await repository.find({
       where: { requestId: In(requestIds) },
       order: { createdAt: 'DESC', id: 'DESC' },
     });

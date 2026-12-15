@@ -45,6 +45,8 @@ import {
   WorkOrderSummaryCandidateView,
 } from '../maintenance-report.types';
 
+import { readListOrderingVersion } from './list-ordering-version';
+
 /** 本人列表/审核队列分页参数（默认与上限由调用方按契约传入） */
 export type MaintenanceReportListPagination = {
   page: number;
@@ -54,6 +56,7 @@ export type MaintenanceReportListPagination = {
 
 export type MaintenanceReportListPage<T> = {
   items: T[];
+  orderingVersion?: string;
   total?: number;
   page: number;
   pageSize: number;
@@ -370,6 +373,7 @@ export class MaintenanceReportQueryService {
     pagination: MaintenanceReportListPagination,
     filter: MaintenanceReportListFilter = {},
     transactionContext?: PersistenceTransactionContext,
+    withOrderingVersion?: boolean,
   ): Promise<MaintenanceReportListPage<MaintenanceReportSummaryView>> {
     const reportRepository = this.getReportRepository(transactionContext);
     // R052 / 页面 V6.5 §9.2（2026-11-21 页面设计确认）：页面只展示「本人创建且本人有权
@@ -415,6 +419,13 @@ export class MaintenanceReportQueryService {
     } else {
       where = [ownDraftWhere, ownNonDraftWhere];
     }
+    const version = withOrderingVersion
+      ? await readListOrderingVersion(
+          reportRepository.createQueryBuilder('report').setFindOptions({ where }),
+          'report.id',
+          'report.updatedAt',
+        )
+      : undefined;
     const [rows, total] = await Promise.all([
       reportRepository.find({
         where,
@@ -422,14 +433,43 @@ export class MaintenanceReportQueryService {
         skip: (pagination.page - 1) * pagination.pageSize,
         take: pagination.pageSize,
       }),
-      pagination.withTotal ? reportRepository.count({ where }) : Promise.resolve(undefined),
+      pagination.withTotal && !version
+        ? reportRepository.count({ where })
+        : Promise.resolve(version?.total),
     ]);
+    const modelById = await this.findEquipmentModelRefs(
+      rows.flatMap((row) => (row.equipmentModelId == null ? [] : [row.equipmentModelId])),
+      transactionContext,
+    );
     return {
-      items: rows.map(toMaintenanceReportSummary),
+      items: rows.map((row) => {
+        const model =
+          row.equipmentModelId == null ? undefined : modelById.get(row.equipmentModelId);
+        return {
+          ...toMaintenanceReportSummary(row),
+          equipmentModelLabel: model ? model.modelName : (row.equipmentModelText ?? null),
+        };
+      }),
       total,
+      ...(version ? { orderingVersion: version.orderingVersion } : {}),
       page: pagination.page,
       pageSize: pagination.pageSize,
     };
+  }
+
+  private async findEquipmentModelRefs(
+    ids: number[],
+    transactionContext?: PersistenceTransactionContext,
+  ) {
+    if (ids.length === 0) return new Map<number, EquipmentModelEntity>();
+    const models = await this.pickRepository(
+      this.equipmentModelRepository,
+      transactionContext,
+    ).find({
+      where: { id: In([...new Set(ids)]) },
+      select: { id: true, modelCode: true, modelName: true },
+    });
+    return new Map(models.map((model) => [model.id, model]));
   }
 
   /** 型号库只读引用：工单总结入口带出设备型号用 */
@@ -568,15 +608,10 @@ export class MaintenanceReportQueryService {
       .getRawMany<WorkOrderSummaryCandidateRawRow>();
     const total = await totalPromise;
 
-    const modelIds = [...new Set(rows.map((row) => Number(row.equipmentModelId)))];
-    const models =
-      modelIds.length === 0
-        ? []
-        : await this.pickRepository(this.equipmentModelRepository, transactionContext).find({
-            where: { id: In(modelIds) },
-            select: { id: true, modelCode: true, modelName: true },
-          });
-    const modelById = new Map(models.map((model) => [model.id, model]));
+    const modelById = await this.findEquipmentModelRefs(
+      rows.map((row) => Number(row.equipmentModelId)),
+      transactionContext,
+    );
 
     return {
       items: rows.map((row) => {

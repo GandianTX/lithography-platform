@@ -32,6 +32,7 @@ Source of truth: Current resolver/usecase/type code remains executable truth; th
 - `myRepairRequest(id: Int!): RepairRequestDetailDTO`（CUSTOMER / SUPER_ADMIN 准入）
 - `retryIntakeAnalysis(id: Int!): RetryIntakeAnalysisResultDTO`（仅 CUSTOMER 准入；任务 03 第二段）
 - `engineerRepairRequests(scope: String = "ALL", pagination: PaginationArgs!, filter: EngineerRepairRequestFilterInput): RepairRequestEngineerPaginatedDTO`（ENGINEER / SUPER_ADMIN 准入）
+  - 工程师列表可选 `withOrderingVersion: true`，在原可见工单筛选结果上返回 `orderingVersion`（成员 ID＋创建时间的排序版本）与 `total`，同一批次使用一致读。客户端合并多批时必须比较版本；变化时刷新，不将它作为授权凭证。
 - `engineerRepairRequest(id: Int!): RepairRequestDetailDTO`（ENGINEER / SUPER_ADMIN 准入）
 - `equipmentModels: [EquipmentModelDTO]`（创建申请表单与工程师列表筛选共用）
 - `repairServiceOrganizationSearch(pagination: PaginationArgs!, keyword: String): RepairServiceOrganizationPageDTO`（仅 CUSTOMER 准入；客户身份与可信公司归属由 Usecase 精确复核）
