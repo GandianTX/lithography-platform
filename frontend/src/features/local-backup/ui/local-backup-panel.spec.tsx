@@ -679,9 +679,10 @@ describe('备份与恢复面板', () => {
     );
     render(<LocalBackupPanel canPrecheck organizationId={4} />);
     fireEvent.click(await screen.findByRole('button', { name: '更早的任务' }));
-    await screen.findAllByRole('button', { name: '查看任务' });
+    // 等待任务行渲染，避免在满页表格中反复计算所有按钮的可访问名称。
+    expect(await screen.findAllByText('查看任务')).toHaveLength(5);
     expect(adapters.fetchLocalRestoreTasks).toHaveBeenCalledWith(4, 50);
-    expect(screen.queryByRole('button', { name: '更早的任务' })).toBeNull();
-    expect(screen.getByRole('button', { name: '更新的任务' })).toBeTruthy();
+    expect(screen.queryByText('更早的任务')).toBeNull();
+    expect(screen.getByText('更新的任务').closest('button')).toBeEnabled();
   });
 });
