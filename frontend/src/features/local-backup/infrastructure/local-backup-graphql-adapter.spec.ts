@@ -102,7 +102,7 @@ describe('备份与恢复 GraphQL 适配层', () => {
     expect(variables).toEqual({ backupId: 'backup-1' });
   });
 
-  it('清理按模式发起，且不传公司参数（范围由服务端按会话裁决）', async () => {
+  it('手动清理传递本次备份返回的公司和运行 ID', async () => {
     executeGraphQL.mockResolvedValue({
       cleanupLocalBackupPackages: {
         mode: 'MANUAL',
@@ -116,13 +116,13 @@ describe('备份与恢复 GraphQL 适配层', () => {
       },
     });
 
-    const result = await cleanupLocalBackupPackages('MANUAL');
+    const result = await cleanupLocalBackupPackages('MANUAL', 4, 11);
 
     expect(result.available).toBe(false);
     expect(result.cleaned).toBe(0);
     const [query, variables] = executeGraphQL.mock.calls[0] as [string, unknown];
     expect(query).toContain('cleanupLocalBackupPackages');
-    expect(variables).toEqual({ mode: 'MANUAL', organizationId: null });
+    expect(variables).toEqual({ mode: 'MANUAL', organizationId: 4, runId: 11 });
   });
 
   it('请求失败向上抛错，不做乐观降级', async () => {

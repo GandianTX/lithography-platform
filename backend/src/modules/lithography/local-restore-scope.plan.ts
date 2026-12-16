@@ -7,7 +7,10 @@ import {
 import {
   StoredFileBindingStatus,
   StoredFileBusinessType,
+  StoredFileStatus,
 } from '@app-types/models/stored-file.types';
+
+import { MaintenanceAttachmentStatus } from '@app-types/models/maintenance-report.types';
 
 import type { LocalRestoreOriginalFact } from '@usecases/common/ports/local-restore-record-writer.contract';
 
@@ -173,7 +176,7 @@ export function assertRestoreRows(
 
   assertStoredFileBindings(tables);
   if (originals !== undefined) {
-    assertOriginalManifest(tables, originals);
+    assertOriginalManifest(tables, organizationId, originals);
   }
 }
 
@@ -222,26 +225,188 @@ function assertStoredFileBindings(tables: IndexedRows): void {
   }
 }
 
+/** Reuse the package-only original check before precheck/acceptance.
+ * Live references, retained cross-company repair files and FK closure are still
+ * decided under transaction locks by the writer.
+ */
+export function assertPackageOriginalManifest(
+  rows: RestoreRows,
+  organizationId: number,
+  originals: readonly LocalRestoreOriginalFact[],
+): void {
+  assertOriginalManifest(indexRows(rows), organizationId, originals);
+}
+
+function restoreTimestamp(value: unknown): number {
+  return value instanceof Date
+    ? value.getTime()
+    : typeof value === 'string'
+      ? Date.parse(value)
+      : NaN;
+}
+
+function indexReportAttachmentHistory(tables: IndexedRows) {
+  const versions = tables.get('maintenance_report_version');
+  const versionsByReport = new Map<unknown, RestoreRow[]>();
+  for (const version of versions?.values() ?? []) {
+    const group = versionsByReport.get(version.reportId) ?? [];
+    group.push(version);
+    versionsByReport.set(version.reportId, group);
+  }
+  const refsByFile = new Map<unknown, RestoreRow[]>();
+  for (const row of tables.get('maintenance_report_attachment')?.values() ?? []) {
+    const group = refsByFile.get(row.fileId) ?? [];
+    group.push(row);
+    refsByFile.set(row.fileId, group);
+  }
+  const frozen = new Set<string>();
+  const linked = new Set<string>();
+  for (const link of tables.get('maintenance_report_version_attachment')?.values() ?? []) {
+    linked.add(String(link.attachmentId));
+    if (!isKey(link.versionId) || !isKey(link.attachmentId) || !isKey(link.reportId)) continue;
+    const version = versions?.get(JSON.stringify([String(link.versionId)]));
+    // Both foreign keys of a frozen link are anchored to the same report.
+    if (version?.reportId === link.reportId) {
+      frozen.add(JSON.stringify([link.reportId, link.attachmentId]));
+    }
+  }
+  return { frozen, linked, versionsByReport, refsByFile };
+}
+
+function isUnfrozenDraftRetirement(
+  row: RestoreRow,
+  file: RestoreRow,
+  report: RestoreRow,
+  history: ReturnType<typeof indexReportAttachmentHistory>,
+): boolean {
+  const uploadedBy = file.uploadedByAccountId;
+  const from = restoreTimestamp(row.createdAt);
+  const through = restoreTimestamp(row.retiredAt);
+  const size = Number(file.byteSize);
+  if (
+    history.linked.has(String(row.id)) ||
+    typeof uploadedBy !== 'number' ||
+    !Number.isSafeInteger(uploadedBy) ||
+    uploadedBy <= 0 ||
+    row.uploadedByAccountId !== uploadedBy ||
+    report.maintenanceEngineerAccountId !== uploadedBy ||
+    !Number.isSafeInteger(size) ||
+    size <= 0 ||
+    Number(row.byteSize) !== size ||
+    !Number.isFinite(from) ||
+    !Number.isFinite(through) ||
+    from > through ||
+    history.refsByFile
+      .get(file.fileId)
+      ?.some(
+        (other) =>
+          other.reportId !== row.reportId || other.storageReference !== row.storageReference,
+      )
+  ) {
+    return false;
+  }
+
+  // No frozen link isn't enough: distinguish a genuinely unfrozen draft attachment
+  // from a formerly current attachment with broken history. The complete version
+  // sequence must contain no freeze during the attachment's active interval.
+  const versions = history.versionsByReport.get(row.reportId) ?? [];
+  const count = versions.length;
+  if (report.currentVersionNo !== count || (count === 0 && report.status !== 'DRAFT')) {
+    return false;
+  }
+  const seen = new Set<number>();
+  return versions.every(({ versionNo, submittedAt }) => {
+    if (
+      typeof versionNo !== 'number' ||
+      !Number.isSafeInteger(versionNo) ||
+      versionNo < 1 ||
+      versionNo > count ||
+      seen.has(versionNo)
+    ) {
+      return false;
+    }
+    seen.add(versionNo);
+    const frozenAt = restoreTimestamp(submittedAt);
+    return Number.isFinite(frozenAt) && (frozenAt < from || frozenAt > through);
+  });
+}
+
+function hasOriginalDigest(row: RestoreRow): boolean {
+  return typeof row.checksumSha256 === 'string' && /^[a-f0-9]{64}$/i.test(row.checksumSha256);
+}
+
 function assertOriginalManifest(
   tables: IndexedRows,
+  organizationId: number,
   originals: readonly LocalRestoreOriginalFact[],
 ): void {
   const expected = new Map<string, RestoreRow>();
-  const references = new Set<string>();
+  const references = new Map<
+    string,
+    { table: (typeof originalsTables)[number]; row: RestoreRow }[]
+  >();
   for (const table of originalsTables) {
     for (const row of tables.get(table)?.values() ?? []) {
       const reference = row.storageReference;
       if (typeof reference !== 'string' || reference === '') {
         continue;
       }
-      // A shared physical reference cannot be independently replaced without deciding
-      // how to preserve the other owner. Do not guess for existing shared packages.
-      if (references.has(reference)) {
-        throw new RestoreScopeRejected();
-      }
-      references.add(reference);
+      const consumers = references.get(reference) ?? [];
+      consumers.push({ table, row });
+      references.set(reference, consumers);
       const id = table === 'stored_file' ? row.fileId : row.id;
       expected.set(table + ':' + String(id), row);
+    }
+  }
+  let indexedHistory: ReturnType<typeof indexReportAttachmentHistory> | undefined;
+  for (const consumers of references.values()) {
+    if (consumers.length < 2) continue;
+    // Exactly one authoritative file, with only attachments of the same report as aliases.
+    const files = consumers.filter(({ table }) => table === 'stored_file');
+    const file = files[0]?.row;
+    const attachments = consumers.filter(({ table }) => table !== 'stored_file');
+    const reportId = attachments[0]?.row.reportId;
+    const report = tables.get('maintenance_report')?.get(JSON.stringify([String(reportId)]));
+    if (
+      files.length !== 1 ||
+      file?.businessType !== StoredFileBusinessType.MAINTENANCE_REPORT ||
+      file.ownerOrganizationId !== organizationId ||
+      !isKey(reportId) ||
+      report?.ownerOrganizationId !== organizationId ||
+      attachments.some(
+        ({ table, row }) =>
+          table !== 'maintenance_report_attachment' ||
+          row.fileId !== file.fileId ||
+          row.reportId !== reportId,
+      )
+    ) {
+      throw new RestoreScopeRejected();
+    }
+    if (
+      file.bindingStatus === StoredFileBindingStatus.BOUND &&
+      String(file.businessId) === String(reportId)
+    ) {
+      continue;
+    }
+
+    // Replaced files remain RETIRED and TEMPORARY. Prove either a frozen association
+    // or a draft retirement, never a temporary upload merely sharing the same path.
+    const history = (indexedHistory ??= indexReportAttachmentHistory(tables));
+    if (
+      file.bindingStatus !== StoredFileBindingStatus.TEMPORARY ||
+      file.businessId !== null ||
+      file.status !== StoredFileStatus.VALID ||
+      !Number.isFinite(restoreTimestamp(file.verifiedAt)) ||
+      !hasOriginalDigest(file) ||
+      attachments.some(
+        ({ row }) =>
+          row.status !== MaintenanceAttachmentStatus.RETIRED ||
+          !hasOriginalDigest(row) ||
+          (!history.frozen.has(JSON.stringify([reportId, row.id])) &&
+            !isUnfrozenDraftRetirement(row, file, report, history)),
+      )
+    ) {
+      throw new RestoreScopeRejected();
     }
   }
   for (const original of originals) {

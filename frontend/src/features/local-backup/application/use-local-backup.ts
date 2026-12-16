@@ -17,10 +17,12 @@ import type {
   LocalRestoreCapability,
   LocalRestoreExecution,
   LocalRestorePrecheckResult,
+  LocalRestoreTaskPage,
   StartManualLocalBackupResult,
 } from '../infrastructure/local-backup.types';
 import {
   acceptLocalRestore,
+  cancelLocalRestorePrecheck,
   cleanupLocalBackupPackages,
   downloadLocalBackupCloudPackage,
   executeLocalRestore,
@@ -28,6 +30,7 @@ import {
   fetchLocalBackupRecords,
   fetchLocalBackupSettings,
   fetchLocalRestoreCapability,
+  fetchLocalRestoreTasks,
   precheckLocalRestore,
   startManualLocalBackup,
 } from '../infrastructure/local-backup-graphql-adapter';
@@ -120,12 +123,23 @@ function useAsyncResource<T>(load: () => Promise<T>, fallbackMessage: string) {
 }
 
 /** 备份记录列表（分页） */
-export function useLocalBackupRecords(page: number, pageSize: number, refreshRevision = 0) {
+export function useLocalBackupRecords(
+  page: number,
+  pageSize: number,
+  refreshRevision = 0,
+  organizationId?: number,
+) {
   const params = useMemo(
     () => ({ page, pageSize, refreshRevision }),
     [page, pageSize, refreshRevision],
   );
-  const load = useCallback(() => fetchLocalBackupRecords(params.page, params.pageSize), [params]);
+  const load = useCallback(
+    () =>
+      organizationId === undefined
+        ? fetchLocalBackupRecords(params.page, params.pageSize)
+        : fetchLocalBackupRecords(params.page, params.pageSize, organizationId),
+    [params, organizationId],
+  );
 
   return useAsyncResource<LocalBackupRecordPage>(
     load,
@@ -134,13 +148,53 @@ export function useLocalBackupRecords(page: number, pageSize: number, refreshRev
 }
 
 /** 自动备份设置 */
-export function useLocalBackupSettings() {
-  const load = useCallback(() => fetchLocalBackupSettings(), []);
+export function useLocalBackupSettings(organizationId?: number) {
+  const load = useCallback(
+    () =>
+      organizationId === undefined
+        ? fetchLocalBackupSettings()
+        : fetchLocalBackupSettings(organizationId),
+    [organizationId],
+  );
 
   return useAsyncResource<LocalBackupSetting[]>(
     load,
     translateNow('local-backup.error.settingsLoadFailed'),
   );
+}
+
+export function useLocalRestoreTasks(enabled: boolean, organizationId?: number, offset = 0) {
+  const load = useCallback(
+    () =>
+      enabled
+        ? fetchLocalRestoreTasks(organizationId, offset)
+        : Promise.resolve({ items: [], hasMore: false }),
+    [enabled, organizationId, offset],
+  );
+  return useAsyncResource<LocalRestoreTaskPage>(
+    load,
+    translateNow('local-backup.restore.taskLoadFailed'),
+  );
+}
+
+export function useCancelRestorePrecheck() {
+  const [error, setError] = useState<string | null>(null);
+  const trigger = async (restoreId: string, organizationId: number) => {
+    setError(null);
+    try {
+      if (await cancelLocalRestorePrecheck(restoreId, organizationId)) return true;
+    } catch (error) {
+      setError(
+        isGraphQLIngressError(error)
+          ? error.userMessage
+          : translateNow('local-backup.restore.cancelFailed'),
+      );
+      return false;
+    }
+    setError(translateNow('local-backup.restore.cancelFailed'));
+    return false;
+  };
+  return { error, trigger, reset: () => setError(null) };
 }
 
 /** 恢复执行能力状态 */
@@ -197,27 +251,30 @@ export function useCleanupLocalBackupPackages() {
     status: 'idle',
   });
 
-  const trigger = useCallback(async (mode: LocalBackupCleanupMode) => {
-    setState({ status: 'running' });
+  const trigger = useCallback(
+    async (mode: LocalBackupCleanupMode, organizationId?: number, runId?: number) => {
+      setState({ status: 'running' });
 
-    try {
-      const data = await cleanupLocalBackupPackages(mode);
-      setState({ status: 'succeeded', data });
-      return data;
-    } catch (error) {
-      if (isForbiddenIngressError(error)) {
-        setState({ status: 'forbidden', message: forbiddenMessage() });
+      try {
+        const data = await cleanupLocalBackupPackages(mode, organizationId, runId);
+        setState({ status: 'succeeded', data });
+        return data;
+      } catch (error) {
+        if (isForbiddenIngressError(error)) {
+          setState({ status: 'forbidden', message: forbiddenMessage() });
+          return null;
+        }
+        setState({
+          status: 'failed',
+          message: isGraphQLIngressError(error)
+            ? error.userMessage
+            : translateNow('local-backup.error.cleanupFailed'),
+        });
         return null;
       }
-      setState({
-        status: 'failed',
-        message: isGraphQLIngressError(error)
-          ? error.userMessage
-          : translateNow('local-backup.error.cleanupFailed'),
-      });
-      return null;
-    }
-  }, []);
+    },
+    [],
+  );
 
   return { state, trigger, reset: () => setState({ status: 'idle' }) };
 }
@@ -238,6 +295,7 @@ export function useRestoreAcceptance() {
 
     try {
       const data = await acceptLocalRestore(restoreId);
+      if (!data.accepted || data.restoreId !== restoreId) throw new Error();
       setState({ status: 'succeeded', data });
     } catch (error) {
       if (isForbiddenIngressError(error)) {
@@ -268,10 +326,11 @@ export function useRestorePrecheck() {
     try {
       const data = await precheckLocalRestore(backupId);
       setState({ status: 'succeeded', data });
+      return data;
     } catch (error) {
       if (isForbiddenIngressError(error)) {
         setState({ status: 'forbidden', message: forbiddenMessage() });
-        return;
+        return null;
       }
       setState({
         status: 'failed',
@@ -279,6 +338,7 @@ export function useRestorePrecheck() {
           ? error.userMessage
           : translateNow('local-backup.error.precheckFailed'),
       });
+      return null;
     }
   }, []);
 
@@ -291,8 +351,14 @@ export function useRestorePrecheck() {
  * 云服务未接入时服务端按受控原因码失败关闭：前端如实呈现"不可用"，
  * **不展示伪造的可用包**。
  */
-export function useLocalBackupCloudPackages() {
-  const load = useCallback(() => fetchLocalBackupCloudPackages(), []);
+export function useLocalBackupCloudPackages(organizationId?: number) {
+  const load = useCallback(
+    () =>
+      organizationId === undefined
+        ? fetchLocalBackupCloudPackages()
+        : fetchLocalBackupCloudPackages(organizationId),
+    [organizationId],
+  );
 
   return useAsyncResource<LocalBackupCloudPackageList>(
     load,
@@ -316,6 +382,7 @@ export function useRestoreExecution() {
 
     try {
       const data = await executeLocalRestore(restoreId);
+      if (data.restoreId !== restoreId) throw new Error();
       setState({ status: 'succeeded', data });
       return data;
     } catch (error) {
@@ -342,11 +409,19 @@ export function useCloudPackageDownload() {
     status: 'idle',
   });
 
+  const mounted = useRef(false);
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
   const trigger = useCallback(async (packageId: string, organizationId?: number) => {
     setState({ status: 'running' });
 
     try {
       const data = await downloadLocalBackupCloudPackage({ packageId, organizationId });
+      if (!mounted.current) return null;
       // 下载必须**真的落盘**：字节取回后交给浏览器保存，
       // 保存失败即按失败处理——不能"取到字节"就报"已下载"（假成功）。
       if (data.ok && data.blob !== null) {

@@ -9,6 +9,7 @@ import { LocalRuntimeQueryService } from '@src/modules/lithography/queries/local
 
 import type { GetLocalBackupSettingsCommand } from './local-runtime.command.types';
 import { LocalRuntimeScopeResolver } from './local-runtime-scope.resolver';
+import { resolveBackupViewOrganization } from './local-backup-view-organization';
 
 /**
  * 自动备份设置（R078／任务书第 12 节「自动备份设置」）。
@@ -27,13 +28,14 @@ export class GetLocalBackupSettingsUsecase {
 
   async execute(command: GetLocalBackupSettingsCommand): Promise<LocalBackupSettingSnapshot[]> {
     const scope = await this.scopeResolver.resolve(command.session);
+    const organizationId = resolveBackupViewOrganization(
+      scope.organizationId,
+      command.organizationId,
+    );
     const installation = await this.localRuntimeQueryService.readInstallation();
     if (!installation) {
       throw new DomainError(LOCAL_RUNTIME_ERROR.INSTALLATION_NOT_FOUND, '本地安装身份未初始化');
     }
-    return this.backupAssetQueryService.listSettings(
-      installation.installationId,
-      scope.organizationId,
-    );
+    return this.backupAssetQueryService.listSettings(installation.installationId, organizationId);
   }
 }

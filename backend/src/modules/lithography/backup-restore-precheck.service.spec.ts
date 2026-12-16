@@ -6,7 +6,12 @@ import { tmpdir } from 'node:os';
 import * as nodePath from 'node:path';
 
 import { BackupRestorePrecheckService } from './backup-restore-precheck.service';
-import { BACKUP_SCOPE_TABLES } from '@core/local-runtime/policy/protected-backup.policy';
+import {
+  backupManifestChecksum,
+  BACKUP_SCOPE_TABLES,
+  encryptBackupPayload,
+  parseProtectionKey,
+} from '@core/local-runtime/policy/protected-backup.policy';
 import { asPinoLogger, createTestPinoLogger } from '../../../test/utils/test-pino-logger';
 
 /**
@@ -16,6 +21,7 @@ import { asPinoLogger, createTestPinoLogger } from '../../../test/utils/test-pin
  * 本地包已清理拒绝、保护副本生成与绑定、预检不写业务表。
  */
 describe('backup restore precheck service', () => {
+  const keyHex = '01'.repeat(32);
   const now = new Date('2026-11-21T00:00:00.000Z');
   let packageRoot: string;
 
@@ -30,7 +36,11 @@ describe('backup restore precheck service', () => {
   function writePackage(options: { corrupt?: boolean } = {}): { path: string } {
     const dir = nodePath.join(packageRoot, 'pkg');
     mkdirSync(dir, { recursive: true });
-    const payload = Buffer.from('PROTECTED-PAYLOAD');
+    const {
+      data: payload,
+      iv,
+      authTag,
+    } = encryptBackupPayload(parseProtectionKey(keyHex), Buffer.from('{}'));
     writeFileSync(nodePath.join(dir, 'payload.enc'), payload);
     const digest = options.corrupt
       ? 'b'.repeat(64)
@@ -46,12 +56,12 @@ describe('backup restore precheck service', () => {
       encryption: {
         algorithm: 'AES-256-GCM',
         key_id: 'key-1',
-        iv: 'a'.repeat(24),
-        auth_tag: 'b'.repeat(32),
+        iv,
+        auth_tag: authTag,
       },
       scope: BACKUP_SCOPE_TABLES.map((table) => ({
         table,
-        rowCount: 1,
+        rowCount: 0,
         lastUpdatedAt: '2026-11-21T00:00:00.000Z',
       })),
       files: [
@@ -68,7 +78,7 @@ describe('backup restore precheck service', () => {
     return { path: dir };
   }
 
-  function buildService() {
+  function buildService(configuredKey = keyHex) {
     const inserted: Record<string, unknown>[] = [];
     const restoreRunRepository = {
       insert: jest.fn().mockImplementation((row: Record<string, unknown>) => {
@@ -79,6 +89,7 @@ describe('backup restore precheck service', () => {
     const service = new BackupRestorePrecheckService(
       restoreRunRepository as never,
       asPinoLogger(createTestPinoLogger()),
+      { keyHex: configuredKey, keyId: 'key-1' },
     );
 
     return { service, inserted };
@@ -90,7 +101,7 @@ describe('backup restore precheck service', () => {
     installationId: 'inst-1',
     localReference: null,
     localStatus: 'PENDING',
-    manifestChecksum: 'c'.repeat(64),
+    manifestChecksum: null,
     ...overrides,
   });
 
@@ -253,6 +264,38 @@ describe('backup restore precheck service', () => {
       'LOCAL_PACKAGE_MISSING',
     );
   });
+
+  it.each(['wrong key', 'changed manifest'] as const)(
+    '拒绝 %s 且不创建保护副本',
+    async (problem) => {
+      const pkg = writePackage();
+      const validSha = backupManifestChecksum('registered manifest');
+      const { service } = buildService(problem === 'wrong key' ? '02'.repeat(32) : keyHex);
+      const createProtectionCopy = jest.fn(protection);
+      const result = await service.execute({
+        asset: asset({
+          localReference: pkg.path,
+          manifestChecksum: problem === 'changed manifest' ? validSha : null,
+        }),
+        currentInstallationId: 'inst-1',
+        allowedOrganizationId: 4,
+        startedByAccountId: 7,
+        createProtectionCopy,
+        now,
+      });
+      expect(result.outcome).toBe('FAILED');
+      expect(result.snapshot.findings).toEqual([
+        {
+          code: 'MANIFEST_INVALID',
+          message:
+            problem === 'wrong key'
+              ? 'LOCAL_RESTORE_PACKAGE_AUTHENTICATION_FAILED'
+              : 'LOCAL_PACKAGE_MANIFEST_UNPARSABLE',
+        },
+      ]);
+      expect(createProtectionCopy).not.toHaveBeenCalled();
+    },
+  );
 
   it('保护副本生成失败时如实记录发现项并判失败', async () => {
     const pkg = writePackage();

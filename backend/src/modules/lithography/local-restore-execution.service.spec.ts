@@ -134,6 +134,7 @@ function buildService(options: {
   fixtureRoot?: string;
   sourcePayload?: Record<string, unknown>;
   protectionPayload?: Record<string, unknown>;
+  executionProtectionPayload?: Record<string, unknown>;
   protectionOriginal?: SourceOriginal;
   sourceOriginal?: SourceOriginal;
   organizationId?: number;
@@ -174,17 +175,26 @@ function buildService(options: {
           organizationId: options.latestRun?.organizationId ?? organizationId,
           original: options.sourceOriginal,
         });
-  if (options.protectionPackageReady === true) {
-    // 保护副本可读 ⇒ 按保护副本回滚能成功
+  {
+    // 已捕获的执行前副本必须可读；写入/核验的失败替身另行控制。
     if (options.protectionPayload !== undefined) {
       buildPackage(root, options.protectionPayload, 'protection', {
         organizationId,
         original: options.protectionOriginal,
       });
     } else {
-      buildPackage(root, { maintenance_report: [{ id: 1 }] }, 'protection');
+      buildPackage(root, { maintenance_report: [{ id: 1 }] }, 'protection', {
+        organizationId: options.latestRun?.organizationId ?? organizationId,
+      });
     }
   }
+
+  const executionProtectionDir =
+    options.executionProtectionPayload === undefined
+      ? join(root, 'protection')
+      : buildPackage(root, options.executionProtectionPayload, 'execution-protection', {
+          organizationId,
+        });
 
   const baseRun: RunRow = {
     restoreId: 'restore-1',
@@ -269,8 +279,11 @@ function buildService(options: {
         where.backupId === 'backup-source'
           ? { backupId: 'backup-source', localReference: packageDir, localStatus: 'PENDING' }
           : {
-              backupId: 'backup-protection',
-              localReference: join(root, 'protection'),
+              backupId: where.backupId,
+              localReference:
+                where.backupId === 'backup-execution-protection'
+                  ? executionProtectionDir
+                  : join(root, 'protection'),
               localStatus: options.protectionStatus ?? 'PENDING',
             },
       ),
@@ -328,6 +341,7 @@ function buildService(options: {
     { appendRestoreEvent } as never,
     { get: jest.fn(() => writer) } as never,
     asPinoLogger(createTestPinoLogger()),
+    { create: jest.fn().mockResolvedValue({ backupId: 'backup-execution-protection' }) } as never,
     { keyHex: KEY_HEX, keyId: 'kid-1' },
     options.cleanupService as never,
   );
@@ -347,6 +361,50 @@ function buildService(options: {
 }
 
 describe('恢复执行编排（S5-2／S5-3）', () => {
+  it('回滚使用冻结后捕获的副本，保留预检后新写入的记录', async () => {
+    const write = jest
+      .fn()
+      .mockResolvedValueOnce({ status: 'WRITTEN', written: 1, counts: {}, reason: null })
+      .mockResolvedValueOnce({ status: 'WRITTEN', written: 2, counts: {}, reason: null });
+    const restoreOriginals = jest
+      .fn()
+      .mockResolvedValueOnce({ restored: 0, failed: 1, reason: '模拟来源包写回后失败' })
+      .mockResolvedValueOnce({ restored: 0, failed: 0, reason: null });
+    const { service, hold, release, restoreRunRepository } = buildService({
+      protectionPayload: { maintenance_report: [{ id: 1 }] },
+      executionProtectionPayload: { maintenance_report: [{ id: 1 }, { id: 2 }] },
+      writer: {
+        supportedTables: ['maintenance_report'],
+        write,
+        restoreOriginals,
+        count: jest.fn(({ table }: { table: string }) =>
+          Promise.resolve(table === 'maintenance_report' ? 2 : 0),
+        ),
+      },
+    });
+
+    const result = await service.execute({
+      restoreId: 'restore-1',
+      actorAccountId: 900101,
+      actorAdminLevel: 1,
+    });
+
+    expect(result).toMatchObject({ status: 'FAILED', holdRetained: false });
+    expect(write).toHaveBeenCalledTimes(2);
+    expect(write.mock.calls[1]?.[0]).toMatchObject({
+      tables: expect.arrayContaining([
+        { table: 'maintenance_report', rows: [{ id: 1 }, { id: 2 }] },
+      ]),
+    });
+    expect(hold.mock.invocationCallOrder[0]).toBeLessThan(
+      restoreRunRepository.update.mock.invocationCallOrder[0],
+    );
+    expect(restoreRunRepository.update.mock.invocationCallOrder[0]).toBeLessThan(
+      write.mock.invocationCallOrder[0],
+    );
+    expect(release).toHaveBeenCalledTimes(1);
+  });
+
   it('成功路径：先冻结 → 恢复 → 核验 → 终态发布 → 解除冻结，终态 SUCCEEDED', async () => {
     const { service, hold, release, runUpdate, appendRestoreEvent } = buildService({});
 

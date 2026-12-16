@@ -85,6 +85,7 @@ describe('local backup cleanup service', () => {
 
   /** 手动运行事实（授权来源按「本次手动备份」定位） */
   type ManualRunFact = {
+    status?: string;
     id: number;
     organizationId: number;
     installationId: string;
@@ -98,6 +99,9 @@ describe('local backup cleanup service', () => {
     manualRuns: ManualRunFact[] = [],
     options: {
       withoutRunRepository?: boolean;
+      restoreRuns?: Array<Record<string, unknown>>;
+      holds?: Array<Record<string, unknown>>;
+
       /** 事务运行器替身：提供即走事务化路径（预检与删除同事务） */
       transactionRunner?: { run: (cb: (tx: unknown) => Promise<unknown>) => Promise<unknown> };
       /** 事务内仓储集合：提供即覆盖受保护的 resolveTransactionRepositories */
@@ -111,6 +115,20 @@ describe('local backup cleanup service', () => {
     const runUpdates: { id: number; patch: Record<string, unknown> }[] = [];
 
     const backupAssetRepository = {
+      manager:
+        options.restoreRuns === undefined
+          ? undefined
+          : {
+              getRepository: (entity: { name: string }) => ({
+                find: () =>
+                  Promise.resolve(
+                    entity.name === 'BackupRestoreRunEntity'
+                      ? options.restoreRuns
+                      : (options.holds ?? []),
+                  ),
+              }),
+            },
+
       find: jest
         .fn()
         .mockImplementation(
@@ -138,6 +156,17 @@ describe('local backup cleanup service', () => {
     };
 
     const backupRunRepository = {
+      findOne: jest
+        .fn()
+        .mockImplementation((input: { where: Record<string, unknown> }) =>
+          Promise.resolve(
+            manualRuns.find((row) =>
+              Object.entries(input.where).every(
+                ([key, value]) => row[key as keyof ManualRunFact] === value,
+              ),
+            ) ?? null,
+          ),
+        ),
       find: jest.fn().mockImplementation((input: { where: Record<string, unknown> }) => {
         const where = input.where ?? {};
         const matched = manualRuns.filter((row) =>
@@ -571,72 +600,102 @@ describe('local backup cleanup service', () => {
     expect(await exists(fresh)).toBe(true);
   });
 
-  it('手动清理的授权来源只认「本次手动备份」的完整回执，不接受客户端传入', async () => {
+  it('only the requested succeeded run may authorize cleanup; never selects a newer receipt', async () => {
+    const later = await createPackage('4/manual-later', ['later.txt']);
+    const target = await createPackage('4/manual-eligible', ['eligible.txt']);
     const { service } = buildService(
       [
-        asset({ backupId: 'backup-1', runId: 10, cloudStatus: 'PENDING', cloudReceipt: null }),
-        asset({ backupId: 'backup-2', runId: 11, cloudReceipt: '{"received":true}' }),
-      ],
-      LocalBackupCleanupService,
-      [
-        {
-          id: 11,
-          organizationId: 4,
-          installationId: 'inst-1',
-          triggerType: 'MANUAL',
-          manualUploadStatus: 'SUCCEEDED',
-        },
-      ],
-    );
-
-    const found = await service.findManualRunCloudReceipt({
-      organizationId: 4,
-      installationId: 'inst-1',
-    });
-
-    expect(found?.backupId).toBe('backup-2');
-  });
-
-  it('本次手动备份未取得完整回执时授权来源为空：不回落用旧包回执', async () => {
-    const { service } = buildService(
-      [
-        asset({ backupId: 'backup-old', runId: 9, cloudReceipt: '{"received":true}' }),
         asset({
-          backupId: 'backup-latest',
+          backupId: 'eligible',
           runId: 10,
-          cloudStatus: 'PENDING',
-          cloudReceipt: null,
+          localReference: target,
+          cloudReceipt: '{"received":true}',
+        }),
+        asset({
+          backupId: 'later',
+          runId: 11,
+          localReference: later,
+          cloudReceipt: '{"received":true}',
         }),
       ],
       LocalBackupCleanupService,
+      [10, 11].map((id) => ({
+        id,
+        organizationId: 4,
+        installationId: 'inst-1',
+        triggerType: 'MANUAL',
+        status: 'SUCCEEDED',
+        manualUploadStatus: 'SUCCEEDED',
+      })),
+    );
+    const input = { organizationId: 4, installationId: 'inst-1' };
+    expect(await service.cleanupManualPackagesForRun(input)).toMatchObject({
+      available: false,
+      cleaned: 0,
+    });
+    expect(await service.cleanupManualPackagesForRun({ ...input, runId: 8 })).toMatchObject({
+      available: false,
+      cleaned: 0,
+    });
+    expect(await service.cleanupManualPackagesForRun({ ...input, runId: 10 })).toMatchObject({
+      available: true,
+      cleaned: 1,
+    });
+    expect(await exists(target)).toBe(false);
+    expect(await exists(later)).toBe(true);
+  });
+
+  it('protects the source and snapshot copy of pending checks in either cleanup mode', async () => {
+    const source = await createPackage('4/source', ['old.txt']);
+    const protection = await createPackage('4/protection', ['before.txt']);
+    const receipt = await createPackage('4/new', ['new.txt']);
+    const old = new Date('2020-01-01T00:00:00Z');
+    const { service } = buildService(
+      [
+        asset({ backupId: 'source', runId: 7, localReference: source, createdAt: old }),
+        asset({ backupId: 'protection', runId: 8, localReference: protection, createdAt: old }),
+        asset({ backupId: 'receipt', runId: 9, localReference: receipt, createdAt: base }),
+      ],
+      LocalBackupCleanupService,
       [
         {
-          id: 10,
+          id: 9,
           organizationId: 4,
           installationId: 'inst-1',
           triggerType: 'MANUAL',
-          manualUploadStatus: 'PENDING',
+          status: 'SUCCEEDED',
+          manualUploadStatus: 'SUCCEEDED',
         },
       ],
+      {
+        restoreRuns: [
+          {
+            restoreId: 'task',
+            backupId: 'source',
+            status: 'PENDING',
+            checkStatus: 'PASSED',
+            protectionBackupId: null,
+            checkSnapshot: JSON.stringify({ protection: { backupId: 'protection' } }),
+          },
+        ],
+      },
     );
-
-    const found = await service.findManualRunCloudReceipt({
-      organizationId: 4,
-      installationId: 'inst-1',
+    const input = { organizationId: 4, installationId: 'inst-1' };
+    const retained = ['source', 'protection'].map((backupId) => ({
+      backupId,
+      outcome: 'RETAINED',
+      reason: 'LOCAL_RESTORE_REQUIRES_PACKAGE',
+    }));
+    expect((await service.cleanupExpiredPackages({ ...input, now: base })).items).toEqual(
+      expect.arrayContaining(retained),
+    );
+    expect(await service.cleanupManualPackagesForRun({ ...input, runId: 9 })).toMatchObject({
+      cleaned: 1,
+      items: expect.arrayContaining(retained),
     });
-
-    expect(found).toBeNull();
-  });
-
-  it('没有手动运行时授权来源为空', async () => {
-    const { service } = buildService([asset({ cloudReceipt: '{"received":true}' })]);
-
-    const found = await service.findManualRunCloudReceipt({
-      organizationId: 4,
-      installationId: 'inst-1',
-    });
-
-    expect(found).toBeNull();
+    expect(await exists(source)).toBe(true);
+    expect(await exists(protection)).toBe(true);
+    expect(await exists(receipt)).toBe(false);
   });
 
   it('30 天保留窗口边界：恰好到期即清理，早 1ms 不清理（到期判定用 <=now）', async () => {
