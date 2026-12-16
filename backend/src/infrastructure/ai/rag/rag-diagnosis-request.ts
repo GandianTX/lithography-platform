@@ -27,7 +27,13 @@ export type RagDiagnosisFaultKey = (typeof RAG_DIAGNOSIS_FAULT_KEYS)[number];
 
 export type RagDiagnosisWireFault = Readonly<Record<RagDiagnosisFaultKey, string | null>>;
 
+import {
+  isAnimationContext,
+  type AnimationContext,
+} from '@src/core/ai/ai-conversation-animation.policy';
+
 export type RagDiagnosisRequestEnvelope = Readonly<{
+  animationContext?: AnimationContext;
   schemaVersion: typeof RAG_DIAGNOSIS_SCHEMA_VERSION;
   requestId: string;
   sceneId: typeof RAG_DIAGNOSIS_SCENE_ID;
@@ -62,6 +68,7 @@ const ROOT_INPUT_KEYS: ReadonlySet<string> = new Set([
   'question',
   'history',
   'context',
+  'animationContext',
 ]);
 const CONTEXT_KEYS: ReadonlySet<string> = new Set(['mode', 'equipmentModelCode', 'stage', 'fault']);
 const HISTORY_ITEM_KEYS: ReadonlySet<string> = new Set(['role', 'text']);
@@ -207,6 +214,9 @@ export function buildRagDiagnosisRequest(input: RagDiagnosisInput): RagDiagnosis
     return INVALID_INPUT;
   }
 
+  if (input.animationContext !== undefined && !isAnimationContext(input.animationContext))
+    return INVALID_INPUT;
+
   const envelope: RagDiagnosisRequestEnvelope = {
     schemaVersion: RAG_DIAGNOSIS_SCHEMA_VERSION,
     requestId,
@@ -214,6 +224,7 @@ export function buildRagDiagnosisRequest(input: RagDiagnosisInput): RagDiagnosis
     question,
     history,
     context,
+    ...(input.animationContext ? { animationContext: input.animationContext } : {}),
   };
 
   const body = JSON.stringify(envelope);

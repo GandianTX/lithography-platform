@@ -10,6 +10,10 @@ import { Inject, Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import type Redis from 'ioredis';
 
+import {
+  parseAiAnimation,
+  type AiConversationAnimation,
+} from '@src/core/ai/ai-conversation-animation.policy';
 import type { AiConversationVisualization } from '@src/core/ai/ai-conversation-reply.policy';
 import { REDIS_CLIENT } from '@src/infrastructure/redis/redis.module';
 
@@ -23,12 +27,21 @@ export interface AiConversationVisualizationStoreKey {
   readonly contentVersion: number;
 }
 
+export type AiConversationAnimationStoreKey = AiConversationVisualizationStoreKey & {
+  readonly answerMessageId: number;
+};
+
 export interface AiConversationVisualizationStore {
   save(
     key: AiConversationVisualizationStoreKey,
     visualization: AiConversationVisualization,
   ): Promise<boolean>;
   load(key: AiConversationVisualizationStoreKey): Promise<AiConversationVisualization | null>;
+  saveAnimation?(
+    key: AiConversationAnimationStoreKey,
+    animation: AiConversationAnimation,
+  ): Promise<boolean>;
+  loadAnimation?(key: AiConversationAnimationStoreKey): Promise<AiConversationAnimation | null>;
 }
 
 @Injectable()
@@ -82,6 +95,36 @@ export class RedisAiConversationVisualizationStore implements AiConversationVisu
         { ...key, error: sanitize(error) },
         'AI 对话图形读取失败（已降级，正文照常返回）',
       );
+      return null;
+    }
+  }
+
+  async saveAnimation(
+    key: AiConversationAnimationStoreKey,
+    animation: AiConversationAnimation,
+  ): Promise<boolean> {
+    try {
+      await this.redis.set(
+        this.buildKey(key) + ':animation:' + key.answerMessageId,
+        JSON.stringify(animation),
+        'EX',
+        this.ttlSeconds,
+      );
+      return true;
+    } catch {
+      this.logger.warn(key, 'AI 对话动画临时保存失败，正文照常');
+      return false;
+    }
+  }
+
+  async loadAnimation(
+    key: AiConversationAnimationStoreKey,
+  ): Promise<AiConversationAnimation | null> {
+    try {
+      const raw = await this.redis.get(this.buildKey(key) + ':animation:' + key.answerMessageId);
+      return raw ? parseAiAnimation(JSON.parse(raw) as unknown, undefined, true) : null;
+    } catch {
+      this.logger.warn(key, 'AI 对话动画临时读取失败，正文照常');
       return null;
     }
   }

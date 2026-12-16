@@ -46,6 +46,7 @@ export class RagAiConversationModelInvoker implements AiConversationModelInvoker
 
     return {
       text: result.text,
+      ...(result.animation ? { animation: result.animation } : {}),
       visualization: toConversationVisualization(result.visualization),
       // 公共契约：图形缺失或非法降级时为 null，正文仍可用
       visualizationDegraded: result.visualization === null,
@@ -68,6 +69,7 @@ export class RagAiConversationModelInvoker implements AiConversationModelInvoker
 export function toRagDiagnosisInput(input: AiConversationModelInvokeInput): RagDiagnosisInput {
   return {
     requestId: input.request.requestId,
+    ...(input.request.animationContext ? { animationContext: input.request.animationContext } : {}),
     question: input.request.question,
     history: input.request.history.map((item) => ({ role: item.role, text: item.content })),
     context: {

@@ -217,6 +217,20 @@ export class AiConversationReplyWorkflowHandler implements AiWorkflowHandler {
         if (!won) {
           throw new AnalysisRaceLostError();
         }
+
+        // Publish before the DB success commits. The answer identity makes a rollback's TTL key
+        // unobservable, even if a later attempt reuses the same conversation content version.
+        if (invocation.animation) {
+          await this.visualizationStore.saveAnimation?.(
+            {
+              conversationId: payload.conversationId,
+              questionUuid: payload.questionUuid,
+              contentVersion: answerContentVersion,
+              answerMessageId: answer.id,
+            },
+            invocation.animation,
+          );
+        }
         return {
           answerMessageId: answer.id,
           messageSeq: answer.messageSeq,

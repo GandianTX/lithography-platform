@@ -147,7 +147,13 @@ export type RagDiagnosisContext = Readonly<{
  * - 不承担业务幂等、执行代次或 traceId 职责（05 代次由业务层单独维护）；
  * - question 由客户端去首尾空白后校验，不做截断。
  */
+import type {
+  AnimationContext,
+  AiConversationAnimation,
+} from '@src/core/ai/ai-conversation-animation.policy';
+
 export type RagDiagnosisInput = Readonly<{
+  animationContext?: AnimationContext;
   requestId: string;
   question: string;
   history: readonly RagDiagnosisHistoryItem[];
@@ -168,6 +174,7 @@ export type RagDiagnosisVisualization = Readonly<{
 
 export type RagDiagnosisSuccess = Readonly<{
   ok: true;
+  animation?: AiConversationAnimation;
   requestId: string;
   text: string;
   /** 图形缺失或非法降级时为 null；正文仍可用 */

@@ -107,6 +107,16 @@ export class GetAiQuestionStatusUsecase {
           })
         : null;
 
+    const animation =
+      analysis.status === AiMessageAnalysisStatus.SUCCEEDED && analysis.answerMessageId !== null
+        ? ((await this.visualizationStore.loadAnimation?.({
+            conversationId: params.conversationId,
+            questionUuid,
+            contentVersion: analysis.contentVersion,
+            answerMessageId: analysis.answerMessageId,
+          })) ?? null)
+        : null;
+
     return {
       conversationId: params.conversationId,
       questionUuid,
@@ -117,6 +127,7 @@ export class GetAiQuestionStatusUsecase {
       questionText: question?.contentText ?? '',
       answer: answer ? this.toMessageResult(answer) : null,
       visualization,
+      ...(animation ? { animation } : {}),
     };
   }
 

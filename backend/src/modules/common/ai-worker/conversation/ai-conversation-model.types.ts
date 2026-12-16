@@ -25,6 +25,7 @@ export interface AiConversationModelInvokeInput {
 
 export interface AiConversationModelInvokeResult {
   readonly text: string;
+  readonly animation?: import('@src/core/ai/ai-conversation-animation.policy').AiConversationAnimation;
   readonly visualization: AiConversationVisualization | null;
   readonly visualizationDegraded: boolean;
   readonly provider: string;

@@ -94,6 +94,37 @@ export class RepairRequestMaintenanceQueryService {
     }));
   }
 
+  /** Minimal source for an already-authorized engineer conversation. Do not load private free text. */
+  async findInitialFaultTechnicalFacts(
+    requestId: number,
+    transactionContext: PersistenceTransactionContext,
+  ) {
+    const repository = getTypeOrmEntityManager(transactionContext).getRepository(
+      RepairRequestFaultPanelEntity,
+    );
+    const row = await repository.findOne({
+      where: { requestId, panelType: 'INITIAL' },
+      select: {
+        mainError: true,
+        unitError: true,
+        source: true,
+        errorType: true,
+        gpibStatus: true,
+        faultStatus: true,
+      },
+    });
+    return row
+      ? {
+          mainError: row.mainError,
+          unitError: row.unitError,
+          source: row.source,
+          errorType: row.errorType,
+          gpibStatus: row.gpibStatus,
+          status: row.faultStatus,
+        }
+      : null;
+  }
+
   async listFaultPanels(
     requestId: number,
     transactionContext?: PersistenceTransactionContext,

@@ -1,10 +1,13 @@
 // src/usecases/ai-conversation/dispatch-ai-question.usecase.ts
 
-import { Inject, Injectable, Logger } from '@nestjs/common';
+import { IdentityTypeEnum } from '@app-types/models/account.types';
+import { RepairRequestMaintenanceQueryService } from '@src/modules/lithography/queries/repair-request-maintenance.query.service';
+import { Optional, Inject, Injectable, Logger } from '@nestjs/common';
 
 import type { UsecaseSession } from '@app-types/auth/session.types';
 import type { PersistenceTransactionContext } from '@app-types/common/transaction.types';
 import { AiConversationDispatchStatus } from '@app-types/models/ai-conversation.types';
+import { enabledEngineerAnimationContext } from '@src/core/ai/ai-conversation-animation.policy';
 import { buildAiConversationRequest } from '@src/core/ai/ai-conversation-request.policy';
 import { AI_CONVERSATION_ERROR, DomainError } from '@src/core/common/errors/domain-error';
 import { AiConversationService } from '@src/modules/lithography/ai-conversation.service';
@@ -57,6 +60,7 @@ export class DispatchAiQuestionUsecase {
     private readonly workflowAdmission: AiWorkflowAdmissionPort,
     @Inject(AI_CONVERSATION_DISPATCH_OPTIONS)
     private readonly dispatchOptions: AiConversationDispatchOptions,
+    @Optional() private readonly maintenanceQuery?: RepairRequestMaintenanceQueryService,
   ) {}
 
   /**
@@ -89,7 +93,23 @@ export class DispatchAiQuestionUsecase {
       this.aiConversationQueryService.findEquipmentModelCodeByRequestId(conversation.requestId),
     ]);
 
+    const engineer =
+      input.session.activeRole === IdentityTypeEnum.ENGINEER &&
+      input.session.roles.includes(IdentityTypeEnum.ENGINEER);
+    const animationContext = enabledEngineerAnimationContext(
+      engineer,
+      process.env.AI_CONVERSATION_ANIMATION_PILOT_ENABLED,
+    );
+    const fault =
+      engineer && conversation.requestId !== null
+        ? await this.maintenanceQuery?.findInitialFaultTechnicalFacts(
+            conversation.requestId,
+            transactionContext,
+          )
+        : null;
     const requestPayload = buildAiConversationRequest({
+      ...(animationContext ? { animationContext } : {}),
+      fault,
       questionUuid: input.questionUuid,
       question: input.questionText,
       history,

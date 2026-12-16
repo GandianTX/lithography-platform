@@ -44,7 +44,15 @@ export type AiConversationVisualization = {
   }>;
 };
 
+import {
+  animationSafeVisualization,
+  parseAiAnimation,
+  type AnimationContext,
+  type AiConversationAnimation,
+} from '@src/core/ai/ai-conversation-animation.policy';
+
 export type AiConversationReplyParseResult = {
+  readonly animation?: AiConversationAnimation;
   readonly text: string;
   readonly visualization: AiConversationVisualization | null;
   /** 图形缺失或非法而正文保留时为 true（用于诊断与前端提示） */
@@ -85,6 +93,7 @@ export class AiConversationReplyError extends Error {
 export function parseAiConversationReply(
   rawOutputText: string,
   expectedRequestId: string,
+  animationContext?: AnimationContext,
 ): AiConversationReplyParseResult {
   const parsed = parseJsonObject(rawOutputText);
   if (parsed === null) {
@@ -113,9 +122,21 @@ export function parseAiConversationReply(
   }
 
   const visualization = normalizeVisualization(content.visualization);
+  const animation = parseAiAnimation(
+    content.animation,
+    animationContext,
+    false,
+    visualization.visualization?.stage,
+  );
   return {
     text,
-    visualization: visualization.visualization,
+    ...(animation ? { animation } : {}),
+    visualization: animationSafeVisualization(
+      visualization.visualization,
+      animationContext,
+      content.animation,
+      animation,
+    ),
     visualizationDegraded: visualization.degraded,
   };
 }

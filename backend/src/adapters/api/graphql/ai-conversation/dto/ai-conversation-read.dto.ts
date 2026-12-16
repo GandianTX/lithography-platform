@@ -179,6 +179,9 @@ export class AiQuestionStatusDTO {
     description: '短时图形（仅成功轮且临时通道仍有效时返回；过期/缺失为 null，正文照常）',
   })
   visualization?: unknown;
+
+  @Field(() => GraphQLJSON, { nullable: true, description: '本轮通过证据校验的短时诊断动画' })
+  animation?: unknown;
 }
 
 @ObjectType('CreateAiConversationPayload')

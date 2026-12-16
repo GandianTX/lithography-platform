@@ -55,4 +55,5 @@ export interface AiQuestionStatusResult {
   readonly answer: AiConversationMessageResult | null;
   /** 短时图形快照（仅成功轮且通道仍有效；过期/缺失为 null） */
   readonly visualization: unknown;
+  readonly animation?: import('@src/core/ai/ai-conversation-animation.policy').AiConversationAnimation;
 }

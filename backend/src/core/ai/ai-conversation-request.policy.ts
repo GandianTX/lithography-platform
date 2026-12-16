@@ -66,7 +66,10 @@ export type AiConversationRequestContext = {
   readonly fault: AiConversationFaultFacts | null;
 };
 
+import type { AnimationContext } from '@src/core/ai/ai-conversation-animation.policy';
+
 export type AiConversationRequestEnvelope = {
+  readonly animationContext?: AnimationContext;
   readonly schemaVersion: typeof AI_CONVERSATION_SCHEMA_VERSION;
   readonly requestId: string;
   readonly sceneId: typeof AI_CONVERSATION_SCENE_ID;
@@ -76,6 +79,7 @@ export type AiConversationRequestEnvelope = {
 };
 
 export type BuildAiConversationRequestInput = {
+  readonly animationContext?: AnimationContext;
   readonly questionUuid: string;
   readonly question: string;
   /** 会话内历史，按 message_seq 升序（实现方负责只取本轮之前） */
@@ -158,6 +162,7 @@ export function buildAiConversationRequest(
       stage,
       fault: normalizeFaultFacts(input.fault),
     },
+    ...(input.animationContext ? { animationContext: input.animationContext } : {}),
   };
 }
 

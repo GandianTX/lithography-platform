@@ -74,7 +74,7 @@ describe('AiConversationReplyWorkflowHandler', () => {
 
   let aiConversationService: Record<string, jest.Mock>;
   let modelInvoker: { invoke: jest.Mock };
-  let visualizationStore: { save: jest.Mock; load: jest.Mock };
+  let visualizationStore: { save: jest.Mock; load: jest.Mock; saveAnimation: jest.Mock };
   let transactionRunner: TransactionRunner;
   let executionLookup: {
     findActiveExecutionByBizTarget: jest.Mock;
@@ -96,7 +96,11 @@ describe('AiConversationReplyWorkflowHandler', () => {
       markAnalysisFailed: jest.fn().mockResolvedValue(true),
     };
     modelInvoker = { invoke: jest.fn().mockResolvedValue({ ...INVOCATION_OK }) };
-    visualizationStore = { save: jest.fn().mockResolvedValue(true), load: jest.fn() };
+    visualizationStore = {
+      save: jest.fn().mockResolvedValue(true),
+      load: jest.fn(),
+      saveAnimation: jest.fn().mockResolvedValue(true),
+    };
     transactionRunner = {
       run: jest.fn(async (work: (context: PersistenceTransactionContext) => Promise<unknown>) =>
         work(transactionContext),
@@ -196,6 +200,40 @@ describe('AiConversationReplyWorkflowHandler', () => {
         parts: [{ partId: 'reticle_arm', display: 'HIGHLIGHT' }],
       },
     );
+  });
+
+  it('stores animation-only result under the exact answer before the success commit', async () => {
+    const events: string[] = [];
+    const animation = {
+      version: 1,
+      stage: null,
+      kind: 'PART_LOOKUP',
+      partId: 'wafer_stage',
+      isFault: null,
+      steps: [],
+    };
+    aiConversationService.findAnalysisByQuestion.mockResolvedValue(analysis());
+    aiConversationService.insertAnswerMessage.mockResolvedValue({ id: 42 });
+    modelInvoker.invoke.mockResolvedValue({ ...INVOCATION_OK, visualization: null, animation });
+    jest.mocked(transactionRunner.run).mockImplementation(async (work) => {
+      const result = await work(transactionContext);
+      events.push('commit');
+      return result;
+    });
+    visualizationStore.saveAnimation.mockImplementation(async () => {
+      events.push('animation');
+      return true;
+    });
+
+    await run();
+
+    expect(visualizationStore.saveAnimation).toHaveBeenCalledWith(
+      { conversationId: 7, questionUuid: QUESTION_UUID, contentVersion: 3, answerMessageId: 42 },
+      animation,
+    );
+    expect(events).toContain('animation');
+    expect(events.indexOf('animation')).toBeLessThan(events.lastIndexOf('commit'));
+    expect(visualizationStore.save).not.toHaveBeenCalled();
   });
 
   it('重复回放：分析已成功时不调用模型，直接以既有事实结束', async () => {
