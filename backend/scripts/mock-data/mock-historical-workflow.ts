@@ -151,7 +151,7 @@ type Entry = {
   staged: HistoricalFile | null;
   submissionKey: string | null;
 };
-function enrollEntries(deps: HistoricalWorkflow): Entry[] {
+function enrollEntries(deps: Pick<HistoricalWorkflow, 'actors' | 'journal'>): Entry[] {
   if (
     !historicalActors.every(({ login }) => deps.actors.has(login)) ||
     deps.actors.size !== historicalActors.length
@@ -324,7 +324,12 @@ async function proveVisibility(
   return { detail, actor: actor.id };
 }
 
-export async function runHistoricalWorkflow(deps: HistoricalWorkflow) {
+type HistoricalPreflight = Pick<
+  HistoricalWorkflow,
+  'gate' | 'actors' | 'facts' | 'journal' | 'verifyStaged'
+>;
+
+function inspectHistoricalEntries(deps: HistoricalPreflight) {
   deps.gate();
   const entries = enrollEntries(deps);
   const initialFacts = deps.facts();
@@ -339,6 +344,23 @@ export async function runHistoricalWorkflow(deps: HistoricalWorkflow) {
       deps.verifyStaged(staged, scene.original, actor, bound?.id ?? null);
     }
   }
+  return { entries, initialFacts };
+}
+
+export function preflightHistoricalWorkflow(
+  deps: HistoricalPreflight,
+  suspectUploadedIds: (verifiedReportIds: readonly number[]) => readonly string[],
+) {
+  const { entries } = inspectHistoricalEntries(deps);
+  const known = new Set(entries.flatMap(({ staged }) => (staged ? [staged.fileId] : [])));
+  const savedIds = entries.flatMap(({ saved }) => (saved ? [saved.id] : []));
+  if (suspectUploadedIds(savedIds).some((id) => !known.has(id)))
+    throw new Error('存在未登记的维修报告原件；不可当作首次上传');
+  return { registered: savedIds.length, pending: entries.length - savedIds.length };
+}
+
+export async function runHistoricalWorkflow(deps: HistoricalWorkflow) {
+  const { entries, initialFacts } = inspectHistoricalEntries(deps);
   const sessions = new Map<string, HistoricalSession>();
   for (const person of historicalActors) {
     const { login } = person;

@@ -1,11 +1,13 @@
 import { execFileSync } from 'node:child_process';
-import { readFileSync, readdirSync } from 'node:fs';
+import { readFileSync, readdirSync, statSync, realpathSync, readlinkSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join, resolve } from 'node:path';
 
 import { createHistoricalApi } from './mock-historical-api';
 import {
+  historicalJournalPath,
   loadPrivate,
+  type HistoricalJournalTarget,
   positive,
   record,
   requirePrivate,
@@ -13,19 +15,23 @@ import {
 } from './mock-historical-journal';
 import {
   historicalActors,
+  historicalScenes,
   historicalSha256,
   type HistoricalOriginal,
 } from './mock-historical-scenes';
 import {
   assertHistoricalTarget,
   createHistoricalWriteGate,
-  HIST_DATABASE,
+  assertHistoricalDemoRuntime,
+  isHistoricalDemoApi,
+  parseHistoricalOptions,
   HIST_UUID,
   type HistoricalTarget,
   type ProbeSnapshot,
   type SocketSnapshot,
 } from './mock-historical-target';
 import {
+  preflightHistoricalWorkflow,
   runHistoricalWorkflow,
   type HistoricalActorFact,
   type HistoricalFact,
@@ -73,18 +79,7 @@ function expectedMigrations() {
 }
 
 function targetPlan(argv: readonly string[]) {
-  const db = argv[0]?.slice('--database='.length) ?? '';
-  const uuid = argv[1]?.slice('--uuid='.length).toLowerCase() ?? '';
-  if (
-    argv.length !== 3 ||
-    argv[0] !== '--database=' + db ||
-    !HIST_DATABASE.test(db) ||
-    !argv[1]?.startsWith('--uuid=') ||
-    !HIST_UUID.test(uuid) ||
-    argv[2] !== '--confirm=APPLY-MOCK-HISTORICAL-RECORDS'
-  ) {
-    throw new Error('只接受已授权专用库、实例 UUID 与显式写入确认；未连接任何服务');
-  }
+  const { database: db, serverUuid: uuid, demo } = parseHistoricalOptions(argv);
   requirePrivate(root, true);
   const directory = join(root, 'targets', db + '--' + uuid);
   requirePrivate(join(root, 'targets'), true);
@@ -100,6 +95,7 @@ function targetPlan(argv: readonly string[]) {
   )
     throw new Error('目标登记与本轮参数不符');
   const target: HistoricalTarget = {
+    ...(demo ? { mode: 'demo' as const } : {}),
     database: db,
     serverUuid: uuid,
     apiPort: positive(p.apiPort),
@@ -110,25 +106,62 @@ function targetPlan(argv: readonly string[]) {
     apiDbUser: p.apiDbUser,
   };
   assertHistoricalTarget(target);
-  requirePrivate(join(directory, 'originals'), true);
-  return { directory, target, cryptoSha256: p.cryptoSha256 };
+  const originals = demo?.originals ?? join(directory, 'originals');
+  const journalTarget: HistoricalJournalTarget = { database: db, serverUuid: uuid };
+  if (demo) {
+    if (
+      p.mode !== 'demo' ||
+      p.apiOrigin !== demo.apiOrigin ||
+      demo.apiOrigin !== 'http://' + loop + ':' + String(target.apiPort) ||
+      p.originals !== originals ||
+      p.journal !== demo.directory ||
+      typeof p.enrollmentId !== 'string'
+    )
+      throw new Error('演示目标必须明确登记，且与 API、原件及日志参数一致');
+    journalTarget.demo = { ...demo, enrollmentId: p.enrollmentId };
+    historicalJournalPath(root, journalTarget);
+  } else {
+    if (p.mode !== undefined) throw new Error('不可混用演示登记和隔离模式');
+    requirePrivate(originals, true);
+  }
+  return {
+    directory,
+    target,
+    originals,
+    journalTarget,
+    readOnly: demo?.readOnly ?? false,
+    cryptoSha256: p.cryptoSha256,
+  };
+}
+
+function storageIdentity(path: string) {
+  const stat = statSync(path, { bigint: true });
+  if (
+    !stat.isDirectory() ||
+    realpathSync(path) !== path ||
+    stat.uid !== BigInt(process.getuid?.() ?? -1) ||
+    (stat.mode & 0o022n) !== 0n
+  )
+    throw new Error('原件根必须是当前用户持有、不可被其他用户改写的真实目录');
+  return String(stat.dev) + ':' + String(stat.ino);
 }
 
 function socketInspector(plan: ReturnType<typeof targetPlan>) {
-  const { directory, target, cryptoSha256 } = plan;
+  const { target, originals, cryptoSha256 } = plan;
   const pid = String(target.apiPid);
   const proc = '/proc/' + pid;
-  const envDir = join(directory, 'originals');
+  const storage = target.mode === 'demo' ? storageIdentity(originals) : null;
   const who = new RegExp('(?:^|[,(])pid=' + pid + ',');
   return (): SocketSnapshot => {
     const argv = readFileSync(proc + '/cmdline', 'utf8').split('\0');
     const startEntry = readFileSync(proc + '/stat', 'utf8');
     const start = startEntry.slice(startEntry.lastIndexOf(')') + 2).split(' ')[19];
-    if (
-      start !== target.apiStart ||
-      !argv.some((arg) => arg === resolve(__dirname, '../../src/bootstraps/api/main.ts'))
-    )
-      throw new Error('API 不再是登记的本地进程');
+    const source = resolve(__dirname, '../../src/bootstraps/api/main.ts');
+    const entry =
+      target.mode === 'demo'
+        ? isHistoricalDemoApi(resolve(__dirname, '../..'), readlinkSync(proc + '/exe'), argv[1])
+        : argv.includes(source);
+    if (start !== target.apiStart || !entry) throw new Error('API 不再是登记的本地进程');
     const env = new Map(
       readFileSync(proc + '/environ', 'utf8')
         .split('\0')
@@ -137,6 +170,10 @@ function socketInspector(plan: ReturnType<typeof targetPlan>) {
           (line) => [line.slice(0, line.indexOf('=')), line.slice(line.indexOf('=') + 1)] as const,
         ),
     );
+    if (storage !== null) {
+      assertHistoricalDemoRuntime(env.get('NODE_ENV'));
+      if (storageIdentity(originals) !== storage) throw new Error('运行中原件目录更换');
+    }
     const key = env.get('FIELD_ENCRYPTION_KEY');
     const iv = env.get('FIELD_ENCRYPTION_IV');
     if (
@@ -154,7 +191,7 @@ function socketInspector(plan: ReturnType<typeof targetPlan>) {
       env.get('REDIS_HOST') !== loop ||
       env.get('REDIS_PORT') !== String(target.redisPort) ||
       env.get('DB_SYNCHRONIZE') !== 'false' ||
-      env.get('REFERENCE_DOCUMENT_STORAGE_DIR') !== envDir
+      env.get('REFERENCE_DOCUMENT_STORAGE_DIR') !== originals
     )
       throw new Error('API 生效启动配置与隔离登记不符');
     const listening = lines(run('/usr/bin/ss', ['-H', '-ltnp']));
@@ -225,6 +262,12 @@ function databaseProbes(plan: ReturnType<typeof targetPlan>) {
       })),
     };
   }
+  function demoProbeIdentity() {
+    const [[principal] = []] = query('SELECT CURRENT_USER()');
+    const user = principal?.split('@')[0];
+    if (!user || user === 'root' || user === target.apiDbUser)
+      throw new Error('演示库探针须独立于 API 账号，且不能为 root');
+  }
   function migrations() {
     const expected = expectedMigrations();
     const observed = query('SELECT timestamp,name FROM migrations ORDER BY timestamp');
@@ -257,6 +300,15 @@ function databaseProbes(plan: ReturnType<typeof targetPlan>) {
     }
     return result;
   }
+  function looksLikeScenario() {
+    if (target.mode !== 'demo') return '';
+    const prefixes = historicalScenes.map(({ key }) => {
+      if (!/^[A-Z0-9-]+$/.test(key)) throw new Error('场景键无效');
+      return "title LIKE '" + key + "%'";
+    });
+    // A matching title is only a collision signal, never an identity or adoption signal.
+    return ' OR ' + prefixes.join(' OR ');
+  }
   function facts(accounts: ReadonlyMap<string, HistoricalActorFact>): HistoricalFact[] {
     const ids = [...accounts.values()].map(({ id }) => String(positive(id))).join(',');
     const data = query(
@@ -267,7 +319,9 @@ function databaseProbes(plan: ReturnType<typeof targetPlan>) {
         ids +
         ') OR created_by_account_id IN (' +
         ids +
-        ')) ORDER BY id',
+        ')' +
+        looksLikeScenario() +
+        ') ORDER BY id',
     );
     return data.map(
       ([
@@ -297,12 +351,30 @@ function databaseProbes(plan: ReturnType<typeof targetPlan>) {
       }),
     );
   }
-  function uploadedIds(accounts: ReadonlyMap<string, HistoricalActorFact>) {
+  function uploadedIds(
+    accounts: ReadonlyMap<string, HistoricalActorFact>,
+    verifiedReportIds: readonly number[] = [],
+  ) {
     const accountIds = [...accounts.values()].map(({ id }) => String(positive(id))).join(',');
+    const verified = verifiedReportIds.map((id) => String(positive(id))).join(',');
+    // Exclude other work only if its real work-order/attachment relationship proves it.
+    // The same authoritative relation permits a user replacement on a verified report at preflight.
+    const knownBinding =
+      target.mode === 'demo'
+        ? " AND NOT (f.status='VALID' AND f.binding_status='BOUND' AND EXISTS (" +
+          'SELECT 1 FROM maintenance_report_attachment a JOIN maintenance_report r ON r.id=a.report_id ' +
+          'WHERE a.file_id=f.file_id AND a.uploaded_by_account_id=f.uploaded_by_account_id ' +
+          'AND f.business_id=CAST(r.id AS CHAR) AND r.owner_organization_id=f.owner_organization_id ' +
+          'AND r.maintenance_engineer_account_id=f.uploaded_by_account_id AND (' +
+          "(r.source_type='WORK_ORDER_SUMMARY' AND r.repair_request_id IS NOT NULL)" +
+          (verified ? " OR (r.source_type='HISTORICAL_CASE' AND r.id IN (" + verified + '))' : '') +
+          ')))'
+        : '';
     return query(
-      "SELECT file_id FROM stored_file WHERE business_type='MAINTENANCE_REPORT' AND uploaded_by_account_id IN (" +
+      "SELECT f.file_id FROM stored_file f WHERE f.business_type='MAINTENANCE_REPORT' AND f.uploaded_by_account_id IN (" +
         accountIds +
-        ')',
+        ')' +
+        knownBinding,
     ).map(([fileId]) => {
       if (!HIST_UUID.test(fileId)) throw new Error('独立探针读到无效原件标识');
       return fileId;
@@ -335,34 +407,58 @@ function databaseProbes(plan: ReturnType<typeof targetPlan>) {
     if (result.length !== 1 || JSON.stringify(result[0]) !== JSON.stringify(row))
       throw new Error('暂存原件回执与独立探针对不上');
   }
-  return { pool, migrations, actors, facts, uploadedIds, verifyStaged };
+  return { pool, migrations, actors, facts, uploadedIds, verifyStaged, demoProbeIdentity };
 }
 
 async function main() {
   const plan = targetPlan(process.argv.slice(2));
   const { directory, target } = plan;
   const db = databaseProbes(plan);
-  const gate = createHistoricalWriteGate(target, socketInspector(plan), db.pool);
-  gate();
+  const proveTarget = createHistoricalWriteGate(target, socketInspector(plan), db.pool);
+  proveTarget();
+  if (target.mode === 'demo') db.demoProbeIdentity();
   db.migrations();
   const actors = db.actors();
-  const passwords = record(JSON.parse(loadPrivate(join(directory, 'engineers.json'))) as unknown);
-  const login = createHistoricalApi(target.apiPort, gate);
-  const result = await withHistoricalJournal(root, target, (journal) =>
-    runHistoricalWorkflow({
-      actors,
-      facts: () => db.facts(actors),
-      uploadedIds: () => db.uploadedIds(actors),
-      gate,
-      journal,
-      verifyStaged: db.verifyStaged,
-      login(actor, expected) {
-        const secret = passwords[actor.login];
-        if (typeof secret !== 'string' || !secret.length)
-          throw new Error('缺少已授权测试工程师凭据');
-        return login(actor, expected, secret);
-      },
-    }),
+  const identity = JSON.stringify([...actors]);
+  const gate = () => {
+    proveTarget();
+    if (target.mode === 'demo') {
+      if (JSON.stringify([...db.actors()]) !== identity)
+        throw new Error('工程师、机型或公司身份变化');
+      proveTarget();
+    }
+  };
+  const result = await withHistoricalJournal(
+    root,
+    plan.journalTarget,
+    async (journal) => {
+      const reads = {
+        actors,
+        facts: () => db.facts(actors),
+        gate,
+        journal,
+        verifyStaged: db.verifyStaged,
+      };
+      if (target.mode === 'demo') {
+        const preview = preflightHistoricalWorkflow(reads, (ids) => db.uploadedIds(actors, ids));
+        if (plan.readOnly) return preview;
+      }
+      const passwords = record(
+        JSON.parse(loadPrivate(join(directory, 'engineers.json'))) as unknown,
+      );
+      const login = createHistoricalApi(target.apiPort, gate);
+      return runHistoricalWorkflow({
+        ...reads,
+        uploadedIds: () => db.uploadedIds(actors),
+        login(actor, expected) {
+          const secret = passwords[actor.login];
+          if (typeof secret !== 'string' || !secret.length)
+            throw new Error('缺少已授权 Mock 工程师凭据');
+          return login(actor, expected, secret);
+        },
+      });
+    },
+    plan.readOnly,
   );
   process.stdout.write(JSON.stringify(result, null, 2) + '\n');
 }
@@ -370,7 +466,7 @@ async function main() {
 if (require.main === module) {
   void main().catch(() => {
     process.stderr.write(
-      '历史补档已停止。不要重建预约、更换请求键或自动重跑；请在隔离环境只读核对状态。\n',
+      '历史补档已停止。不要重建预约、更换请求键或自动重跑；请只读核对登记目标、会话及日志状态。\n',
     );
     process.exitCode = 1;
   });
