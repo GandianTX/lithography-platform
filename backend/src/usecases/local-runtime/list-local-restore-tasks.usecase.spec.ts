@@ -92,6 +92,55 @@ describe('scoped restore task status', () => {
     expect(query).not.toHaveBeenCalled();
   });
 
+  it('counts the extra SQL row before filtering a legacy task, then reports the final page', async () => {
+    const newest = Array.from({ length: 49 }, (_, n) => ({ ...row, restoreId: `recent-${n}` }));
+    const legacy = { ...row, restoreId: 'legacy', accepted: 0 };
+    const old = {
+      ...row,
+      restoreId: 'old',
+      status: 'PENDING',
+      accepted: 0,
+      protectionBackupId: null,
+    };
+    const query = jest
+      .fn()
+      .mockResolvedValueOnce([...newest, legacy, old])
+      .mockResolvedValueOnce([old]);
+    const service = new LocalRestoreTasksQueryService({ query } as never);
+    const first = await service.list('local-installation', 4);
+    expect(first.items).toHaveLength(49);
+    expect(first.hasMore).toBe(true);
+    expect(first.items.some((task) => task.restoreId === 'old')).toBe(false);
+    expect(query).toHaveBeenNthCalledWith(1, expect.stringContaining('LIMIT ? OFFSET ?'), [
+      'local-installation',
+      4,
+      51,
+      0,
+    ]);
+    await expect(service.list('local-installation', 4, undefined, 50)).resolves.toMatchObject({
+      items: [{ restoreId: 'old', state: 'PRECHECKED' }],
+      hasMore: false,
+    });
+    expect(query).toHaveBeenNthCalledWith(2, expect.any(String), ['local-installation', 4, 51, 50]);
+  });
+
+  it('retains forward navigation even when all rows on the current page are unrenderable', async () => {
+    const query = jest
+      .fn()
+      .mockResolvedValue(Array.from({ length: 51 }, () => ({ ...row, accepted: 0 })));
+    const service = new LocalRestoreTasksQueryService({ query } as never);
+    await expect(service.list('local-installation', 4)).resolves.toEqual({
+      items: [],
+      hasMore: true,
+    });
+  });
+
+  it('does not advertise another page when exactly fifty SQL rows exist', async () => {
+    const query = jest.fn().mockResolvedValue(Array.from({ length: 50 }, () => row));
+    const service = new LocalRestoreTasksQueryService({ query } as never);
+    await expect(service.list('local-installation', 4)).resolves.toMatchObject({ hasMore: false });
+  });
+
   it('omitted L2 scope uses session company, and exact IDs stay company and installation scoped', async () => {
     const query = jest.fn().mockResolvedValue([row]);
     const service = new ListLocalRestoreTasksUsecase(
@@ -107,12 +156,12 @@ describe('scoped restore task status', () => {
     );
     await expect(
       service.execute({ session: {} as never, restoreId: 'task' }),
-    ).resolves.toMatchObject([{ state: 'ACCEPTED' }]);
+    ).resolves.toMatchObject({ items: [{ state: 'ACCEPTED' }], hasMore: false });
     expect(query).toHaveBeenCalledWith(
       expect.stringMatching(
         /r.target_installation_id = \? AND r.organization_id = \?[\s\S]*AND r.restore_id = \?/,
       ),
-      ['local-installation', 4, 'task', 0],
+      ['local-installation', 4, 'task', 1, 0],
     );
   });
 });

@@ -17,7 +17,7 @@ import type {
   LocalRestoreCapability,
   LocalRestoreExecution,
   LocalRestorePrecheckResult,
-  LocalRestoreTask,
+  LocalRestoreTaskPage,
   StartManualLocalBackupResult,
 } from '../infrastructure/local-backup.types';
 import {
@@ -165,10 +165,13 @@ export function useLocalBackupSettings(organizationId?: number) {
 
 export function useLocalRestoreTasks(enabled: boolean, organizationId?: number, offset = 0) {
   const load = useCallback(
-    () => (enabled ? fetchLocalRestoreTasks(organizationId, offset) : Promise.resolve([])),
+    () =>
+      enabled
+        ? fetchLocalRestoreTasks(organizationId, offset)
+        : Promise.resolve({ items: [], hasMore: false }),
     [enabled, organizationId, offset],
   );
-  return useAsyncResource<LocalRestoreTask[]>(
+  return useAsyncResource<LocalRestoreTaskPage>(
     load,
     translateNow('local-backup.restore.taskLoadFailed'),
   );

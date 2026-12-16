@@ -15,7 +15,7 @@ import type {
   LocalRestoreCapability,
   LocalRestoreExecution,
   LocalRestorePrecheckResult,
-  LocalRestoreTask,
+  LocalRestoreTaskPage,
   StartManualLocalBackupResult,
 } from './local-backup.types';
 
@@ -448,21 +448,24 @@ function resolveDownloadFilename(contentDisposition: string | null, packageId: s
 export async function fetchLocalRestoreTasks(
   organizationId?: number,
   offset = 0,
-): Promise<LocalRestoreTask[]> {
+): Promise<LocalRestoreTaskPage> {
   const result = await executeGraphQL<
-    { localRestoreTasks: LocalRestoreTask[] },
+    { localRestoreTasks: LocalRestoreTaskPage },
     { organizationId?: number; offset: number }
   >(
     `query LocalRestoreTasks($organizationId: Int, $offset: Int!) {
       localRestoreTasks(organizationId: $organizationId, offset: $offset) {
-        restoreId backupId protectionBackupId organizationId state checkedAt acceptedAt finishedAt
-        holdRetained findings { code message } reasonCode rolledBack
+        hasMore
+        items {
+          restoreId backupId protectionBackupId organizationId state checkedAt acceptedAt finishedAt
+          holdRetained findings { code message } reasonCode rolledBack
+        }
       }
     }`,
     { organizationId, offset },
     { fetchPolicy: 'no-cache' },
   );
-  return result.localRestoreTasks ?? [];
+  return result.localRestoreTasks;
 }
 
 export async function cancelLocalRestorePrecheck(

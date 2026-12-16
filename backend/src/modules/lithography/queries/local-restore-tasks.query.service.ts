@@ -47,6 +47,13 @@ export interface LocalRestoreTask {
   rolledBack: boolean;
 }
 
+export interface LocalRestoreTaskPage {
+  items: LocalRestoreTask[];
+  hasMore: boolean;
+}
+
+const RESTORE_TASK_PAGE_SIZE = 50;
+
 type TaskRow = {
   restoreId: string;
   backupId: string;
@@ -179,7 +186,8 @@ export class LocalRestoreTasksQueryService {
     organizationId: number,
     restoreId?: string,
     offset = 0,
-  ): Promise<LocalRestoreTask[]> {
+  ): Promise<LocalRestoreTaskPage> {
+    const limit = restoreId === undefined ? RESTORE_TASK_PAGE_SIZE + 1 : 1;
     const rows = await this.restoreRunRepository.query<TaskRow[]>(
       `SELECT r.restore_id AS restoreId, r.backup_id AS backupId,
          r.protection_backup_id AS protectionBackupId, r.organization_id AS organizationId,
@@ -196,16 +204,19 @@ export class LocalRestoreTasksQueryService {
        WHERE r.target_installation_id = ? AND r.organization_id = ?
          AND (r.status <> 'PENDING' OR r.check_status IN ('PASSED', 'FAILED'))${restoreId === undefined ? '' : ' AND r.restore_id = ?'}
        ORDER BY COALESCE(r.finished_at, r.started_at, STR_TO_DATE(JSON_UNQUOTE(JSON_EXTRACT(r.check_snapshot, '$.checked_at')), '%Y-%m-%dT%H:%i:%s.%fZ')) DESC, r.restore_id DESC
-       LIMIT 50 OFFSET ?`,
+       LIMIT ? OFFSET ?`,
       [
         installationId,
         organizationId,
         ...(restoreId === undefined ? [] : [restoreId]),
+        limit,
         restoreId === undefined ? offset : 0,
       ],
     );
+    // Pagination advances across SQL rows, not their (possibly empty) display projection.
+    const hasMore = restoreId === undefined && rows.length > RESTORE_TASK_PAGE_SIZE;
     const projected = await Promise.all(
-      rows.map(async (row) => {
+      rows.slice(0, restoreId === undefined ? RESTORE_TASK_PAGE_SIZE : 1).map(async (row) => {
         if (
           row.status === 'RUNNING' &&
           Number(row.holdRetained) === 1 &&
@@ -216,7 +227,7 @@ export class LocalRestoreTasksQueryService {
         return toLocalRestoreTask(row);
       }),
     );
-    return projected.filter((task): task is LocalRestoreTask => task !== null);
+    return { items: projected.filter((task): task is LocalRestoreTask => task !== null), hasMore };
   }
 
   private async verifyResume(row: TaskRow, installationId: string): Promise<boolean> {

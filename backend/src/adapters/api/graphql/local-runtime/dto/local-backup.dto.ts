@@ -540,3 +540,9 @@ export class LocalRestoreTaskDTO {
   @Field(() => String, { nullable: true }) reasonCode!: string | null;
   @Field(() => Boolean) rolledBack!: boolean;
 }
+
+@ObjectType('LocalRestoreTaskPage')
+export class LocalRestoreTaskPageDTO {
+  @Field(() => [LocalRestoreTaskDTO]) items!: LocalRestoreTaskDTO[];
+  @Field(() => Boolean) hasMore!: boolean;
+}

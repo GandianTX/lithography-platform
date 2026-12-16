@@ -235,3 +235,8 @@ export type LocalRestoreTask = {
   reasonCode: string | null;
   rolledBack: boolean;
 };
+
+export type LocalRestoreTaskPage = {
+  items: LocalRestoreTask[];
+  hasMore: boolean;
+};

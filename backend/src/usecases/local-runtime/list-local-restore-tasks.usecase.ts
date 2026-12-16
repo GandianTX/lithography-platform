@@ -12,7 +12,7 @@ import { Injectable } from '@nestjs/common';
 import { LocalRuntimeQueryService } from '@src/modules/lithography/queries/local-runtime.query.service';
 import {
   LocalRestoreTasksQueryService,
-  type LocalRestoreTask,
+  type LocalRestoreTaskPage,
 } from '@src/modules/lithography/queries/local-restore-tasks.query.service';
 
 import { LocalRuntimeScopeResolver } from './local-runtime-scope.resolver';
@@ -30,7 +30,7 @@ export class ListLocalRestoreTasksUsecase {
     organizationId?: number;
     restoreId?: string;
     offset?: number;
-  }): Promise<LocalRestoreTask[]> {
+  }): Promise<LocalRestoreTaskPage> {
     const scope = await this.scopeResolver.resolve(input.session);
     assertLocalRuntimeAdministrator(scope);
     const level = assertLocalRuntimeAdminLevel(scope);
@@ -54,7 +54,7 @@ export class ListLocalRestoreTasksUsecase {
       throw new DomainError(LOCAL_RUNTIME_ERROR.INVALID_PARAMS, '恢复任务偏移量无效');
     }
     const installation = await this.localRuntimeQueryService.readInstallation();
-    if (!installation) return [];
+    if (!installation) return { items: [], hasMore: false };
     return this.restoreTasksQueryService.list(
       installation.installationId,
       organizationId,

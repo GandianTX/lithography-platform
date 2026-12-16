@@ -23,7 +23,7 @@ import {
   LocalRestoreCapabilityDTO,
   LocalRestoreIncidentReleaseDTO,
   LocalRestorePrecheckResultDTO,
-  LocalRestoreTaskDTO,
+  LocalRestoreTaskPageDTO,
   StartManualLocalBackupResultDTO,
   toLocalBackupRecordDetailDTO,
   toLocalBackupRecordDTO,
@@ -362,13 +362,13 @@ export class LocalBackupResolver {
 
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles(IdentityTypeEnum.SUPER_ADMIN)
-  @Query(() => [LocalRestoreTaskDTO], { name: 'localRestoreTasks' })
+  @Query(() => LocalRestoreTaskPageDTO, { name: 'localRestoreTasks' })
   async localRestoreTasks(
     @currentUser() user: AuthenticatedSessionUser,
     @Args('organizationId', { type: () => Int, nullable: true }) organizationId?: number,
     @Args('restoreId', { type: () => String, nullable: true }) restoreId?: string,
     @Args('offset', { type: () => Int, nullable: true }) offset?: number,
-  ): Promise<LocalRestoreTaskDTO[]> {
+  ): Promise<LocalRestoreTaskPageDTO> {
     return this.listLocalRestoreTasksUsecase.execute({
       session: this.toSession(user),
       organizationId: organizationId ?? undefined,

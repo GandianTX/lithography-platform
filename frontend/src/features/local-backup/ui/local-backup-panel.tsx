@@ -114,7 +114,7 @@ export function LocalBackupPanel({
     precheck.state.status === 'succeeded' && precheck.state.data.restoreId === selectedId
       ? precheck.state.data
       : null;
-  const history = tasks.state.status === 'ready' ? tasks.state.data : [];
+  const history = tasks.state.status === 'ready' ? tasks.state.data.items : [];
   const persisted = history.find((task) => task.restoreId === selectedId);
   const result = immediate ?? (persisted ? fromTask(persisted) : null);
   const precheckError =
@@ -300,15 +300,15 @@ function RestoreTaskHistory({
       {state.status === 'failed' || state.status === 'forbidden' ? (
         <ErrorState title={t('local-backup.restore.taskLoadFailed')} description={state.message} />
       ) : null}
-      {state.status === 'ready' && state.data.length === 0 ? (
+      {state.status === 'ready' && state.data.items.length === 0 ? (
         <EmptyState title={t('local-backup.restore.taskEmpty')} />
       ) : null}
-      {state.status === 'ready' && state.data.length ? (
+      {state.status === 'ready' && state.data.items.length ? (
         <Table<LocalRestoreTask>
           key={offset}
           size="small"
           rowKey="restoreId"
-          dataSource={state.data}
+          dataSource={state.data.items}
           pagination={{ pageSize: 5, showSizeChanger: false }}
           scroll={{ x: 600 }}
           columns={[
@@ -345,7 +345,7 @@ function RestoreTaskHistory({
             {t('local-backup.restore.newerTasks')}
           </SecondaryButton>
         )}
-        {state.status === 'ready' && state.data.length === RESTORE_TASK_BATCH_SIZE && (
+        {state.status === 'ready' && state.data.hasMore && (
           <SecondaryButton
             disabled={busy}
             onClick={() => onOffset(offset + RESTORE_TASK_BATCH_SIZE)}
