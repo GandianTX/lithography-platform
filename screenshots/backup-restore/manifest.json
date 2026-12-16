@@ -1,0 +1,33 @@
+{
+  "baseline_frontend": "d24cb8822c39e4f4b1a911d91ccf28ca647ae88f",
+  "candidate": "8f55dd0526782b2aada6f98d6a64c72772f55abe",
+  "route": "/local-backup?company=910002",
+  "role": "一级管理员（合成账号）",
+  "comparison": "同一隔离数据库和只读 API、同一账号与路由、100% 缩放。旧版忽略 URL 的公司选择且不提供恢复任务记录；新版使用所选公司并显示恢复任务记录。截图为全页图，390×844 新开页面无整页横向溢出。",
+  "screenshots": [
+    {
+      "file": "after-1440x900.png",
+      "viewport": "1440×900",
+      "full_page_image": "1440×2039",
+      "sha256": "e88a7e658736b2cef8fceea66722b311922511d8360b3c43f43bf0ad2be03171"
+    },
+    {
+      "file": "after-390x844.png",
+      "viewport": "390×844",
+      "full_page_image": "390×2344",
+      "sha256": "cf363d980e07edbb06125cf6c48d71eb3c376014a6556bfc11c54eb14bacbc9f"
+    },
+    {
+      "file": "before-1440x900.png",
+      "viewport": "1440×900",
+      "full_page_image": "1440×1914",
+      "sha256": "b10339536c42b4ea3b31e82d89e13f4f71bf8fe597f7d6e2c20fa44571100b52"
+    },
+    {
+      "file": "before-390x844.png",
+      "viewport": "390×844",
+      "full_page_image": "390×2295",
+      "sha256": "464b9c7dff98bb1db08dab337a6ffd29758f0dc600ea715c131d717f0aefb442"
+    }
+  ]
+}
