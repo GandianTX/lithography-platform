@@ -15,6 +15,10 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { base64ToBlob, saveBlobAsFile } from '@/shared/download';
 import { translateNow, useI18n } from '@/shared/i18n';
 
+import {
+  type DiagnosticAnimation,
+  parseDiagnosticAnimation,
+} from '../domain/ai-diagnostic-animation';
 import { parseAiVisualization } from '../domain/ai-visualization';
 import type {
   AiConversationDetail,
@@ -78,6 +82,7 @@ export type AiDiagnosisWorkspaceState = {
   stage: number | null;
   /** 当前轮有效图形（仅内存） */
   visualization: AiVisualization | null;
+  animation: { identity: string; event: DiagnosticAnimation } | null;
   /** 本轮图形是否降级（无图或非法） */
   visualizationDegraded: boolean;
   /** 当前轮问题 UUID（用于状态查询与重试） */
@@ -124,6 +129,7 @@ const INITIAL_STATE: AiDiagnosisWorkspaceState = {
   selectedId: null,
   stage: null,
   visualization: null,
+  animation: null,
   visualizationDegraded: false,
   activeQuestionUuid: null,
   draft: '',
@@ -162,6 +168,36 @@ export function useAiDiagnosisWorkspace() {
    * 新草稿；清空判定一律以「提交时捕获的修订号」为准。
    */
   const draftRevision = useRef(0);
+  // Only a dispatch from this live workspace can arm playback. Deep links/reopened turns can
+  // still reread the original static visualization but never start a fresh animation.
+  const manualStageRevision = useRef(0);
+  const manuallyOverriddenTurn = useRef<number | null>(null);
+  const animationGate = useRef<{
+    conversationId: number;
+    questionUuid: string;
+    turnToken: number;
+    minVersion: number;
+    consumed: boolean;
+  } | null>(null);
+  const armAnimation = useCallback(
+    (
+      conversationId: number,
+      questionUuid: string,
+      turnToken: number,
+      minVersion: number,
+      stageRevision: number,
+    ) => {
+      if (stageRevision !== manualStageRevision.current) return;
+      animationGate.current = {
+        conversationId,
+        questionUuid,
+        turnToken,
+        minVersion,
+        consumed: false,
+      };
+    },
+    [],
+  );
   const pollTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   /** F06：创建/提交的同步防重入（按钮禁用不足以拦截连点与回车连发） */
   const creatingRef = useRef(false);
@@ -179,6 +215,8 @@ export function useAiDiagnosisWorkspace() {
     conversationEpoch.current += 1;
     turnEpoch.current += 1;
     pendingQuestion.current = null;
+    animationGate.current = null;
+    manuallyOverriddenTurn.current = null;
     clearPollTimer();
     setState((current) => ({
       ...current,
@@ -186,6 +224,7 @@ export function useAiDiagnosisWorkspace() {
       selectedId: null,
       stage: null,
       visualization: null,
+      animation: null,
       visualizationDegraded: false,
       activeQuestionUuid: null,
       draft: '',
@@ -281,15 +320,44 @@ export function useAiDiagnosisWorkspace() {
     }
   }, [state.conversationsPage, state.loading, state.loadingMore]);
 
-  const applyVisualization = useCallback((status: AiQuestionStatus) => {
-    const parsed = parseAiVisualization(status.visualization);
-    setState((current) => ({
-      ...current,
-      // 无有效图形 → 清除旧定位（回到流程参考图），正文照常
-      visualization: parsed.visualization,
-      visualizationDegraded: parsed.degraded,
-    }));
-  }, []);
+  const applyVisualization = useCallback(
+    (status: AiQuestionStatus, conversationId: number, questionUuid: string, turnToken: number) => {
+      const parsed = parseAiVisualization(status.visualization);
+      // A manual stage choice suppresses the superseded pilot turn's graph, not its answer.
+      if (manuallyOverriddenTurn.current === turnToken && status.animation != null) return;
+      const gate = animationGate.current;
+      let animation: AiDiagnosisWorkspaceState['animation'] = null;
+      if (
+        status.status === 'SUCCEEDED' &&
+        status.conversationId === conversationId &&
+        status.questionUuid === questionUuid &&
+        gate?.conversationId === conversationId &&
+        gate.questionUuid === questionUuid &&
+        gate.turnToken === turnToken &&
+        !gate.consumed &&
+        Number.isSafeInteger(status.contentVersion) &&
+        status.contentVersion >= gate.minVersion
+      ) {
+        const event = parseDiagnosticAnimation(status.animation);
+        // The first current successful response is authoritative, even when it has no animation.
+        gate.consumed = true;
+        if (
+          event !== null &&
+          (event.stage === null ||
+            parsed.visualization?.stage == null ||
+            event.stage === parsed.visualization.stage)
+        )
+          animation = { identity: conversationId + ':' + questionUuid + ':' + turnToken, event };
+      }
+      setState((current) => ({
+        ...current,
+        visualization: parsed.visualization,
+        visualizationDegraded: parsed.degraded,
+        animation: animation ?? current.animation,
+      }));
+    },
+    [],
+  );
 
   /**
    * F03：会话内仍有未终态轮次时的后续刷新。
@@ -347,7 +415,7 @@ export function useAiDiagnosisWorkspace() {
           return;
         }
         // 关注轮已终态：以本次读取为准更新图形（成功但无图 → 回流程参考图）
-        applyVisualization(status);
+        applyVisualization(status, conversationId, questionUuid, turnToken);
         const detail = await getMyAiConversation(conversationId);
         if (sessionToken !== conversationEpoch.current || turnToken !== turnEpoch.current) {
           return;
@@ -404,6 +472,7 @@ export function useAiDiagnosisWorkspace() {
         conversation: null,
         stage: null,
         visualization: null,
+        animation: null,
         visualizationDegraded: false,
         activeQuestionUuid: null,
         draft: '',
@@ -557,8 +626,10 @@ export function useAiDiagnosisWorkspace() {
       const stageAtSubmit = state.stage;
 
       const sessionToken = conversationEpoch.current;
+      const stageRevisionAtDispatch = manualStageRevision.current;
       const turnToken = turnEpoch.current + 1;
       turnEpoch.current = turnToken;
+      animationGate.current = null;
 
       submittingRef.current = true;
       setState((current) => ({
@@ -568,6 +639,7 @@ export function useAiDiagnosisWorkspace() {
         noticeMessage: null,
         // F10：新一轮开始即清除上一轮图形定位，不等首次轮询返回
         visualization: null,
+        animation: null,
         visualizationDegraded: false,
       }));
 
@@ -662,6 +734,18 @@ export function useAiDiagnosisWorkspace() {
           return null;
         }
         setState((current) => ({ ...current, conversation: detail }));
+        if (
+          !result.replayed &&
+          result.questionUuid === pending.uuid &&
+          result.conversationId === conversationId
+        )
+          armAnimation(
+            conversationId,
+            result.questionUuid,
+            turnToken,
+            result.contentVersion,
+            stageRevisionAtDispatch,
+          );
         void pollQuestionStatus(conversationId, result.questionUuid);
         return result;
       } catch (error) {
@@ -695,7 +779,23 @@ export function useAiDiagnosisWorkspace() {
           if (sessionToken === conversationEpoch.current && turnToken === turnEpoch.current) {
             setState((current) => ({ ...current, conversation: detail }));
           }
-          void pollQuestionStatus(conversationId, confirmed.questionUuid);
+          if (
+            sessionToken === conversationEpoch.current &&
+            turnToken === turnEpoch.current &&
+            confirmed.conversationId === conversationId &&
+            confirmed.questionUuid === pending.uuid
+          ) {
+            armAnimation(
+              conversationId,
+              confirmed.questionUuid,
+              turnToken,
+              confirmed.contentVersion,
+              stageRevisionAtDispatch,
+            );
+          }
+          if (sessionToken === conversationEpoch.current && turnToken === turnEpoch.current) {
+            void pollQuestionStatus(conversationId, confirmed.questionUuid);
+          }
           return null;
         }
         // 未受理：保留当前输入与错误（不回填提交文本，避免覆盖用户在飞期间的编辑），
@@ -713,6 +813,7 @@ export function useAiDiagnosisWorkspace() {
     [
       applyFirstPage,
       confirmAcceptedQuestion,
+      armAnimation,
       pollQuestionStatus,
       state.createUnknown,
       state.draftRequestId,
@@ -746,8 +847,10 @@ export function useAiDiagnosisWorkspace() {
       }
 
       const sessionToken = conversationEpoch.current;
+      const stageRevisionAtDispatch = manualStageRevision.current;
       const turnToken = turnEpoch.current + 1;
       turnEpoch.current = turnToken;
+      animationGate.current = null;
       setState((current) => ({
         ...current,
         retrying: true,
@@ -757,6 +860,7 @@ export function useAiDiagnosisWorkspace() {
         errorMessage: null,
         noticeMessage: null,
         visualization: null,
+        animation: null,
         visualizationDegraded: false,
       }));
 
@@ -786,6 +890,18 @@ export function useAiDiagnosisWorkspace() {
           conversation: detail,
           generating: hasActiveTurns(detail),
         }));
+        if (
+          !result.replayed &&
+          result.questionUuid === questionUuid &&
+          result.conversationId === conversationId
+        )
+          armAnimation(
+            conversationId,
+            questionUuid,
+            turnToken,
+            result.contentVersion,
+            stageRevisionAtDispatch,
+          );
         void pollQuestionStatus(conversationId, questionUuid);
         return result;
       } catch (error) {
@@ -801,7 +917,7 @@ export function useAiDiagnosisWorkspace() {
         return null;
       }
     },
-    [pollQuestionStatus, state.conversation, state.selectedId, state.stage],
+    [armAnimation, pollQuestionStatus, state.conversation, state.selectedId, state.stage],
   );
 
   /** 兼容入口：重试当前关注的轮次 */
@@ -872,7 +988,16 @@ export function useAiDiagnosisWorkspace() {
   }, [state.conversation]);
 
   const setStage = useCallback((stage: number | null) => {
-    setState((current) => ({ ...current, stage }));
+    manualStageRevision.current += 1;
+    manuallyOverriddenTurn.current = turnEpoch.current;
+    animationGate.current = null;
+    setState((current) => ({
+      ...current,
+      stage,
+      ...(current.animation
+        ? { animation: null, visualization: null, visualizationDegraded: false }
+        : {}),
+    }));
   }, []);
 
   const setDraft = useCallback((draft: string) => {
@@ -973,6 +1098,7 @@ export function useAiDiagnosisWorkspace() {
     () => () => {
       conversationEpoch.current += 1;
       turnEpoch.current += 1;
+      animationGate.current = null;
       if (pollTimer.current !== null) {
         clearTimeout(pollTimer.current);
         pollTimer.current = null;
@@ -983,6 +1109,7 @@ export function useAiDiagnosisWorkspace() {
 
   return {
     ...state,
+    displayStage: state.animation?.event.stage ?? state.stage,
     loadConversations,
     loadMoreConversations,
     selectConversation,

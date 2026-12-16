@@ -135,6 +135,157 @@ describe('useAiDiagnosisWorkspace', () => {
     });
   });
 
+  const pilot = {
+    version: 1,
+    kind: 'PART_LOOKUP',
+    partId: 'wafer_stage',
+    stage: 7,
+    isFault: null,
+    steps: [],
+  };
+
+  function readyPilotConversation() {
+    vi.mocked(adapter.getMyAiConversation).mockResolvedValue(buildDetail({ turns: [] }));
+    vi.spyOn(adapter, 'submitAiQuestion').mockImplementation(async ({ questionUuid }) =>
+      buildSubmitResult({ questionUuid }),
+    );
+    vi.mocked(adapter.getAiQuestionStatus).mockImplementation(async ({ questionUuid }) =>
+      buildStatus({ status: 'SUCCEEDED', questionUuid, animation: pilot }),
+    );
+    return renderHook(() => useAiDiagnosisWorkspace());
+  }
+
+  it('只显示本轮 AI 阶段，不回写手动请求；重复读取不重播，换会话清除', async () => {
+    const { result } = readyPilotConversation();
+    await act(async () => result.current.selectConversation(CONVERSATION_ID));
+    act(() => result.current.setStage(4));
+    await act(async () => result.current.submitQuestion('查找工作台'));
+    await waitFor(() => expect(result.current.displayStage).toBe(7));
+    expect(result.current.stage).toBe(4);
+    expect(result.current.visualization).toBeNull();
+    const previousAnimation = result.current.animation;
+    await act(async () => result.current.refreshCurrentTurn());
+    expect(result.current.animation).toBe(previousAnimation);
+    await act(async () => result.current.submitQuestion('再次查找工作台'));
+    expect(vi.mocked(adapter.submitAiQuestion).mock.calls.map(([input]) => input.stage)).toEqual([
+      4, 4,
+    ]);
+    await act(async () => result.current.selectConversation(9));
+    expect(result.current.animation).toBeNull();
+    expect(result.current.displayStage).toBeNull();
+  });
+
+  it('AI 阶段为空时保留手动阶段；读旧会话和旧 JSON 不触发联动', async () => {
+    const { result } = readyPilotConversation();
+    await act(async () => result.current.selectConversation(CONVERSATION_ID));
+    act(() => result.current.setStage(4));
+    vi.mocked(adapter.getAiQuestionStatus).mockImplementation(async ({ questionUuid }) =>
+      buildStatus({ status: 'SUCCEEDED', questionUuid, animation: { ...pilot, stage: null } }),
+    );
+    await act(async () => result.current.submitQuestion('查询工作台'));
+    await waitFor(() => expect(result.current.animation?.event.stage).toBeNull());
+    expect(result.current.displayStage).toBe(4);
+
+    vi.mocked(adapter.getAiQuestionStatus).mockImplementation(async ({ questionUuid }) =>
+      buildStatus({
+        status: 'SUCCEEDED',
+        questionUuid,
+        visualization: buildVisualization('NORMAL') as never,
+      }),
+    );
+    await act(async () => result.current.submitQuestion('旧回复'));
+    await waitFor(() => expect(result.current.visualization?.stage).toBe(2));
+    expect(result.current.animation).toBeNull();
+    expect(result.current.displayStage).toBe(4);
+  });
+
+  it('有效动画播放期间手动选阶段会退出本轮联动，刷新旧轮不恢复', async () => {
+    const { result } = readyPilotConversation();
+    await act(async () => result.current.selectConversation(CONVERSATION_ID));
+    await act(async () => result.current.submitQuestion('查询工作台'));
+    await waitFor(() => expect(result.current.displayStage).toBe(7));
+    act(() => result.current.setStage(8));
+    expect(result.current.animation).toBeNull();
+    await act(async () => result.current.refreshCurrentTurn());
+    expect(result.current.animation).toBeNull();
+    expect(result.current.displayStage).toBe(8);
+  });
+
+  it('状态身份或内容版本不匹配时不播放；非法阶段仍显示原静态图', async () => {
+    const { result } = readyPilotConversation();
+    await act(async () => result.current.selectConversation(CONVERSATION_ID));
+    vi.mocked(adapter.getAiQuestionStatus).mockImplementationOnce(async ({ questionUuid }) =>
+      buildStatus({ status: 'SUCCEEDED', questionUuid, conversationId: 9, animation: pilot }),
+    );
+    await act(async () => result.current.submitQuestion('查询工作台'));
+    expect(result.current.animation).toBeNull();
+
+    vi.mocked(adapter.getAiQuestionStatus).mockImplementationOnce(async ({ questionUuid }) =>
+      buildStatus({ status: 'SUCCEEDED', questionUuid, contentVersion: 1, animation: pilot }),
+    );
+    await act(async () => result.current.submitQuestion('另一个问题'));
+    expect(result.current.animation).toBeNull();
+
+    vi.mocked(adapter.getAiQuestionStatus).mockImplementationOnce(async ({ questionUuid }) =>
+      buildStatus({
+        status: 'SUCCEEDED',
+        questionUuid,
+        animation: { ...pilot, stage: 11 },
+        visualization: buildVisualization('NORMAL') as never,
+      }),
+    );
+    await act(async () => result.current.submitQuestion('坏阶段'));
+    expect(result.current.animation).toBeNull();
+    expect(result.current.displayStage).toBeNull();
+    expect(result.current.visualization?.stage).toBe(2);
+  });
+
+  it('人工改阶段后，仍接收正文，但不让本轮在途图形恢复动画或覆盖下拉', async () => {
+    const { result } = readyPilotConversation();
+    await act(async () => result.current.selectConversation(CONVERSATION_ID));
+    const late = defer<AiQuestionStatus>();
+    vi.mocked(adapter.getAiQuestionStatus).mockReturnValueOnce(late.promise);
+    await act(async () => result.current.submitQuestion('查询工作台'));
+    const uuid = result.current.activeQuestionUuid!;
+    act(() => result.current.setStage(6));
+    await act(async () =>
+      late.resolve(
+        buildStatus({
+          status: 'SUCCEEDED',
+          questionUuid: uuid,
+          animation: pilot,
+          visualization: buildVisualization('WARNING') as never,
+        }),
+      ),
+    );
+    expect(result.current.animation).toBeNull();
+    expect(result.current.visualization).toBeNull();
+    expect(result.current.displayStage).toBe(6);
+  });
+
+  it('提交尚未返回时改阶段不会重新开启旧轮播放', async () => {
+    const { result } = readyPilotConversation();
+    await act(async () => result.current.selectConversation(CONVERSATION_ID));
+    let uuid = '';
+    const pending = defer<SubmitAiQuestionResult>();
+    vi.mocked(adapter.submitAiQuestion).mockImplementationOnce((request) => {
+      uuid = request.questionUuid;
+      return pending.promise;
+    });
+    let submission: Promise<unknown>;
+    act(() => {
+      submission = result.current.submitQuestion('查询工作台');
+    });
+    await waitFor(() => expect(uuid).not.toBe(''));
+    act(() => result.current.setStage(5));
+    await act(async () => {
+      pending.resolve(buildSubmitResult({ questionUuid: uuid }));
+      await submission;
+    });
+    expect(result.current.animation).toBeNull();
+    expect(result.current.displayStage).toBe(5);
+  });
+
   it('提交成功后进入生成中，轮询到成功并应用本轮图形', async () => {
     // F03 后 selectConversation 会恢复最后一轮；此处模拟新建的空会话
     vi.mocked(adapter.getMyAiConversation).mockResolvedValueOnce(buildDetail({ turns: [] }));

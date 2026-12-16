@@ -111,23 +111,31 @@ function EngineerAiWorkspace({ linkedRequest }: { linkedRequest: string | null }
     void selectConversation(requestedConversationId);
   }, [requestedConversationId, selectConversation]);
 
-  const displays = useMemo(
-    () =>
-      resolveAiPartDisplays({
-        visualization: workspace.visualization,
-        fallbackStage: workspace.stage,
-      }),
-    [workspace.stage, workspace.visualization],
-  );
+  const displays = useMemo(() => {
+    const states = resolveAiPartDisplays({
+      visualization: workspace.visualization,
+      fallbackStage: workspace.displayStage,
+    });
+    const animation = workspace.animation?.event;
+    if (animation !== undefined) {
+      states[animation.partId] = animation.kind === 'FAULT_LOCATE' ? 'WARNING' : 'HIGHLIGHT';
+    }
+    return states;
+  }, [workspace.animation, workspace.displayStage, workspace.visualization]);
 
-  // S3：主故障目标按服务端返回顺序取第一个 WARNING（其余 WARNING 仍留在图例）
+  // A declared animation owns its target; old replies retain first-WARNING behavior.
   const focusPartId = useMemo(
-    () => pickAiFaultFocusPart(workspace.visualization),
-    [workspace.visualization],
+    () => workspace.animation?.event.partId ?? pickAiFaultFocusPart(workspace.visualization),
+    [workspace.animation, workspace.visualization],
   );
 
   // S3：故障短卡只放可展示的简短描述，详情仍在对话正文里
   const faultDescription = useMemo(() => {
+    if (workspace.animation?.event.kind === 'FAULT_LOCATE') {
+      return (
+        workspace.animation.event.steps.find(({ outcome }) => outcome === 'FAULT')?.label ?? null
+      );
+    }
     const turns = workspace.conversation?.turns ?? [];
     const active =
       turns.find((turn) => turn.questionUuid === workspace.activeQuestionUuid) ??
@@ -138,13 +146,14 @@ function EngineerAiWorkspace({ linkedRequest }: { linkedRequest: string | null }
     }
     // 短卡只放简短摘要（详情仍在对话正文里）
     return text.length > 80 ? `${text.slice(0, 80)}…` : text;
-  }, [workspace.activeQuestionUuid, workspace.conversation]);
+  }, [workspace.activeQuestionUuid, workspace.animation, workspace.conversation]);
 
   // S3：动效身份 = 轮次 + 部件；换轮或换部件必须重启动效
   const faultIdentity = useMemo(
     () =>
-      focusPartId === null ? null : `${workspace.activeQuestionUuid ?? 'none'}:${focusPartId}`,
-    [focusPartId, workspace.activeQuestionUuid],
+      workspace.animation?.identity ??
+      (focusPartId === null ? null : `${workspace.activeQuestionUuid ?? 'none'}:${focusPartId}`),
+    [focusPartId, workspace.activeQuestionUuid, workspace.animation],
   );
 
   const stageOptions = useMemo(
@@ -226,7 +235,7 @@ function EngineerAiWorkspace({ linkedRequest }: { linkedRequest: string | null }
                   }
                   options={stageOptions}
                   size="small"
-                  value={workspace.stage === null ? '' : String(workspace.stage)}
+                  value={workspace.displayStage === null ? '' : String(workspace.displayStage)}
                 />
               </label>
             </header>
@@ -234,6 +243,7 @@ function EngineerAiWorkspace({ linkedRequest }: { linkedRequest: string | null }
               <LithoWorkflowCanvas
                 ariaLabel={t('ai.scene.canvasLabel')}
                 displays={displays}
+                diagnosticAnimation={workspace.animation?.event}
                 faultDescription={faultDescription}
                 faultIdentity={faultIdentity}
                 focusPartId={focusPartId}
@@ -242,10 +252,14 @@ function EngineerAiWorkspace({ linkedRequest }: { linkedRequest: string | null }
             <div className="ai-scene-footer">
               <AiPartLegend
                 displays={displays}
-                fromModel={workspace.visualization !== null}
-                resultStage={workspace.visualization?.stage ?? null}
+                fromModel={workspace.animation != null || workspace.visualization !== null}
+                resultStage={
+                  workspace.animation
+                    ? workspace.displayStage
+                    : (workspace.visualization?.stage ?? null)
+                }
               />
-              {workspace.visualizationDegraded ? (
+              {workspace.visualizationDegraded && workspace.animation === null ? (
                 <div className="ai-scene-degraded">
                   <Alert message={t('ai.scene.degradedHint')} showIcon type="warning" />
                 </div>

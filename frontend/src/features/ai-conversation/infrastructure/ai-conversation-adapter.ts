@@ -137,6 +137,7 @@ const AI_QUESTION_STATUS_QUERY = `
       questionText
       answer { ${MESSAGE_FIELDS} }
       visualization
+      animation
     }
   }
 `;
