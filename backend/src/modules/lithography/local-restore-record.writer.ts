@@ -275,6 +275,15 @@ export class LocalRestoreRecordWriterService implements LocalRestoreRecordWriter
     const staged = await this.stageOriginalBytes(input, fileFacts);
     const failed = staged.failed;
     const bindings = staged.bindings;
+    if (failed > 0) {
+      // Do not publish any references when a package file changed after verification.
+      await this.discardUnboundBytes(bindings);
+      return {
+        restored: 0,
+        failed: failed + bindings.length,
+        reason: `有 ${failed} 份原件未能按包内清单还原`,
+      };
+    }
     // 行绑定失败（事务回滚）的份数：与"包内字节/清单核对失败"**分开计数**，
     // 因为两者对运维的含义完全不同（前者是包的问题，后者是绑定事务的问题）。
     let bindingFailed = 0;
@@ -366,40 +375,53 @@ export class LocalRestoreRecordWriterService implements LocalRestoreRecordWriter
       byteSize: number;
       created: boolean;
     }[] = [];
+    const groups = new Map<string, (typeof input.originals)[number][]>();
     for (const original of input.originals) {
+      const group = groups.get(original.storage_reference) ?? [];
+      group.push(original);
+      groups.set(original.storage_reference, group);
+    }
+    for (const [reference, originals] of groups) {
       try {
-        const relativePath = `files/${original.storage_reference}`;
+        const relativePath = `files/${reference}`;
         const fact = fileFacts.get(relativePath);
         if (fact === undefined) {
-          failed += 1;
+          failed += originals.length;
           continue;
         }
         const absolutePath = nodePath.resolve(input.packageRoot, relativePath);
         const root = nodePath.resolve(input.packageRoot);
         if (!absolutePath.startsWith(root + nodePath.sep) || !existsSync(absolutePath)) {
-          failed += 1;
+          failed += originals.length;
           continue;
         }
         const bytes = readFileSync(absolutePath);
         const digest = createHash('sha256').update(bytes).digest('hex');
-        if (bytes.byteLength !== fact.byte_size || digest !== fact.sha256.toLowerCase()) {
-          failed += 1;
+        if (
+          bytes.byteLength !== fact.byte_size ||
+          digest !== fact.sha256.toLowerCase() ||
+          originals.some(({ sha256 }) => sha256 !== null && sha256.toLowerCase() !== digest)
+        ) {
+          failed += originals.length;
           continue;
         }
-        const written = await this.writeOriginalBytes(original.storage_reference, bytes, digest);
+        const written = await this.writeOriginalBytes(reference, bytes, digest);
         if (written === null) {
-          failed += 1;
+          failed += originals.length;
           continue;
         }
-        bindings.push({
-          source: original.source,
-          storageReference: written.storageReference,
-          sha256: digest,
-          byteSize: bytes.byteLength,
-          created: written.created,
-        });
+        for (const [index, original] of originals.entries()) {
+          bindings.push({
+            source: original.source,
+            storageReference: written.storageReference,
+            sha256: digest,
+            byteSize: bytes.byteLength,
+            // Multiple rows share this file; compensate it once at most.
+            created: index === 0 && written.created,
+          });
+        }
       } catch {
-        failed += 1;
+        failed += originals.length;
       }
     }
     return { failed, bindings };
@@ -495,7 +517,7 @@ export class LocalRestoreRecordWriterService implements LocalRestoreRecordWriter
       if (repository === null) {
         return false;
       }
-      const result = await repository.update({ id }, { storageReference });
+      const result = await repository.update({ id }, { storageReference, storageBackend: 'LOCAL' });
       return (result.affected ?? 0) > 0;
     }
     if (kind === 'maintenance_report_attachment' && Number.isInteger(id) && id > 0) {
@@ -510,7 +532,7 @@ export class LocalRestoreRecordWriterService implements LocalRestoreRecordWriter
       }
       const result = await repository.update(
         { id },
-        { storageReference, checksumSha256: sha256, byteSize },
+        { storageReference, storageBackend: 'LOCAL', checksumSha256: sha256, byteSize },
       );
       return (result.affected ?? 0) > 0;
     }

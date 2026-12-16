@@ -94,6 +94,7 @@ export class RestoreProtectionBackupService {
         organizationId: input.organizationId,
         runId: run.id,
         targetPath,
+        requireRestorable: true,
         now: input.now,
       });
       await transactionRunner.run((tx) =>

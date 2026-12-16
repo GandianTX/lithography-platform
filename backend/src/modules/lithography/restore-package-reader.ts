@@ -16,6 +16,8 @@ import type {
   LocalRestoreRecordTablePayload,
 } from '@usecases/common/ports/local-restore-record-writer.contract';
 
+import { assertPackageOriginalManifest, RestoreScopeRejected } from './local-restore-scope.plan';
+
 export class RestorePackageReadError extends Error {
   constructor(
     readonly code: RestoreCheckFindingCode,
@@ -105,13 +107,29 @@ export function readRestorePackage(
   ) {
     throw new RestorePackageReadError('MANIFEST_INVALID', reason.PACKAGE_MANIFEST_UNPARSABLE);
   }
+  try {
+    assertPackageOriginalManifest(
+      new Map(tables.map(({ table, rows }) => [table, rows])),
+      organizationId,
+      manifest.originals,
+    );
+  } catch (error) {
+    if (error instanceof RestoreScopeRejected) {
+      throw new RestorePackageReadError('MANIFEST_INVALID', error.message);
+    }
+    throw error;
+  }
   return { manifest, tables, expectedRows };
 }
 
 function verifySourceFiles(root: string, manifest: BackupManifest): Buffer {
-  const originalDigests = new Map(
-    manifest.originals.map((original) => ['files/' + original.storage_reference, original.sha256]),
-  );
+  const originalDigests = new Map<string, Set<string>>();
+  for (const original of manifest.originals) {
+    const path = 'files/' + original.storage_reference;
+    const digests = originalDigests.get(path) ?? new Set<string>();
+    if (original.sha256 !== null) digests.add(original.sha256.toLowerCase());
+    originalDigests.set(path, digests);
+  }
   const expectedFiles = new Set([BACKUP_PAYLOAD_PATH, ...originalDigests.keys()]);
   let encrypted: Buffer | undefined;
   for (const fact of manifest.files) {
@@ -133,7 +151,7 @@ function verifySourceFiles(root: string, manifest: BackupManifest): Buffer {
     if (
       bytes.length !== fact.byte_size ||
       digest !== fact.sha256.toLowerCase() ||
-      (originalDigests.get(fact.relative_path)?.toLowerCase() ?? digest) !== digest
+      [...(originalDigests.get(fact.relative_path) ?? [])].some((sha256) => sha256 !== digest)
     ) {
       throw new RestorePackageReadError(
         'FILE_CHECKSUM_MISMATCH',

@@ -1,3 +1,4 @@
+import { readRestorePackage } from './restore-package-reader';
 // src/modules/lithography/protected-backup.service.ts
 
 import {
@@ -234,6 +235,8 @@ export class ProtectedBackupService {
     organizationId: number;
     runId: number | null;
     targetPath: string;
+    /** Rollback points must be usable, not merely archived. */
+    requireRestorable?: boolean;
     /**
      * 本次封包时刻（可选）：保留窗口以此为锚点计算。
      * 显式传入才能让"约 30 天保留窗口"的边界在可控时钟下可核对。
@@ -307,6 +310,14 @@ export class ProtectedBackupService {
     // 清单摘要：走 core 的**唯一实现**（此前此处内联又写了一遍 sha256）
     const manifestChecksum = backupManifestChecksum(manifestRaw);
     const byteSize = files.reduce((sum, file) => sum + file.byte_size, 0);
+    if (input.requireRestorable === true) {
+      readRestorePackage(
+        { localReference: input.targetPath, manifestChecksum },
+        input.organizationId,
+        installation.installationId,
+        key,
+      );
+    }
 
     await this.recordBackupAsset({
       backupId: manifest.backup_id,

@@ -237,61 +237,65 @@ describe('备份与恢复面板', () => {
     });
   });
 
-  it('恢复执行失败并保持冻结时如实呈现"仍停写停传"，不显示为已恢复', async () => {
-    adapters.fetchLocalRestoreCapability.mockResolvedValue({
-      executionAvailable: true,
-      reason: 'RESTORE_EXECUTION_AVAILABLE',
-    });
-    adapters.precheckLocalRestore.mockResolvedValue({
-      restoreId: 'restore-1',
-      outcome: 'PASSED',
-      checkedAt: '2026-11-23T00:10:00.000Z',
-      targetBackupId: RECORD.backupId,
-      targetOrganizationId: 4,
-      targetInstallationId: 'inst-1',
-      manifestChecksum: 'a'.repeat(64),
-      packageReadable: true,
-      fileCount: 1,
-      originalCount: 0,
-      verifiedFileCount: 1,
-      protectionBackupId: 'protection-1',
-      protectionCreated: true,
-      findings: [],
-    });
-    adapters.executeLocalRestore.mockResolvedValue({
-      restoreId: 'restore-1',
-      status: 'FAILED',
-      released: false,
-      holdRetained: true,
-      restoredRecords: null,
-      restoredOriginals: null,
-      restoredQueue: null,
-      reasonCode: 'RESTORE_EXECUTION_FAILED',
-      reason: '恢复执行失败，设备仍处于停写停传',
-    });
+  it.each([true, false])(
+    '恢复执行失败时按服务端标记显示冻结状态（保留冻结=%s）',
+    async (holdRetained) => {
+      adapters.fetchLocalRestoreCapability.mockResolvedValue({
+        executionAvailable: true,
+        reason: 'RESTORE_EXECUTION_AVAILABLE',
+      });
+      adapters.precheckLocalRestore.mockResolvedValue({
+        restoreId: 'restore-1',
+        outcome: 'PASSED',
+        checkedAt: '2026-11-23T00:10:00.000Z',
+        targetBackupId: RECORD.backupId,
+        targetOrganizationId: 4,
+        targetInstallationId: 'inst-1',
+        manifestChecksum: 'a'.repeat(64),
+        packageReadable: true,
+        fileCount: 1,
+        originalCount: 0,
+        verifiedFileCount: 1,
+        protectionBackupId: 'protection-1',
+        protectionCreated: true,
+        findings: [],
+      });
+      adapters.executeLocalRestore.mockResolvedValue({
+        restoreId: 'restore-1',
+        status: 'FAILED',
+        released: false,
+        holdRetained,
+        restoredRecords: null,
+        restoredOriginals: null,
+        restoredQueue: null,
+        reasonCode: 'RESTORE_EXECUTION_FAILED',
+        reason: '恢复写入前被拒绝',
+      });
 
-    render(<LocalBackupPanel canPrecheck />);
+      render(<LocalBackupPanel canPrecheck />);
 
-    const precheckAction = await screen.findByRole('button', { name: '恢复预检' });
-    fireEvent.click(precheckAction);
+      const precheckAction = await screen.findByRole('button', { name: '恢复预检' });
+      fireEvent.click(precheckAction);
 
-    const accept = await screen.findByRole('button', { name: '确认受理本次恢复' });
-    fireEvent.click(accept);
+      const accept = await screen.findByRole('button', { name: '确认受理本次恢复' });
+      fireEvent.click(accept);
 
-    const execute = await screen.findByRole('button', { name: '执行本次恢复' });
-    await waitFor(() => expect((execute as HTMLButtonElement).disabled).toBe(false));
-    fireEvent.click(execute);
-    fireEvent.click(await screen.findByRole('button', { name: '确认并开始恢复' }));
+      const execute = await screen.findByRole('button', { name: '执行本次恢复' });
+      await waitFor(() => expect((execute as HTMLButtonElement).disabled).toBe(false));
+      fireEvent.click(execute);
+      fireEvent.click(await screen.findByRole('button', { name: '确认并开始恢复' }));
 
-    await waitFor(() => {
-      expect(adapters.executeLocalRestore).toHaveBeenCalledWith('restore-1');
-    });
-    // 失败且保持冻结 ⇒ 必须显示"仍停写停传"，不得出现"已恢复/已解除冻结"
-    await waitFor(() => {
-      expect(screen.getAllByText(/仍处于停写停传/).length).toBeGreaterThan(0);
-    });
-    expect(screen.queryByText(/已恢复完成|已解除冻结/)).toBeNull();
-  });
+      await waitFor(() => {
+        expect(adapters.executeLocalRestore).toHaveBeenCalledWith('restore-1');
+      });
+      // 失败且保持冻结 ⇒ 必须显示"仍停写停传"，不得出现"已恢复/已解除冻结"
+      await waitFor(() => {
+        expect(screen.getByText('恢复写入前被拒绝')).toBeVisible();
+        expect(screen.queryAllByText(/仍处于停写停传/).length > 0).toBe(holdRetained);
+      });
+      expect(screen.queryByText(/已恢复完成|已解除冻结/)).toBeNull();
+    },
+  );
 
   it('手动备份展示真实阶段结果：上云与清理未被伪造为已完成', async () => {
     render(<LocalBackupPanel canPrecheck={false} />);
@@ -675,9 +679,10 @@ describe('备份与恢复面板', () => {
     );
     render(<LocalBackupPanel canPrecheck organizationId={4} />);
     fireEvent.click(await screen.findByRole('button', { name: '更早的任务' }));
-    await screen.findAllByRole('button', { name: '查看任务' });
+    // 等待任务行渲染，避免在满页表格中反复计算所有按钮的可访问名称。
+    expect(await screen.findAllByText('查看任务')).toHaveLength(5);
     expect(adapters.fetchLocalRestoreTasks).toHaveBeenCalledWith(4, 50);
-    expect(screen.queryByRole('button', { name: '更早的任务' })).toBeNull();
-    expect(screen.getByRole('button', { name: '更新的任务' })).toBeTruthy();
+    expect(screen.queryByText('更早的任务')).toBeNull();
+    expect(screen.getByText('更新的任务').closest('button')).toBeEnabled();
   });
 });
