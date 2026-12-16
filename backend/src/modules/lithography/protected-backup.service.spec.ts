@@ -286,6 +286,26 @@ describe('protected backup service', () => {
     expect(manifest.files.every((file) => file.relative_path !== 'files/gone.txt')).toBe(true);
   });
 
+  it('缺少原件时不能登记成可用的恢复保护副本', async () => {
+    const assets: Record<string, unknown>[] = [];
+    const service = buildService({
+      assets,
+      documents: [
+        { id: 1, ownerOrganizationId: 4, storageBackend: 'local', storageReference: 'gone.txt' },
+      ],
+      missingOriginal: true,
+    });
+    await expect(
+      service.generateProtectedBackup({
+        organizationId: 4,
+        runId: 11,
+        targetPath: nodePath.join(targetRoot, 'unsafe-protection'),
+        requireRestorable: true,
+      }),
+    ).rejects.toMatchObject({ code: 'ORIGINAL_BYTES_MISSING' });
+    expect(assets).toHaveLength(0);
+  });
+
   it('目标目录非空：拒绝覆盖', async () => {
     const occupied = nodePath.join(targetRoot, 'occupied');
     mkdirSync(occupied, { recursive: true });

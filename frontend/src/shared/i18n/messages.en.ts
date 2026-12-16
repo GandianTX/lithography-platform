@@ -518,12 +518,9 @@ export const EN_MESSAGES = {
     'The restore precheck did not pass, so it cannot be executed',
   'local-backup.reason.restoreInstallationMissing':
     'This device has no installation identity, so the restore cannot run',
-  'local-backup.reason.restoreVerifyFailed':
-    'Post-restore verification did not pass; writing and syncing remain suspended',
-  'local-backup.reason.restoreExecutionFailed':
-    'The restore failed; writing and syncing remain suspended',
-  'local-backup.reason.restoreWriteFailed':
-    'Writing the restored data failed; writing and syncing remain suspended',
+  'local-backup.reason.restoreVerifyFailed': 'Post-restore verification did not pass',
+  'local-backup.reason.restoreExecutionFailed': 'The restore failed',
+  'local-backup.reason.restoreWriteFailed': 'Writing the restored data failed',
   'local-backup.reason.restoreRollbackFailed':
     'Rolling back to the protection copy failed; writing and syncing remain suspended, manual handling required',
   'local-backup.reason.restoreProtectionUnreadable':

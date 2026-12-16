@@ -671,6 +671,44 @@ describe('恢复写入实现（S2-2／S2-3）', () => {
       );
     });
 
+    it.each([true, false])(
+      '共享原件只写一份，并在绑定失败时最多回收一次（成功=%s）',
+      async (ok) => {
+        const save = jest.fn().mockResolvedValue('shared-new.bin');
+        const remove = jest.fn().mockResolvedValue(undefined);
+        const { service, repositories } = buildWriter({
+          fileStorage: {
+            save,
+            open: jest.fn(),
+            delete: remove,
+            verifyIntegrity: jest.fn().mockResolvedValue(false),
+          },
+        });
+        repositories.maintenance_report_attachment.update.mockResolvedValue({
+          affected: ok ? 1 : 0,
+        });
+        const result = await service.restoreOriginals({
+          organizationId: 4,
+          restoreId: 'restore-shared',
+          packageRoot,
+          originals: [
+            { source: 'stored_file:f-1', storage_reference: 'ref/a.bin', sha256 },
+            { source: 'maintenance_report_attachment:24', storage_reference: 'ref/a.bin', sha256 },
+          ],
+          files: [{ relative_path: 'files/ref/a.bin', sha256, byte_size: bytes.byteLength }],
+        });
+        expect(save).toHaveBeenCalledTimes(1);
+        const restored = expect.objectContaining({ storageReference: 'shared-new.bin' });
+        expect(repositories.stored_file.update).toHaveBeenCalledWith({ fileId: 'f-1' }, restored);
+        expect(repositories.maintenance_report_attachment.update).toHaveBeenCalledWith(
+          { id: 24 },
+          restored,
+        );
+        expect(result).toMatchObject({ restored: ok ? 2 : 0, failed: ok ? 0 : 2 });
+        expect(remove).toHaveBeenCalledTimes(ok ? 0 : 1);
+      },
+    );
+
     it('报告附件自带存储引用 ⇒ 附件行一并指向还原后的字节', async () => {
       const { service, repositories } = buildWriter();
 
@@ -687,7 +725,7 @@ describe('恢复写入实现（S2-2／S2-3）', () => {
       expect(result.failed).toBe(0);
       expect(repositories.maintenance_report_attachment.update).toHaveBeenCalledWith(
         { id: 24 },
-        expect.objectContaining({ checksumSha256: sha256 }),
+        expect.objectContaining({ checksumSha256: sha256, storageBackend: 'LOCAL' }),
       );
     });
 

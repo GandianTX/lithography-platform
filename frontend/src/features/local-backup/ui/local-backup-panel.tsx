@@ -1016,9 +1016,11 @@ function PrecheckResultCard({
           banner
           showIcon
           type={
-            passed && !persisted?.holdRetained && persisted?.state !== 'CANCELLED'
-              ? 'success'
-              : 'warning'
+            persisted?.state === 'FAILED'
+              ? 'error'
+              : passed && !persisted?.holdRetained && persisted?.state !== 'CANCELLED'
+                ? 'success'
+                : 'warning'
           }
           title={
             persisted
@@ -1172,7 +1174,7 @@ function PrecheckResultCard({
         {/*
           执行恢复（管理员专属）。
           纪律：**受理 ≠ 恢复**——只有真正执行后才给结论；
-          失败或回滚未成功时，设备仍停写停传，必须如实呈现，不得显示为「已恢复」。
+          执行结果与冻结状态分别以服务端返回为准。
         */}
         {passed && canExecute && (canExecuteTask || executeState.status !== 'idle') ? (
           <div className="page-stack">
@@ -1234,11 +1236,9 @@ function RestoreExecutionResult({ result }: { result: LocalRestoreExecution }) {
         description={
           result.holdRetained
             ? t('local-backup.restore.holdRetained')
-            : succeeded && released
+            : released
               ? t('local-backup.restore.released')
-              : succeeded
-                ? t('local-backup.restore.holdRetained')
-                : undefined
+              : undefined
         }
       />
       <Descriptions

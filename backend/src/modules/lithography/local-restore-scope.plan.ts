@@ -173,7 +173,7 @@ export function assertRestoreRows(
 
   assertStoredFileBindings(tables);
   if (originals !== undefined) {
-    assertOriginalManifest(tables, originals);
+    assertOriginalManifest(tables, organizationId, originals);
   }
 }
 
@@ -222,26 +222,63 @@ function assertStoredFileBindings(tables: IndexedRows): void {
   }
 }
 
+/** Reuse the package-only original check before precheck/acceptance.
+ * Live references, retained cross-company repair files and FK closure are still
+ * decided under transaction locks by the writer.
+ */
+export function assertPackageOriginalManifest(
+  rows: RestoreRows,
+  organizationId: number,
+  originals: readonly LocalRestoreOriginalFact[],
+): void {
+  assertOriginalManifest(indexRows(rows), organizationId, originals);
+}
+
 function assertOriginalManifest(
   tables: IndexedRows,
+  organizationId: number,
   originals: readonly LocalRestoreOriginalFact[],
 ): void {
   const expected = new Map<string, RestoreRow>();
-  const references = new Set<string>();
+  const references = new Map<
+    string,
+    { table: (typeof originalsTables)[number]; row: RestoreRow }[]
+  >();
   for (const table of originalsTables) {
     for (const row of tables.get(table)?.values() ?? []) {
       const reference = row.storageReference;
       if (typeof reference !== 'string' || reference === '') {
         continue;
       }
-      // A shared physical reference cannot be independently replaced without deciding
-      // how to preserve the other owner. Do not guess for existing shared packages.
-      if (references.has(reference)) {
-        throw new RestoreScopeRejected();
-      }
-      references.add(reference);
+      const consumers = references.get(reference) ?? [];
+      consumers.push({ table, row });
+      references.set(reference, consumers);
       const id = table === 'stored_file' ? row.fileId : row.id;
       expected.set(table + ':' + String(id), row);
+    }
+  }
+  for (const consumers of references.values()) {
+    if (consumers.length < 2) continue;
+    // A report attachment and its authoritative stored file can describe the same bytes.
+    // Verify both owners here too, because precheck has no write transaction.
+    const files = consumers.filter(({ table }) => table === 'stored_file');
+    const file = files[0]?.row;
+    if (
+      files.length !== 1 ||
+      file?.bindingStatus !== StoredFileBindingStatus.BOUND ||
+      file.businessType !== StoredFileBusinessType.MAINTENANCE_REPORT ||
+      file.ownerOrganizationId !== organizationId ||
+      tables.get('maintenance_report')?.get(JSON.stringify([String(file.businessId)]))
+        ?.ownerOrganizationId !== organizationId ||
+      consumers.some(
+        ({ table, row }) =>
+          table !== 'stored_file' &&
+          (table !== 'maintenance_report_attachment' ||
+            row.fileId !== file.fileId ||
+            String(row.reportId) !== String(file.businessId)),
+      )
+    ) {
+      throw new RestoreScopeRejected();
     }
   }
   for (const original of originals) {
