@@ -166,7 +166,7 @@ describe('useAiDiagnosisWorkspace', () => {
         partId,
         display: partId === pilotFault.partId ? 'WARNING' : 'NORMAL',
       })),
-    } as AiQuestionStatus['visualization'];
+    } as NonNullable<AiQuestionStatus['visualization']>;
   }
 
   function readyPilotConversation() {
@@ -217,11 +217,18 @@ describe('useAiDiagnosisWorkspace', () => {
   });
 
   it.each([
-    { name: '试点协议', animation: pilotFault, focusPartId: null },
-    { name: '旧协议', animation: null, focusPartId: pilotFault.partId },
+    { name: '试点协议', animation: pilotFault, permission: false, focusPartId: null },
+    { name: '试点动画缓存缺失', animation: null, permission: false, focusPartId: null },
+    {
+      name: '滚动更新时未标记的静态缓存',
+      animation: null,
+      permission: undefined,
+      focusPartId: null,
+    },
+    { name: '旧协议', animation: null, permission: true, focusPartId: pilotFault.partId },
   ])(
     '重开生成中的会话，$name 的正文和静态警告保留，旧动效仅用于旧协议',
-    async ({ animation, focusPartId }) => {
+    async ({ animation, permission, focusPartId }) => {
       const pending = buildDetail();
       const answer = {
         messageId: 41,
@@ -250,7 +257,10 @@ describe('useAiDiagnosisWorkspace', () => {
         status.resolve(
           buildStatus({
             status: 'SUCCEEDED',
-            visualization: buildFaultVisualization(),
+            visualization: {
+              ...buildFaultVisualization(),
+              ...(permission === undefined ? {} : { legacyFocusAllowed: permission }),
+            },
             animation,
             answer,
           }),

@@ -355,10 +355,11 @@ export function useAiDiagnosisWorkspace() {
       setState((current) => ({
         ...current,
         visualization: parsed.visualization,
-        // Pilot replies may retain a verified static WARNING. Only legacy replies
-        // can start Canvas focus without going through the current-page gate.
+        // Missing animation is not legacy: its independent cache key can fail or expire.
         legacyFaultFocusPartId:
-          status.animation == null ? pickAiFaultFocusPart(parsed.visualization) : null,
+          status.animation == null && parsed.visualization?.legacyFocusAllowed === true
+            ? pickAiFaultFocusPart(parsed.visualization)
+            : null,
         visualizationDegraded: parsed.degraded,
         animation: animation ?? current.animation,
       }));

@@ -31,12 +31,18 @@ export type AiConversationAnimationStoreKey = AiConversationVisualizationStoreKe
   readonly answerMessageId: number;
 };
 
+/** Server-only playback authorization, stored atomically with the static graph. */
+export type AiConversationCachedVisualization = AiConversationVisualization & {
+  /** Old TTL entries may omit this. Omission does not authorize legacy playback. */
+  readonly legacyFocusAllowed?: boolean;
+};
+
 export interface AiConversationVisualizationStore {
   save(
     key: AiConversationVisualizationStoreKey,
-    visualization: AiConversationVisualization,
+    visualization: AiConversationCachedVisualization,
   ): Promise<boolean>;
-  load(key: AiConversationVisualizationStoreKey): Promise<AiConversationVisualization | null>;
+  load(key: AiConversationVisualizationStoreKey): Promise<AiConversationCachedVisualization | null>;
   saveAnimation?(
     key: AiConversationAnimationStoreKey,
     animation: AiConversationAnimation,
@@ -61,7 +67,7 @@ export class RedisAiConversationVisualizationStore implements AiConversationVisu
 
   async save(
     key: AiConversationVisualizationStoreKey,
-    visualization: AiConversationVisualization,
+    visualization: AiConversationCachedVisualization,
   ): Promise<boolean> {
     try {
       await this.redis.set(
@@ -82,7 +88,7 @@ export class RedisAiConversationVisualizationStore implements AiConversationVisu
 
   async load(
     key: AiConversationVisualizationStoreKey,
-  ): Promise<AiConversationVisualization | null> {
+  ): Promise<AiConversationCachedVisualization | null> {
     try {
       const raw = await this.redis.get(this.buildKey(key));
       if (!raw) {
@@ -135,7 +141,7 @@ export class RedisAiConversationVisualizationStore implements AiConversationVisu
   }
 }
 
-function isVisualization(value: unknown): value is AiConversationVisualization {
+function isVisualization(value: unknown): value is AiConversationCachedVisualization {
   if (typeof value !== 'object' || value === null) {
     return false;
   }

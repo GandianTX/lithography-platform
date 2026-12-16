@@ -273,7 +273,12 @@ export class AiConversationReplyWorkflowHandler implements AiWorkflowHandler {
               // 图形与已保存回答同属新版本；读取固定版本 V 时才包含它
               contentVersion: saved.contentVersion,
             },
-            invocation.visualization,
+            {
+              ...invocation.visualization,
+              // Derive this from the server-authored dispatch context, not model output or
+              // the independent animation key. It must survive alongside any static WARNING.
+              legacyFocusAllowed: payload.request.animationContext == null && !invocation.animation,
+            },
           );
 
     return {

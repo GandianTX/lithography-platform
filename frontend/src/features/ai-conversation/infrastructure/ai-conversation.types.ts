@@ -100,6 +100,8 @@ export type AiVisualization = {
   sceneId: string;
   stage: number | null;
   parts: AiVisualizationPart[];
+  /** Server-owned permission stored with the static snapshot; missing means static only. */
+  legacyFocusAllowed?: boolean;
 };
 
 export type AiQuestionStatus = {
