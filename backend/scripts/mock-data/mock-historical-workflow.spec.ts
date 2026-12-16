@@ -18,6 +18,7 @@ import {
 import {
   HistoricalAccessDenied,
   HistoricalOutcomeUnknown,
+  preflightHistoricalWorkflow,
   runHistoricalWorkflow,
   type HistoricalDetail,
   type HistoricalFact,
@@ -187,17 +188,17 @@ function fixture() {
   }
   const gate = jest.fn();
   const login = jest.fn((actor: HistoricalActor) => Promise.resolve(session(actor)));
-  const run = () =>
-    runHistoricalWorkflow({
-      gate,
-      actors,
-      facts: () => [...rows.values()],
-      uploadedIds: () => [...bytes.keys()],
-      journal,
-      login,
-      verifyStaged: () => undefined,
-    });
-  return { actors, rows, marks, views, flags, writes, keys, run, gate, login, counters };
+  const deps = {
+    gate,
+    actors,
+    facts: () => [...rows.values()],
+    uploadedIds: () => [...bytes.keys()],
+    journal,
+    login,
+    verifyStaged: () => undefined,
+  };
+  const run = () => runHistoricalWorkflow(deps);
+  return { deps, actors, rows, marks, views, flags, writes, keys, run, gate, login, counters };
 }
 
 it('creates twelve historical reports for the four exact actors, then does not write on rerun', async () => {
@@ -360,6 +361,78 @@ it('serializes the real private journal and never recreates missing enrollment',
     await expect(withHistoricalJournal(root, target, () => Promise.resolve())).rejects.toThrow(
       /版本/,
     );
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+it('preflights partial success without login or publication, and resumes only missing scenarios', async () => {
+  const h = fixture();
+  const append = h.deps.journal.append;
+  const blockedKey = historicalScenes[1].key;
+  h.deps.journal.append = (key, stage, value) => {
+    if (key === blockedKey && stage === 'upload-pending')
+      throw new Error('pre-request interruption');
+    append(key, stage, value);
+  };
+  await expect(h.run()).rejects.toThrow('pre-request interruption');
+  expect(h.writes).toEqual({ create: 1, submit: 0, upload: 0, confirm: 0 });
+  h.deps.journal.append = append;
+  h.login.mockClear();
+  expect(preflightHistoricalWorkflow(h.deps, () => [])).toEqual({ registered: 1, pending: 11 });
+  expect(h.login).not.toHaveBeenCalled();
+  const resumed = await h.run();
+  expect(resumed.filter(({ created }) => created)).toHaveLength(11);
+  h.marks.clear();
+  h.login.mockClear();
+  expect(() => preflightHistoricalWorkflow(h.deps, () => [])).toThrow(/未登记/);
+  await expect(h.run()).rejects.toThrow(/未登记/);
+  expect(h.login).not.toHaveBeenCalled();
+  expect(h.writes).toEqual({ create: 8, submit: 4, upload: 8, confirm: 0 });
+});
+
+it('requires the same fixed and intact private demo enrollment, without creating it at preflight', async () => {
+  const root = mkdtempSync(join(tmpdir(), 'demo-hist-'));
+  const database = 'simulated_existing_demo';
+  const serverUuid = 'abcdef11-abcd-abcd-abcd-123456789abc';
+  const parent = join(root, 'demo-journal');
+  const directory = join(parent, database + '--' + serverUuid);
+  const demo = {
+    directory,
+    enrollmentId: serverUuid,
+    apiOrigin: 'http://127.0.0.1:14081',
+    originals: '/var/local/demo-originals',
+  };
+  const enrollment = join(directory, 'enrollment.json');
+  const run = jest.fn(async (store: HistoricalJournal) =>
+    Promise.resolve(store.read(historicalScenes[0].key, 'verified')),
+  );
+  const read = (target = { database, serverUuid, demo }) =>
+    withHistoricalJournal(root, target, run, true);
+  try {
+    await expect(read()).rejects.toThrow();
+    expect(run).not.toHaveBeenCalled();
+    mkdirSync(parent, { mode: 0o700 });
+    mkdirSync(directory, { mode: 0o700 });
+    writeFileSync(
+      enrollment,
+      JSON.stringify({ database, serverUuid, mode: 'demo', version: HISTORICAL_VERSION, ...demo }),
+      { mode: 0o600 },
+    );
+    await expect(read()).resolves.toBeNull();
+    await expect(read({ database: 'renamed_db', serverUuid, demo })).rejects.toThrow();
+    await expect(
+      read({ database, serverUuid: 'abcdef22-abcd-abcd-abcd-123456789abc', demo }),
+    ).rejects.toThrow();
+    await expect(
+      read({ database, serverUuid, demo: { ...demo, directory: parent } }),
+    ).rejects.toThrow();
+    await expect(
+      read({ database, serverUuid, demo: { ...demo, originals: '/var/local/other-originals' } }),
+    ).rejects.toThrow();
+    writeFileSync(join(directory, '.running'), 'held', { flag: 'wx', mode: 0o600 });
+    await expect(read()).rejects.toThrow(/运行锁/);
+    expect(run).toHaveBeenCalledTimes(1);
   } finally {
     rmSync(root, { recursive: true, force: true });
   }

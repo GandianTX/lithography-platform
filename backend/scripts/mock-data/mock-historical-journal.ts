@@ -13,7 +13,7 @@ import {
 } from 'node:fs';
 import { join } from 'node:path';
 import { HISTORICAL_VERSION, historicalScenes } from './mock-historical-scenes';
-import { HIST_DATABASE, HIST_UUID } from './mock-historical-target';
+import { HIST_DATABASE, HIST_UUID, isHistoricalDemoDatabase } from './mock-historical-target';
 
 export type Json = Record<string, unknown>;
 export function record(value: unknown): Json {
@@ -88,10 +88,29 @@ function persist(directory: string, name: string, data: Json) {
   }
 }
 
-export function historicalJournalPath(
-  root: string,
-  target: { database: string; serverUuid: string },
-) {
+export type HistoricalJournalTarget = {
+  database: string;
+  serverUuid: string;
+  demo?: {
+    directory: string;
+    enrollmentId: string;
+    apiOrigin: string;
+    originals: string;
+  };
+};
+
+export function historicalJournalPath(root: string, target: HistoricalJournalTarget) {
+  if (target.demo) {
+    const directory = join(root, 'demo-journal', target.database + '--' + target.serverUuid);
+    if (
+      !isHistoricalDemoDatabase(target.database) ||
+      !HIST_UUID.test(target.serverUuid) ||
+      !HIST_UUID.test(target.demo.enrollmentId) ||
+      target.demo.directory !== directory
+    )
+      throw new Error('演示持久日志位置或目标登记无效');
+    return directory;
+  }
   if (!HIST_DATABASE.test(target.database) || !HIST_UUID.test(target.serverUuid)) {
     throw new Error('历史补档日志目标无效');
   }
@@ -101,18 +120,25 @@ export function historicalJournalPath(
 /** Only an independently enrolled and intact journal can be used. Never auto-create or adopt one. */
 export async function withHistoricalJournal<R>(
   root: string,
-  target: { database: string; serverUuid: string },
+  target: HistoricalJournalTarget,
   run: (journal: HistoricalJournal) => Promise<R>,
+  readOnly = false,
 ): Promise<R> {
   requirePrivate(root, true);
-  requirePrivate(join(root, 'journal'), true);
+  requirePrivate(join(root, target.demo ? 'demo-journal' : 'journal'), true);
   const directory = historicalJournalPath(root, target);
   requirePrivate(directory, true);
   const seal = parse(join(directory, 'enrollment.json'));
   if (
     seal.database !== target.database ||
     seal.serverUuid !== target.serverUuid.toLowerCase() ||
-    seal.version !== HISTORICAL_VERSION
+    seal.version !== HISTORICAL_VERSION ||
+    (target.demo
+      ? seal.mode !== 'demo' ||
+        seal.enrollmentId !== target.demo.enrollmentId ||
+        seal.apiOrigin !== target.demo.apiOrigin ||
+        seal.originals !== target.demo.originals
+      : seal.mode !== undefined)
   )
     throw new Error('持久日志目标或版本不符；禁止重新认领');
   const known = new Set(
@@ -127,7 +153,10 @@ export async function withHistoricalJournal<R>(
   ) {
     throw new Error('持久日志含未经登记的记录');
   }
-  persist(directory, '.running', { pid: process.pid });
+  const lockPath = join(directory, '.running');
+  if (readOnly) {
+    if (lstatSync(lockPath, { throwIfNoEntry: false })) throw new Error('演示日志有未处理的运行锁');
+  } else persist(directory, '.running', { pid: process.pid });
   const file = (key: string, stage: Stage) => {
     const name = key + '.' + stage + '.json';
     if (!known.has(name)) throw new Error('未知历史补档场景');
@@ -141,10 +170,11 @@ export async function withHistoricalJournal<R>(
         return lstatSync(path, { throwIfNoEntry: false }) ? parse(path) : null;
       },
       append(key, stage, value) {
+        if (readOnly) throw new Error('只读预检禁止写入持久日志');
         persist(directory, file(key, stage), value);
       },
     });
   } finally {
-    unlinkSync(join(directory, '.running'));
+    if (!readOnly) unlinkSync(lockPath);
   }
 }
