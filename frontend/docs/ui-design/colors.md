@@ -58,6 +58,10 @@ AI 强调色由 `--color-ai-accent` 及其派生变量承载，当前只服务�
 
 AI 区域的小号说明文字仍使用 `--ant-color-text`、`--ant-color-text-secondary` 或对应语义变量。
 
+AI 诊断 Canvas 的 `--ai-geo-diagnostic-label-bg`、`--ai-geo-diagnostic-label-text`
+和 `--ai-geo-diagnostic-verified` 分别用于模型标签底色、文字和已核实正常的路径。
+集中登记保留离线小样验收过的颜色，只用于 Canvas，不用于业务表单。
+
 ## 状态色
 
 错误、警告、成功、信息状态优先使用 Ant Design 的 `Alert`、`Result`、`Tag`、`Badge`、`message`、`Form.Item status` 等组件语义。

@@ -100,6 +100,8 @@ export type AiVisualization = {
   sceneId: string;
   stage: number | null;
   parts: AiVisualizationPart[];
+  /** Server-owned permission stored with the static snapshot; missing means static only. */
+  legacyFocusAllowed?: boolean;
 };
 
 export type AiQuestionStatus = {
@@ -113,6 +115,8 @@ export type AiQuestionStatus = {
   answer: AiConversationMessage | null;
   /** 短时图形（过期/缺失为 null，正文照常） */
   visualization: AiVisualization | null;
+  /** Optional validated reply action; untrusted ingress is checked by the workspace. */
+  animation?: unknown;
 };
 
 /** 导出格式（PDF 为正式页面入口；RAW_JSON 属受控技术操作，普通页面不提供） */

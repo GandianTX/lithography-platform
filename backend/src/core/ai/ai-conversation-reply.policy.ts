@@ -1,3 +1,5 @@
+import { AI_VISUALIZATION_PART_IDS, type AiVisualizationPartId } from './ai-visualization-parts';
+
 // src/core/ai/ai-conversation-reply.policy.ts
 // 纯策略：解析并校验模型回复信封；正文与图形分别裁决（图形非法只降级）。
 // 无 I/O、无框架、无副作用。
@@ -11,19 +13,7 @@ import {
 export const AI_CONVERSATION_REPLY_TEXT_MAX_UNITS = 12000;
 
 /** 图形部件白名单（11 个；几何与配色由前端定义，服务端只校验标识） */
-export const AI_VISUALIZATION_PART_IDS = [
-  'controller',
-  'reticle_cassette',
-  'reticle_arm',
-  'reticle_table',
-  'reticle_vacuum',
-  'positioning_laser',
-  'wafer_cassette',
-  'wafer_arm',
-  'alignment_table',
-  'wafer_stage',
-  'projection_lens',
-] as const;
+export { AI_VISUALIZATION_PART_IDS, type AiVisualizationPartId } from './ai-visualization-parts';
 
 /** 部件展示态（API 约定：NORMAL/HIGHLIGHT/WARNING/HIDDEN；几何与配色由前端定义） */
 export const AI_VISUALIZATION_DISPLAYS = ['NORMAL', 'WARNING', 'HIGHLIGHT', 'HIDDEN'] as const;
@@ -31,7 +21,6 @@ export const AI_VISUALIZATION_DISPLAYS = ['NORMAL', 'WARNING', 'HIGHLIGHT', 'HID
 /** 图形必须给齐的部件数（API 约定：给齐 11 个部件，缺失即降级） */
 export const AI_VISUALIZATION_REQUIRED_PART_COUNT = AI_VISUALIZATION_PART_IDS.length;
 
-export type AiVisualizationPartId = (typeof AI_VISUALIZATION_PART_IDS)[number];
 export type AiVisualizationDisplay = (typeof AI_VISUALIZATION_DISPLAYS)[number];
 
 export type AiConversationVisualization = {
@@ -44,7 +33,15 @@ export type AiConversationVisualization = {
   }>;
 };
 
+import {
+  animationSafeVisualization,
+  parseAiAnimation,
+  type AnimationContext,
+  type AiConversationAnimation,
+} from '@src/core/ai/ai-conversation-animation.policy';
+
 export type AiConversationReplyParseResult = {
+  readonly animation?: AiConversationAnimation;
   readonly text: string;
   readonly visualization: AiConversationVisualization | null;
   /** 图形缺失或非法而正文保留时为 true（用于诊断与前端提示） */
@@ -85,6 +82,7 @@ export class AiConversationReplyError extends Error {
 export function parseAiConversationReply(
   rawOutputText: string,
   expectedRequestId: string,
+  animationContext?: AnimationContext,
 ): AiConversationReplyParseResult {
   const parsed = parseJsonObject(rawOutputText);
   if (parsed === null) {
@@ -113,9 +111,20 @@ export function parseAiConversationReply(
   }
 
   const visualization = normalizeVisualization(content.visualization);
+  const animation = parseAiAnimation(
+    content.animation,
+    animationContext,
+    false,
+    visualization.visualization?.stage,
+  );
   return {
     text,
-    visualization: visualization.visualization,
+    ...(animation ? { animation } : {}),
+    visualization: animationSafeVisualization(
+      visualization.visualization,
+      animationContext,
+      animation,
+    ),
     visualizationDegraded: visualization.degraded,
   };
 }

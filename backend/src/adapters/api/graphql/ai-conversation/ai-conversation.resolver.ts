@@ -275,6 +275,7 @@ export class AiConversationResolver {
       questionText: status.questionText,
       answer: status.answer ? this.toMessageDTO(status.answer) : null,
       visualization: status.visualization ?? null,
+      animation: status.animation ?? null,
     };
   }
 }

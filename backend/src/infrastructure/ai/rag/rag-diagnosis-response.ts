@@ -19,9 +19,17 @@ import {
   type RagDiagnosisVisualizationPart,
 } from '@usecases/common/ports/rag-diagnosis-client.contract';
 
+import {
+  animationSafeVisualization,
+  parseAiAnimation,
+  type AnimationContext,
+  type AiConversationAnimation,
+} from '@src/core/ai/ai-conversation-animation.policy';
+
 export type RagDiagnosisResponseParseResult =
   | Readonly<{
       ok: true;
+      animation?: AiConversationAnimation;
       text: string;
       visualization: RagDiagnosisVisualization | null;
     }>
@@ -102,6 +110,7 @@ const parseVisualization = (value: unknown): RagDiagnosisVisualization | null =>
  * 解析 2xx 回复：先按 UTF-8 严格解码，再校验协议版本、回显 requestId 与正文。
  */
 export function parseRagDiagnosisResponse(input: {
+  readonly animationContext?: AnimationContext;
   readonly bytes: Uint8Array;
   readonly requestId: string;
 }): RagDiagnosisResponseParseResult {
@@ -138,9 +147,17 @@ export function parseRagDiagnosisResponse(input: {
     return INVALID;
   }
 
+  const visual = parseVisualization(content.visualization);
+  const animation = parseAiAnimation(
+    content.animation,
+    input.animationContext,
+    false,
+    visual?.stage,
+  );
   return {
     ok: true,
+    ...(animation ? { animation } : {}),
     text,
-    visualization: parseVisualization(content.visualization),
+    visualization: animationSafeVisualization(visual, input.animationContext, animation),
   };
 }

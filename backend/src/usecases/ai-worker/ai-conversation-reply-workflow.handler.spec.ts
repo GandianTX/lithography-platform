@@ -2,10 +2,15 @@
 /// <reference types="jest" />
 
 import type { PersistenceTransactionContext } from '@app-types/common/transaction.types';
+import { IdentityTypeEnum } from '@app-types/models/account.types';
 import { AiMessageAnalysisStatus } from '@app-types/models/ai-conversation.types';
 import { AiConversationReplyError } from '@src/core/ai/ai-conversation-reply.policy';
 import type { AiConversationRequestEnvelope } from '@src/core/ai/ai-conversation-request.policy';
 import { DomainError } from '@src/core/common/errors/domain-error';
+import { RedisAiConversationVisualizationStore } from '@src/infrastructure/ai/conversation/ai-conversation-visualization.store';
+import type { AiConversationQueryService } from '@src/modules/lithography/queries/ai-conversation.query.service';
+import type { TrustedOrganizationContextQueryService } from '@src/modules/lithography/queries/trusted-organization-context.query.service';
+import { GetAiQuestionStatusUsecase } from '@src/usecases/ai-conversation/get-ai-question-status.usecase';
 import type { AiConversationService } from '@src/modules/lithography/ai-conversation.service';
 import type { AiWorkflowContextView } from '@src/modules/ai-workflow-context/ai-workflow-context.types';
 import type { TransactionRunner } from '@src/usecases/common/ports/transaction-runner.contract';
@@ -74,7 +79,7 @@ describe('AiConversationReplyWorkflowHandler', () => {
 
   let aiConversationService: Record<string, jest.Mock>;
   let modelInvoker: { invoke: jest.Mock };
-  let visualizationStore: { save: jest.Mock; load: jest.Mock };
+  let visualizationStore: { save: jest.Mock; load: jest.Mock; saveAnimation: jest.Mock };
   let transactionRunner: TransactionRunner;
   let executionLookup: {
     findActiveExecutionByBizTarget: jest.Mock;
@@ -96,7 +101,11 @@ describe('AiConversationReplyWorkflowHandler', () => {
       markAnalysisFailed: jest.fn().mockResolvedValue(true),
     };
     modelInvoker = { invoke: jest.fn().mockResolvedValue({ ...INVOCATION_OK }) };
-    visualizationStore = { save: jest.fn().mockResolvedValue(true), load: jest.fn() };
+    visualizationStore = {
+      save: jest.fn().mockResolvedValue(true),
+      load: jest.fn(),
+      saveAnimation: jest.fn().mockResolvedValue(true),
+    };
     transactionRunner = {
       run: jest.fn(async (work: (context: PersistenceTransactionContext) => Promise<unknown>) =>
         work(transactionContext),
@@ -194,8 +203,172 @@ describe('AiConversationReplyWorkflowHandler', () => {
         sceneId: 'LITHO_WORKFLOW_V1',
         stage: 2,
         parts: [{ partId: 'reticle_arm', display: 'HIGHLIGHT' }],
+        legacyFocusAllowed: true,
       },
     );
+  });
+
+  it.each(['write-failed', 'read-failed', 'expired', 'present', 'legacy'] as const)(
+    'carries static playback permission from Worker to status independently of animation (%s)',
+    async (mode) => {
+      const entries = new Map<string, string>();
+      const isAnimationKey = (key: string) => key.includes(':animation:');
+      const redis = {
+        set: jest.fn(async (key: string, value: string) => {
+          if (isAnimationKey(key) && mode === 'write-failed') {
+            throw new Error('animation-only write failure');
+          }
+          entries.set(key, value);
+        }),
+        get: jest.fn(async (key: string) => {
+          if (isAnimationKey(key) && mode === 'read-failed') {
+            throw new Error('animation-only read failure');
+          }
+          return entries.get(key) ?? null;
+        }),
+      };
+      const store = new RedisAiConversationVisualizationStore(
+        redis as never,
+        { get: () => 60 } as never,
+      );
+      const answer = {
+        id: 42,
+        messageSeq: 6,
+        turnNo: 1,
+        questionUuid: null,
+        role: 'ASSISTANT',
+        contentText: INVOCATION_OK.text,
+        contentVersion: 3,
+        createdAt: new Date(),
+      };
+      const pilot = mode !== 'legacy';
+      const animation = {
+        version: 1,
+        partId: 'reticle_arm',
+        kind: 'FAULT_LOCATE',
+        stage: 2,
+        isFault: true,
+        steps: [
+          {
+            checkCode: 'POSITION_FEEDBACK',
+            outcome: 'FAULT',
+            evidenceId: 'E1',
+            label: '反馈异常',
+          },
+        ],
+      };
+      const staticGraph = {
+        ...INVOCATION_OK.visualization,
+        parts: [{ partId: 'reticle_arm', display: 'WARNING' }],
+      };
+      aiConversationService.findAnalysisByQuestion.mockResolvedValue(analysis());
+      aiConversationService.insertAnswerMessage.mockResolvedValue(answer);
+      aiConversationService.completeAnalysis.mockImplementation(async () => {
+        aiConversationService.findAnalysisByQuestion.mockResolvedValue(
+          analysis({
+            status: AiMessageAnalysisStatus.SUCCEEDED,
+            answerMessageId: 42,
+            contentVersion: 3,
+          }),
+        );
+        return true;
+      });
+      modelInvoker.invoke.mockResolvedValue({
+        ...INVOCATION_OK,
+        visualization: staticGraph,
+        ...(pilot ? { animation } : {}),
+      });
+      const worker = new AiConversationReplyWorkflowHandler(
+        aiConversationService as unknown as AiConversationService,
+        modelInvoker,
+        store,
+        transactionRunner,
+        executionLookup,
+      );
+      const result = await worker.handle({
+        context: CONTEXT,
+        inputPayload: payload({
+          request: pilot
+            ? {
+                ...REQUEST,
+                animationContext: {
+                  catalogVersion: 'LITHO_PARTS_V1',
+                  observations: [
+                    {
+                      evidenceId: 'E1',
+                      partId: 'reticle_arm',
+                      checkCode: 'POSITION_FEEDBACK',
+                      outcome: 'FAULT',
+                    },
+                  ],
+                },
+              }
+            : REQUEST,
+        }),
+      });
+      expect(result.outputPayload).toMatchObject({ visualizationSaved: true, answerMessageId: 42 });
+      const animationKey = 'ai:conv:visual:7:' + QUESTION_UUID + ':3:animation:42';
+      if (mode === 'expired') expect(entries.delete(animationKey)).toBe(true);
+      const query = new GetAiQuestionStatusUsecase(
+        {
+          findVisibleHeader: jest.fn().mockResolvedValue({ id: 7 }),
+          findAnalysisByQuestion: aiConversationService.findAnalysisByQuestion,
+          findQuestionMessage: jest.fn().mockResolvedValue(null),
+          findAnswerMessage: jest.fn().mockResolvedValue(answer),
+        } as unknown as AiConversationQueryService,
+        {
+          tryResolveForAccount: jest.fn().mockResolvedValue({ organizationId: 4 }),
+        } as unknown as TrustedOrganizationContextQueryService,
+        store,
+      );
+      const status = await query.execute({
+        session: {
+          accountId: 10,
+          roles: [IdentityTypeEnum.ENGINEER],
+          activeRole: IdentityTypeEnum.ENGINEER,
+        },
+        conversationId: 7,
+        questionUuid: QUESTION_UUID,
+      });
+      expect(status.status).toBe(AiMessageAnalysisStatus.SUCCEEDED);
+      expect(status.answer?.text).toBe(INVOCATION_OK.text);
+      expect(status.visualization).toEqual({ ...staticGraph, legacyFocusAllowed: !pilot });
+      expect(status.animation ?? null).toEqual(mode === 'present' ? animation : null);
+    },
+  );
+
+  it('stores animation-only result under the exact answer before the success commit', async () => {
+    const events: string[] = [];
+    const animation = {
+      version: 1,
+      stage: null,
+      kind: 'PART_LOOKUP',
+      partId: 'wafer_stage',
+      isFault: null,
+      steps: [],
+    };
+    aiConversationService.findAnalysisByQuestion.mockResolvedValue(analysis());
+    aiConversationService.insertAnswerMessage.mockResolvedValue({ id: 42 });
+    modelInvoker.invoke.mockResolvedValue({ ...INVOCATION_OK, visualization: null, animation });
+    jest.mocked(transactionRunner.run).mockImplementation(async (work) => {
+      const result = await work(transactionContext);
+      events.push('commit');
+      return result;
+    });
+    visualizationStore.saveAnimation.mockImplementation(async () => {
+      events.push('animation');
+      return true;
+    });
+
+    await run();
+
+    expect(visualizationStore.saveAnimation).toHaveBeenCalledWith(
+      { conversationId: 7, questionUuid: QUESTION_UUID, contentVersion: 3, answerMessageId: 42 },
+      animation,
+    );
+    expect(events).toContain('animation');
+    expect(events.indexOf('animation')).toBeLessThan(events.lastIndexOf('commit'));
+    expect(visualizationStore.save).not.toHaveBeenCalled();
   });
 
   it('重复回放：分析已成功时不调用模型，直接以既有事实结束', async () => {

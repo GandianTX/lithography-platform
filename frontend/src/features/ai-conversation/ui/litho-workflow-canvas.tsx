@@ -19,6 +19,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 import { useI18n } from '@/shared/i18n';
 
+import type { DiagnosticAnimation } from '../domain/ai-diagnostic-animation';
 import {
   AI_PART_MOUNTS,
   AI_SCENE_BASE_GEOMETRY,
@@ -33,6 +34,12 @@ import {
 } from '../domain/litho-geometry';
 import type { AiPartDisplay } from '../infrastructure/ai-conversation.types';
 
+import {
+  type DiagnosticAnimationColors,
+  getDiagnosticAnimationDuration,
+  paintDiagnosticAnimation,
+  resolveDiagnosticFrame,
+} from './diagnostic-animation-painter';
 import { connectFaultCard, type FaultCardConnection, placeFaultCard } from './fault-card-layout';
 
 /** 动效节奏（毫秒）：扫描线 → 聚焦 → 脉冲 → 锁定 */
@@ -61,6 +68,7 @@ const KEYBOARD_ZOOM_FACTOR = 1.15;
 const LOCKED_RING_RADIUS = 18;
 
 export type LithoWorkflowCanvasProps = {
+  readonly diagnosticAnimation?: DiagnosticAnimation;
   /** 部件展示态（未列出的部件按 NORMAL 处理） */
   readonly displays: Record<string, AiPartDisplay>;
   /** 故障定位目标部件（WARNING 升级为锁定故障） */
@@ -93,6 +101,7 @@ type ResolvedColors = {
   readonly base: ResolvedFaceColors;
   readonly grid: string;
   readonly scan: string;
+  readonly diagnostic: DiagnosticAnimationColors;
   /** 面片斜向网格线（原型技术线框质感），按展示态分档 */
   readonly hatch: Record<string, string>;
   /** 悬停高亮填充（V44 原型同值，见 --ai-geo-hover-fill 基准登记） */
@@ -139,6 +148,13 @@ function resolveColors(): ResolvedColors {
     },
     grid: read('--ai-geo-grid'),
     scan: read('--ai-geo-scan'),
+    diagnostic: {
+      scan: read('--ai-geo-outline'),
+      fault: read('--ai-geo-outline-fault'),
+      verified: read('--ai-geo-diagnostic-verified'),
+      labelBackground: read('--ai-geo-diagnostic-label-bg'),
+      labelText: read('--ai-geo-diagnostic-label-text'),
+    },
     hatch: {
       NORMAL: read('--ai-geo-hatch'),
       HIGHLIGHT: read('--ai-geo-hatch'),
@@ -193,13 +209,14 @@ function smoothStep(progress: number): number {
 
 export function LithoWorkflowCanvas({
   ariaLabel,
+  diagnosticAnimation,
   displays,
   faultDescription,
   faultIdentity,
   focusPartId,
   onHoverPart,
 }: LithoWorkflowCanvasProps) {
-  const { t } = useI18n();
+  const { t, language } = useI18n();
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   /** tooltip 与容器引用（用于贴边翻转定位） */
   const tipRef = useRef<HTMLDivElement | null>(null);
@@ -246,11 +263,14 @@ export function LithoWorkflowCanvas({
   );
 
   const focusTitle = useMemo(() => {
-    if (focusGeometry === null) {
+    if (
+      focusGeometry === null ||
+      (diagnosticAnimation && diagnosticAnimation.kind !== 'FAULT_LOCATE')
+    ) {
       return null;
     }
     return `${t(focusGeometry.labelKey)} · ${t('ai.scene.faultLocked')}`;
-  }, [focusGeometry, t]);
+  }, [diagnosticAnimation, focusGeometry, t]);
 
   /** 绘制一帧：底座 + 部件盒体（按深度排序）+ 故障定位覆盖层 */
   const draw = useCallback(
@@ -297,15 +317,23 @@ export function LithoWorkflowCanvas({
       }
 
       const animation = animationRef.current;
+      const pilotDuration = diagnosticAnimation
+        ? getDiagnosticAnimationDuration(diagnosticAnimation)
+        : ANIMATION_DURATION_MS;
       const elapsed =
-        animation === null ? 0 : reduced ? ANIMATION_DURATION_MS : timestamp - animation.startedAt;
+        animation === null ? 0 : reduced ? pilotDuration : timestamp - animation.startedAt;
+      const pilotFrame = diagnosticAnimation
+        ? resolveDiagnosticFrame(diagnosticAnimation, Math.min(pilotDuration, elapsed))
+        : null;
 
       // 镜头聚焦：进度饱和后保持终值（结束边界后不回退到旧基准）。
       // reduced-motion 时直接呈现目标终态（原型同口径：立即到目标视角）。
       let viewAngle = cameraRef.current.angle;
       let viewZoom = cameraRef.current.zoom;
       if (animation !== null && !cameraTakenOverRef.current) {
-        const focusProgress = reduced ? 1 : Math.min(1, elapsed / FOCUS_CAMERA_MS);
+        const focusProgress = reduced
+          ? 1
+          : Math.min(1, elapsed / (pilotFrame ? 1000 : FOCUS_CAMERA_MS));
         const ease = smoothStep(focusProgress);
         const delta = FOCUS_TARGET_ANGLE - animation.baseAngle;
         const direction = Math.atan2(Math.sin(delta), Math.cos(delta)) * ease;
@@ -321,8 +349,9 @@ export function LithoWorkflowCanvas({
       canvas.dataset.cameraZoom = String(viewZoom);
 
       const options = { width, height, angle: viewAngle, zoom: viewZoom };
-      const isLocked = elapsed >= LOCK_START_MS;
-      const ghostOthers = focusPartId !== null && elapsed >= FOCUS_START_MS;
+      const isLocked = pilotFrame?.locked ?? elapsed >= LOCK_START_MS;
+      const ghostOthers =
+        focusPartId !== null && (pilotFrame ? pilotFrame.locked : elapsed >= FOCUS_START_MS);
 
       // 统一面集合：底座 + 部件 + 支架，按原型口径全局深度排序。
       // 绘制、拾取与遮挡判定共用同一套面，避免「点到的不是看到的」。
@@ -334,7 +363,29 @@ export function LithoWorkflowCanvas({
       drawSurfaces(context, surfaces, colors, hoveredPartId);
 
       if (focusPartId !== null && focusGeometry !== null) {
-        const anchor = resolveFaultAnchor(focusGeometry, options);
+        const painted =
+          diagnosticAnimation && focusPartId === diagnosticAnimation.partId
+            ? paintDiagnosticAnimation(
+                context,
+                focusGeometry,
+                options,
+                diagnosticAnimation,
+                Math.min(pilotDuration, elapsed),
+                reduced,
+                colors.diagnostic,
+                language === 'zh-CN',
+                t(focusGeometry.labelKey),
+              )
+            : null;
+        if (diagnosticAnimation && painted) {
+          canvas.dataset.aiAnimationKind = diagnosticAnimation.kind;
+          canvas.dataset.aiAnimationPart = diagnosticAnimation.partId;
+          canvas.dataset.aiAnimationPhase = painted.phase;
+          canvas.dataset.aiAnimationStep = painted.step;
+          canvas.dataset.aiAnimationMarker =
+            painted.marker.x.toFixed(2) + ',' + painted.marker.y.toFixed(2);
+        }
+        const anchor = painted?.marker ?? resolveFaultAnchor(focusGeometry, options);
         const card = cardRef.current;
         let cardAnchor: FaultCardConnection | null = null;
         if (isLocked && card !== null) {
@@ -365,24 +416,54 @@ export function LithoWorkflowCanvas({
         }
         // 可观测连线终点（画布坐标）：回归直接断言「连线确实从故障短卡发出」。
         canvas.dataset.faultAnchorY = cardAnchor === null ? '' : String(cardAnchor.y);
-        drawFaultOverlay(context, anchor, cardAnchor, colors, elapsed, reduced, height);
+        if (painted === null)
+          drawFaultOverlay(context, anchor, cardAnchor, colors, elapsed, reduced, height);
+        else if (isLocked && cardAnchor !== null)
+          drawFaultOverlay(
+            context,
+            anchor,
+            cardAnchor,
+            colors,
+            ANIMATION_DURATION_MS,
+            true,
+            height,
+          );
       } else {
         // 无聚焦目标时清除上一轮的连线终点，避免可观测属性残留旧值
         canvas.dataset.faultAnchorY = '';
+      }
+
+      if (!diagnosticAnimation) {
+        delete canvas.dataset.aiAnimationKind;
+        delete canvas.dataset.aiAnimationPart;
+        delete canvas.dataset.aiAnimationPhase;
+        delete canvas.dataset.aiAnimationStep;
+        delete canvas.dataset.aiAnimationMarker;
       }
 
       if (isLocked !== locked) {
         setLocked(isLocked);
       }
 
-      const animationRunning = focusPartId !== null && !reduced && elapsed < ANIMATION_DURATION_MS;
+      const animationRunning = focusPartId !== null && !reduced && elapsed < pilotDuration;
       if (animationRunning) {
         frameRef.current = requestAnimationFrame((next) => drawRef.current?.(next));
       } else {
         frameRef.current = null;
       }
     },
-    [displays, faultIdentity, focusGeometry, focusPartId, hoveredPartId, locked, visibleParts],
+    [
+      diagnosticAnimation,
+      displays,
+      faultIdentity,
+      focusGeometry,
+      focusPartId,
+      hoveredPartId,
+      language,
+      locked,
+      t,
+      visibleParts,
+    ],
   );
 
   /** 请求重绘一帧（用户操作后触发；动画循环进行中时不重复安排） */

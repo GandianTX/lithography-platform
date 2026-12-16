@@ -3143,6 +3143,9 @@ body {
   --ai-geo-base-side-b: #303e52;
   --ai-geo-grid: #65c9e7;
   --ai-geo-scan: #41ccef;
+  --ai-geo-diagnostic-label-bg: #14263d;
+  --ai-geo-diagnostic-label-text: #ffffff;
+  --ai-geo-diagnostic-verified: #65dba6;
   /* 面片斜向网格线（V44 原型同色低透明度，取值见视觉基线登记） */
   --ai-geo-hatch: #65c9e754;
   --ai-geo-hatch-warning: #ffcb7a80;

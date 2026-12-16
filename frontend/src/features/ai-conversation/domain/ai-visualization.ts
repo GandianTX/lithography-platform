@@ -79,7 +79,14 @@ export function parseAiVisualization(value: unknown): AiVisualizationParseResult
     parsedParts.push(part);
   }
   return {
-    visualization: { sceneId, stage: stage as number | null, parts: parsedParts },
+    visualization: {
+      sceneId,
+      stage: stage as number | null,
+      parts: parsedParts,
+      ...(typeof value.legacyFocusAllowed === 'boolean'
+        ? { legacyFocusAllowed: value.legacyFocusAllowed }
+        : {}),
+    },
     degraded: false,
   };
 }

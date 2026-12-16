@@ -217,6 +217,20 @@ export class AiConversationReplyWorkflowHandler implements AiWorkflowHandler {
         if (!won) {
           throw new AnalysisRaceLostError();
         }
+
+        // Publish before the DB success commits. The answer identity makes a rollback's TTL key
+        // unobservable, even if a later attempt reuses the same conversation content version.
+        if (invocation.animation) {
+          await this.visualizationStore.saveAnimation?.(
+            {
+              conversationId: payload.conversationId,
+              questionUuid: payload.questionUuid,
+              contentVersion: answerContentVersion,
+              answerMessageId: answer.id,
+            },
+            invocation.animation,
+          );
+        }
         return {
           answerMessageId: answer.id,
           messageSeq: answer.messageSeq,
@@ -259,7 +273,12 @@ export class AiConversationReplyWorkflowHandler implements AiWorkflowHandler {
               // 图形与已保存回答同属新版本；读取固定版本 V 时才包含它
               contentVersion: saved.contentVersion,
             },
-            invocation.visualization,
+            {
+              ...invocation.visualization,
+              // Derive this from the server-authored dispatch context, not model output or
+              // the independent animation key. It must survive alongside any static WARNING.
+              legacyFocusAllowed: payload.request.animationContext == null && !invocation.animation,
+            },
           );
 
     return {

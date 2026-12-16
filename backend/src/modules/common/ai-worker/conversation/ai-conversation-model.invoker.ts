@@ -33,11 +33,16 @@ export class RemoteAiConversationModelInvoker implements AiConversationModelInvo
       },
     });
 
-    const parsed = parseAiConversationReply(generateResult.outputText, input.request.requestId);
+    const parsed = parseAiConversationReply(
+      generateResult.outputText,
+      input.request.requestId,
+      input.request.animationContext,
+    );
 
     return {
       text: parsed.text,
       visualization: parsed.visualization,
+      ...(parsed.animation ? { animation: parsed.animation } : {}),
       visualizationDegraded: parsed.visualizationDegraded,
       provider: generateResult.provider,
       model: generateResult.model,

@@ -10,6 +10,10 @@ import { Inject, Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import type Redis from 'ioredis';
 
+import {
+  parseAiAnimation,
+  type AiConversationAnimation,
+} from '@src/core/ai/ai-conversation-animation.policy';
 import type { AiConversationVisualization } from '@src/core/ai/ai-conversation-reply.policy';
 import { REDIS_CLIENT } from '@src/infrastructure/redis/redis.module';
 
@@ -23,12 +27,27 @@ export interface AiConversationVisualizationStoreKey {
   readonly contentVersion: number;
 }
 
+export type AiConversationAnimationStoreKey = AiConversationVisualizationStoreKey & {
+  readonly answerMessageId: number;
+};
+
+/** Server-only playback authorization, stored atomically with the static graph. */
+export type AiConversationCachedVisualization = AiConversationVisualization & {
+  /** Old TTL entries may omit this. Omission does not authorize legacy playback. */
+  readonly legacyFocusAllowed?: boolean;
+};
+
 export interface AiConversationVisualizationStore {
   save(
     key: AiConversationVisualizationStoreKey,
-    visualization: AiConversationVisualization,
+    visualization: AiConversationCachedVisualization,
   ): Promise<boolean>;
-  load(key: AiConversationVisualizationStoreKey): Promise<AiConversationVisualization | null>;
+  load(key: AiConversationVisualizationStoreKey): Promise<AiConversationCachedVisualization | null>;
+  saveAnimation?(
+    key: AiConversationAnimationStoreKey,
+    animation: AiConversationAnimation,
+  ): Promise<boolean>;
+  loadAnimation?(key: AiConversationAnimationStoreKey): Promise<AiConversationAnimation | null>;
 }
 
 @Injectable()
@@ -48,7 +67,7 @@ export class RedisAiConversationVisualizationStore implements AiConversationVisu
 
   async save(
     key: AiConversationVisualizationStoreKey,
-    visualization: AiConversationVisualization,
+    visualization: AiConversationCachedVisualization,
   ): Promise<boolean> {
     try {
       await this.redis.set(
@@ -69,7 +88,7 @@ export class RedisAiConversationVisualizationStore implements AiConversationVisu
 
   async load(
     key: AiConversationVisualizationStoreKey,
-  ): Promise<AiConversationVisualization | null> {
+  ): Promise<AiConversationCachedVisualization | null> {
     try {
       const raw = await this.redis.get(this.buildKey(key));
       if (!raw) {
@@ -86,13 +105,43 @@ export class RedisAiConversationVisualizationStore implements AiConversationVisu
     }
   }
 
+  async saveAnimation(
+    key: AiConversationAnimationStoreKey,
+    animation: AiConversationAnimation,
+  ): Promise<boolean> {
+    try {
+      await this.redis.set(
+        this.buildKey(key) + ':animation:' + key.answerMessageId,
+        JSON.stringify(animation),
+        'EX',
+        this.ttlSeconds,
+      );
+      return true;
+    } catch {
+      this.logger.warn(key, 'AI 对话动画临时保存失败，正文照常');
+      return false;
+    }
+  }
+
+  async loadAnimation(
+    key: AiConversationAnimationStoreKey,
+  ): Promise<AiConversationAnimation | null> {
+    try {
+      const raw = await this.redis.get(this.buildKey(key) + ':animation:' + key.answerMessageId);
+      return raw ? parseAiAnimation(JSON.parse(raw) as unknown, undefined, true) : null;
+    } catch {
+      this.logger.warn(key, 'AI 对话动画临时读取失败，正文照常');
+      return null;
+    }
+  }
+
   /** key 含内容版本：同一轮的旧版本图形不会串到新版本 */
   private buildKey(key: AiConversationVisualizationStoreKey): string {
     return `ai:conv:visual:${key.conversationId}:${key.questionUuid}:${key.contentVersion}`;
   }
 }
 
-function isVisualization(value: unknown): value is AiConversationVisualization {
+function isVisualization(value: unknown): value is AiConversationCachedVisualization {
   if (typeof value !== 'object' || value === null) {
     return false;
   }
