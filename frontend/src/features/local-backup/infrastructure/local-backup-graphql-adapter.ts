@@ -15,6 +15,7 @@ import type {
   LocalRestoreCapability,
   LocalRestoreExecution,
   LocalRestorePrecheckResult,
+  LocalRestoreTask,
   StartManualLocalBackupResult,
 } from './local-backup.types';
 
@@ -52,8 +53,8 @@ const RECORD_FIELDS = `
 `;
 
 const LOCAL_BACKUP_RECORDS_QUERY = `
-  query LocalBackupRecords($pagination: LocalBackupRecordPaginationInput) {
-    localBackupRecords(pagination: $pagination) {
+  query LocalBackupRecords($pagination: LocalBackupRecordPaginationInput, $organizationId: Int) {
+    localBackupRecords(pagination: $pagination, organizationId: $organizationId) {
       items {
         ${RECORD_FIELDS}
       }
@@ -85,8 +86,8 @@ const LOCAL_BACKUP_RECORD_QUERY = `
 `;
 
 const LOCAL_BACKUP_SETTINGS_QUERY = `
-  query LocalBackupSettings {
-    localBackupSettings {
+  query LocalBackupSettings($organizationId: Int) {
+    localBackupSettings(organizationId: $organizationId) {
       organizationId
       installationId
       backupEnabled
@@ -162,8 +163,8 @@ const PRECHECK_LOCAL_RESTORE_MUTATION = `
 `;
 
 const CLEANUP_LOCAL_BACKUP_PACKAGES_MUTATION = `
-  mutation CleanupLocalBackupPackages($mode: LocalBackupCleanupMode!, $organizationId: Int) {
-    cleanupLocalBackupPackages(mode: $mode, organizationId: $organizationId) {
+  mutation CleanupLocalBackupPackages($mode: LocalBackupCleanupMode!, $organizationId: Int, $runId: Int) {
+    cleanupLocalBackupPackages(mode: $mode, organizationId: $organizationId, runId: $runId) {
       mode
       organizationId
       available
@@ -222,6 +223,7 @@ const EXECUTE_LOCAL_RESTORE_MUTATION = `
 `;
 
 type LocalBackupRecordPaginationVariables = {
+  organizationId?: number;
   pagination: {
     page: number;
     pageSize: number;
@@ -229,9 +231,14 @@ type LocalBackupRecordPaginationVariables = {
   };
 };
 
-export async function fetchLocalBackupRecords(page: number, pageSize: number) {
+export async function fetchLocalBackupRecords(
+  page: number,
+  pageSize: number,
+  organizationId?: number,
+) {
   const variables: LocalBackupRecordPaginationVariables = {
     pagination: { page, pageSize, withTotal: true },
+    ...(organizationId === undefined ? {} : { organizationId }),
   };
   const payload = await executeGraphQL<
     { localBackupRecords: LocalBackupRecordPage },
@@ -250,11 +257,15 @@ export async function fetchLocalBackupRecord(backupId: string): Promise<LocalBac
   return payload.localBackupRecord;
 }
 
-export async function fetchLocalBackupSettings(): Promise<LocalBackupSetting[]> {
+export async function fetchLocalBackupSettings(
+  organizationId?: number,
+): Promise<LocalBackupSetting[]> {
   const payload = await executeGraphQL<
     { localBackupSettings: LocalBackupSetting[] },
-    Record<string, never>
-  >(LOCAL_BACKUP_SETTINGS_QUERY, {}, { fetchPolicy: 'no-cache' });
+    { organizationId?: number }
+  >(LOCAL_BACKUP_SETTINGS_QUERY, organizationId === undefined ? {} : { organizationId }, {
+    fetchPolicy: 'no-cache',
+  });
 
   return payload.localBackupSettings ?? [];
 }
@@ -301,13 +312,14 @@ export async function precheckLocalRestore(backupId: string): Promise<LocalResto
 export async function cleanupLocalBackupPackages(
   mode: LocalBackupCleanupMode,
   organizationId?: number,
+  runId?: number,
 ): Promise<LocalBackupCleanupResult> {
   const payload = await executeGraphQL<
     { cleanupLocalBackupPackages: LocalBackupCleanupResult },
-    { mode: LocalBackupCleanupMode; organizationId: number | null }
+    { mode: LocalBackupCleanupMode; organizationId: number | null; runId: number | null }
   >(
     CLEANUP_LOCAL_BACKUP_PACKAGES_MUTATION,
-    { mode, organizationId: organizationId ?? null },
+    { mode, organizationId: organizationId ?? null, runId: runId ?? null },
     { fetchPolicy: 'no-cache' },
   );
 
@@ -431,4 +443,21 @@ function resolveDownloadFilename(contentDisposition: string | null, packageId: s
   const plain = /filename="?([^";]+)"?/i.exec(contentDisposition);
   const value = plain?.[1]?.trim();
   return value !== undefined && value.length > 0 ? value : fallback;
+}
+
+export async function fetchLocalRestoreTasks(organizationId?: number): Promise<LocalRestoreTask[]> {
+  const result = await executeGraphQL<
+    { localRestoreTasks: LocalRestoreTask[] },
+    { organizationId?: number }
+  >(
+    `query LocalRestoreTasks($organizationId: Int) {
+      localRestoreTasks(organizationId: $organizationId) {
+        restoreId backupId protectionBackupId organizationId state checkedAt acceptedAt finishedAt
+        holdRetained findings { code message } reasonCode rolledBack
+      }
+    }`,
+    organizationId === undefined ? {} : { organizationId },
+    { fetchPolicy: 'no-cache' },
+  );
+  return result.localRestoreTasks ?? [];
 }

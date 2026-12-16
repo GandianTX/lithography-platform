@@ -11,6 +11,7 @@
  */
 
 import { cleanup, render, screen } from '@testing-library/react';
+import { MemoryRouter } from 'react-router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { LocalBackupPage } from './index';
@@ -21,9 +22,25 @@ vi.mock('@/features/auth-session', () => ({
   useAuthSession: () => authSession.current,
 }));
 
+vi.mock('@/features/admin-company-management', () => ({
+  fetchAdminCompanies: vi
+    .fn()
+    .mockResolvedValue({ kind: 'full', total: 1, items: [{ organizationId: 5, name: '公司 A' }] }),
+}));
+
 vi.mock('@/features/local-backup', () => ({
-  LocalBackupPanel: ({ canPrecheck }: { canPrecheck: boolean }) => (
-    <div data-testid="local-backup-panel" data-can-precheck={String(canPrecheck)} />
+  LocalBackupPanel: ({
+    canPrecheck,
+    organizationId,
+  }: {
+    canPrecheck: boolean;
+    organizationId?: number;
+  }) => (
+    <div
+      data-testid="local-backup-panel"
+      data-can-precheck={String(canPrecheck)}
+      data-company={String(organizationId)}
+    />
   ),
 }));
 
@@ -65,36 +82,49 @@ afterEach(() => {
 });
 
 describe('备份与恢复页：装配与预检入口可见性', () => {
-  it('页头标题与描述齐备，并装配备份面板', () => {
+  it('页头齐备，一级管理员未选公司时不装配操作面板', async () => {
     authSession.current = ADMIN_SESSION;
-
-    render(<LocalBackupPage />);
-
+    render(
+      <MemoryRouter>
+        <LocalBackupPage />
+      </MemoryRouter>,
+    );
     expect(screen.getByRole('heading', { name: '备份与恢复' })).toBeTruthy();
-    expect(screen.getByTestId('local-backup-panel')).toBeTruthy();
+    expect(await screen.findByRole('combobox')).toBeTruthy();
+    expect(screen.queryByTestId('local-backup-panel')).toBeNull();
   });
 
-  it('一级管理员：展示恢复预检入口', () => {
+  it('一级管理员：回读 URL 中的已授权公司，在刷新后保留范围', async () => {
     authSession.current = ADMIN_SESSION;
-
-    render(<LocalBackupPage />);
-
+    render(
+      <MemoryRouter initialEntries={['/local-backup?company=5']}>
+        <LocalBackupPage />
+      </MemoryRouter>,
+    );
+    const panel = await screen.findByTestId('local-backup-panel');
+    expect(panel.getAttribute('data-company')).toBe('5');
     expect(panelCanPrecheck()).toBe(true);
   });
 
-  it('工程师：不展示恢复预检入口（服务端一级管理员动作）', () => {
+  it('工程师：不展示恢复预检入口', () => {
     authSession.current = ENGINEER_SESSION;
-
     render(<LocalBackupPage />);
-
     expect(panelCanPrecheck()).toBe(false);
   });
 
-  it('未登录：不展示恢复预检入口', () => {
-    authSession.current = ANONYMOUS_SESSION;
-
+  it('二级管理员：按会话公司显示恢复入口，不提供全局选择', () => {
+    authSession.current = {
+      ...ADMIN_SESSION,
+      session: { ...ADMIN_SESSION.session, adminLevel: 2 },
+    };
     render(<LocalBackupPage />);
+    expect(panelCanPrecheck()).toBe(true);
+    expect(screen.queryByRole('combobox')).toBeNull();
+  });
 
-    expect(panelCanPrecheck()).toBe(false);
+  it('未登录：不装配备份面板', () => {
+    authSession.current = ANONYMOUS_SESSION;
+    render(<LocalBackupPage />);
+    expect(screen.queryByTestId('local-backup-panel')).toBeNull();
   });
 });

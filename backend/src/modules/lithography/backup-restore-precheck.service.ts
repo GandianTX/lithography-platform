@@ -1,9 +1,12 @@
 // src/modules/lithography/backup-restore-precheck.service.ts
 
-import * as nodePath from 'node:path';
-
 import { LOCAL_BACKUP_FAILURE_REASON } from '@core/local-runtime/policy/local-backup-failure-reason';
-import { parseBackupManifest } from '@core/local-runtime/policy/protected-backup.policy';
+import { parseProtectionKey } from '@core/local-runtime/policy/protected-backup.policy';
+import {
+  LOCAL_BACKUP_PROTECTION,
+  type ProtectedBackupMaterial,
+} from '@usecases/common/ports/protected-backup.contract';
+import { readRestorePackage, RestorePackageReadError } from './restore-package-reader';
 import {
   buildRestoreCheckSnapshot,
   evaluateRestoreTarget,
@@ -17,16 +20,12 @@ import {
   type RestoreCheckTarget,
 } from '@core/local-runtime/policy/restore-precheck.policy';
 import { randomUUID } from 'node:crypto';
-import { existsSync, readFileSync, statSync } from 'node:fs';
-import { Injectable } from '@nestjs/common';
+import { Inject, Injectable, Optional } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { PinoLogger } from 'nestjs-pino';
 import { Repository, type QueryDeepPartialEntity } from 'typeorm';
 
 import { BackupRestoreRunEntity } from './entities/backup-restore-run.entity';
-import { sha256FileDigest } from '@core/common/digest/file-digest';
-
-/** 逐文件流式 SHA-256 核对，不整读进内存 */
 
 /** 被恢复的备份资产事实（只读快照，不跨层暴露 ORM 实体） */
 export type RestorePrecheckAsset = {
@@ -85,6 +84,9 @@ export class BackupRestorePrecheckService {
     @InjectRepository(BackupRestoreRunEntity)
     private readonly restoreRunRepository: Repository<BackupRestoreRunEntity>,
     private readonly logger: PinoLogger,
+    @Optional()
+    @Inject(LOCAL_BACKUP_PROTECTION)
+    private readonly backupProtection?: ProtectedBackupMaterial,
   ) {}
 
   async execute(input: RestorePrecheckInput): Promise<RestorePrecheckResult> {
@@ -109,8 +111,14 @@ export class BackupRestorePrecheckService {
       }),
     );
 
-    const packageFact = await this.verifyPackage(input.asset, findings);
-    const protection = await this.createProtection(input, findings);
+    const packageFact =
+      findings.length === 0
+        ? this.verifyPackage(input, findings)
+        : { readable: false, fileCount: null, originalCount: null, verifiedFileCount: 0 };
+    const protection =
+      findings.length === 0
+        ? await this.createProtection(input, findings)
+        : { backupId: null, created: false };
 
     const snapshot = buildRestoreCheckSnapshot({
       checkedAt: now,
@@ -163,88 +171,42 @@ export class BackupRestorePrecheckService {
     return { restoreId, outcome, snapshot };
   }
 
-  /** 包完整性核对：清单可读性与逐文件校验值 */
-  private async verifyPackage(
-    asset: RestorePrecheckAsset,
+  private verifyPackage(
+    input: RestorePrecheckInput,
     findings: RestoreCheckFinding[],
-  ): Promise<RestoreCheckPackage> {
-    const empty: RestoreCheckPackage = {
-      readable: false,
-      fileCount: null,
-      originalCount: null,
-      verifiedFileCount: 0,
-    };
-    if (!asset.localReference) {
-      return empty;
-    }
-    const manifestPath = nodePath.join(asset.localReference, 'manifest.json');
-    if (!existsSync(manifestPath)) {
-      findings.push({
-        code: restoreCheckFindingCodeValues.PACKAGE_UNREADABLE,
-        message: LOCAL_BACKUP_FAILURE_REASON.PACKAGE_MANIFEST_MISSING,
-      });
-      return empty;
-    }
-
-    let manifest;
+  ): RestoreCheckPackage {
+    let key: Buffer | null = null;
     try {
-      manifest = parseBackupManifest(JSON.parse(readFileSync(manifestPath, 'utf8')));
+      key = parseProtectionKey(this.backupProtection?.keyHex ?? null);
     } catch {
-      findings.push({
-        code: restoreCheckFindingCodeValues.MANIFEST_INVALID,
-        message: LOCAL_BACKUP_FAILURE_REASON.PACKAGE_MANIFEST_UNPARSABLE,
-      });
-      return empty;
+      // An absent or invalid key is reported as an authentication failure by the shared reader.
     }
 
-    let verified = 0;
-    for (const file of manifest.files) {
-      const absolutePath = nodePath.join(asset.localReference, file.relative_path);
-      if (!existsSync(absolutePath)) {
+    try {
+      const { manifest } = readRestorePackage(
+        input.asset,
+        input.asset.organizationId,
+        input.currentInstallationId,
+        key,
+      );
+      return {
+        readable: true,
+        fileCount: manifest.files.length,
+        originalCount: manifest.originals.length,
+        verifiedFileCount: manifest.files.length,
+      };
+    } catch (error) {
+      if (error instanceof RestorePackageReadError) {
+        findings.push({ code: error.code, message: error.reason });
+      } else {
+        this.logger.warn({ err: error, backupId: input.asset.backupId }, '恢复预检无法读取备份包');
         findings.push({
-          code: restoreCheckFindingCodeValues.FILE_MISSING,
-          message: LOCAL_BACKUP_FAILURE_REASON.PACKAGE_FILE_MISSING,
+          code: restoreCheckFindingCodeValues.PACKAGE_UNREADABLE,
+          message: LOCAL_BACKUP_FAILURE_REASON.PACKAGE_MANIFEST_MISSING,
         });
-        continue;
       }
-      if (statSync(absolutePath).size !== file.byte_size) {
-        findings.push({
-          code: restoreCheckFindingCodeValues.FILE_CHECKSUM_MISMATCH,
-          message: LOCAL_BACKUP_FAILURE_REASON.PACKAGE_FILE_SIZE_MISMATCH,
-        });
-        continue;
-      }
-      const digest = await sha256FileDigest(absolutePath);
-      if (digest !== file.sha256.toLowerCase()) {
-        findings.push({
-          code: restoreCheckFindingCodeValues.FILE_CHECKSUM_MISMATCH,
-          message: LOCAL_BACKUP_FAILURE_REASON.PACKAGE_FILE_CHECKSUM_MISMATCH,
-        });
-        continue;
-      }
-      verified += 1;
+      return { readable: false, fileCount: null, originalCount: null, verifiedFileCount: 0 };
     }
-
-    // 原件清单与包内文件清单必须一致：清单登记了原件却没有对应字节文件 ⇒
-    // 恢复执行阶段按清单还原必然失败（"有 N 份原件未能按包内清单还原"）。
-    // 这里提前说清楚，避免预检通过、执行到一半才失败。
-    const packagedReferences = new Set(manifest.files.map((file) => file.relative_path));
-    const missingOriginals = manifest.originals.filter(
-      (original) => !packagedReferences.has(`files/${original.storage_reference}`),
-    );
-    if (missingOriginals.length > 0) {
-      findings.push({
-        code: restoreCheckFindingCodeValues.ORIGINAL_BYTES_MISSING,
-        message: LOCAL_BACKUP_FAILURE_REASON.RESTORE_ORIGINAL_BYTES_MISSING,
-      });
-    }
-
-    return {
-      readable: true,
-      fileCount: manifest.files.length,
-      originalCount: manifest.originals.length,
-      verifiedFileCount: verified,
-    };
   }
 
   /** 保护副本：把当前范围快照成一份新的受保护备份；失败时如实记录发现项 */

@@ -57,6 +57,7 @@ import { PrecheckLocalRestoreUsecase } from '@src/usecases/local-runtime/prechec
 import { ResolveSyncConflictUsecase } from '@src/usecases/local-runtime/resolve-sync-conflict.usecase';
 import { StartManualLocalBackupUsecase } from '@src/usecases/local-runtime/start-manual-local-backup.usecase';
 import { ApplyLocalSyncConflictResolutionUsecase } from '@src/usecases/admin-document-database/apply-local-sync-conflict-resolution.usecase';
+import { ListLocalRestoreTasksUsecase } from '@src/usecases/local-runtime/list-local-restore-tasks.usecase';
 import { LocalBackupResolver } from './local-backup.resolver';
 import { LocalRuntimeResolver } from './local-runtime.resolver';
 import { RecordPackageResolver } from './record-package.resolver';
@@ -189,6 +190,7 @@ describe('本地运行域 GraphQL 入口（本地设置 + 备份与恢复）', (
           useValue: { execute: jest.fn() },
         },
         { provide: ListLocalBackupCloudPackagesUsecase, useValue: { execute: jest.fn() } },
+        { provide: ListLocalRestoreTasksUsecase, useValue: { execute: jest.fn() } },
         { provide: ListSyncConflictsUsecase, useValue: { execute: jest.fn() } },
         { provide: GetSyncConflictUsecase, useValue: { execute: jest.fn() } },
         { provide: ResolveSyncConflictUsecase, useValue: { execute: jest.fn() } },
@@ -413,12 +415,14 @@ describe('本地运行域 GraphQL 入口（本地设置 + 备份与恢复）', (
     it('查询入口名、参数可空性与返回类型符合契约', () => {
       expect(queryField('localRuntimeStatus')?.type.toString()).toBe('LocalRuntimeStatus!');
       expect(queryField('localBackupRecords')?.type.toString()).toBe('LocalBackupRecordPage!');
+      expect(argType(queryField('localBackupRecords'), 'organizationId')).toBe('Int');
       expect(argType(queryField('localBackupRecords'), 'pagination')).toBe(
         'LocalBackupRecordPaginationInput',
       );
       expect(queryField('localBackupRecord')?.type.toString()).toBe('LocalBackupRecordDetail!');
       expect(argType(queryField('localBackupRecord'), 'backupId')).toBe('String!');
       expect(queryField('localBackupSettings')?.type.toString()).toBe('[LocalBackupSetting!]!');
+      expect(argType(queryField('localBackupSettings'), 'organizationId')).toBe('Int');
       expect(queryField('localRestoreCapability')?.type.toString()).toBe('LocalRestoreCapability!');
     });
 
@@ -542,6 +546,7 @@ describe('本地运行域 GraphQL 入口（本地设置 + 备份与恢复）', (
         'localBackupRecords',
         'localBackupSettings',
         'localRestoreCapability',
+        'localRestoreTasks',
         'localRuntimeStatus',
         'recordPackageResult',
         'syncConflict',

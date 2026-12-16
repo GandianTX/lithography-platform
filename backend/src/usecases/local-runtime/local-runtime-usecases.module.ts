@@ -5,6 +5,7 @@ import { LithographyModule } from '@src/modules/lithography/lithography.module';
 import { LocalRuntimeStorageModule } from '@src/infrastructure/file-storage/local-runtime-storage.module';
 import { LocalBackupCloudModule } from '@src/infrastructure/cloud/local-backup-cloud.module';
 import { Module } from '@nestjs/common';
+import { ListLocalRestoreTasksUsecase } from './list-local-restore-tasks.usecase';
 import { LoggerModule } from '@src/infrastructure/logger/logger.module';
 import { CompleteLocalUploadUsecase } from './complete-local-upload.usecase';
 import { EnqueueLocalUploadUsecase } from './enqueue-local-upload.usecase';
@@ -101,6 +102,7 @@ import { SYNC_STATUS_QUERY } from './sync-status.contract';
     ExecuteLocalRestoreUsecase,
     ForceReleaseLocalRestoreIncidentUsecase,
     ListLocalBackupCloudPackagesUsecase,
+    ListLocalRestoreTasksUsecase,
     DownloadLocalBackupCloudPackageUsecase,
     RecordPackageOriginalStagingService,
     ExportRecordPackageUsecase,
@@ -156,6 +158,7 @@ import { SYNC_STATUS_QUERY } from './sync-status.contract';
     ExecuteLocalRestoreUsecase,
     ForceReleaseLocalRestoreIncidentUsecase,
     ListLocalBackupCloudPackagesUsecase,
+    ListLocalRestoreTasksUsecase,
     DownloadLocalBackupCloudPackageUsecase,
     RecordPackageOriginalStagingService,
     ExportRecordPackageUsecase,

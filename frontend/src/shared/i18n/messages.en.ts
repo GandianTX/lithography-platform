@@ -391,6 +391,25 @@ export const EN_MESSAGES = {
   'nav.local-backup.label': 'Backup & Restore',
   'nav.local-backup.description':
     'Review local auto-backup settings and backup records, trigger a manual backup, and precheck a local package for restore.',
+  'local-backup.company.required': 'Select a company to manage backups and restores.',
+  'local-backup.manual.cleanupConfirm':
+    'With a complete cloud receipt for this run, clean up eligible local packages for this company through this backup. Packages in use are retained.',
+  'local-backup.manual.cleanupRetry': 'Retry cleanup for this backup',
+  'local-backup.restore.taskHistory': 'Restore tasks',
+  'local-backup.restore.taskEmpty': 'No restore tasks',
+  'local-backup.restore.taskLoadFailed': 'Could not load restore tasks',
+  'local-backup.restore.taskView': 'View restore task',
+  'local-backup.restore.taskPrechecked': 'Prechecked, awaiting acceptance',
+  'local-backup.restore.taskPrecheckFailed': 'Precheck failed',
+  'local-backup.restore.taskAccepted': 'Accepted, awaiting execution',
+  'local-backup.restore.taskHeld': 'Company writes and sync remain paused',
+  'local-backup.restore.taskSucceeded': 'Restore succeeded',
+  'local-backup.restore.taskFailed': 'Restore did not succeed',
+  'local-backup.restore.taskInterrupted': 'Restore interrupted',
+  'local-backup.restore.taskRolledBack': 'Data was rolled back to the state before execution.',
+  'local-backup.restore.executeConfirm':
+    'This will pause writes and sync for this company and restore business data from the selected backup. Continue?',
+  'local-backup.restore.confirmExecute': 'Confirm and start restore',
   'local-backup.title': 'Backup & Restore',
   'local-backup.description':
     'This page shows the real state of local backups: auto-backup plan, manual backup outcome, backup records and restore precheck results. The company scope is decided server-side by the current session.',
@@ -460,6 +479,8 @@ export const EN_MESSAGES = {
     'Local package path is outside the backup root; kept and not deleted',
   'local-backup.reason.packageDeleteFailed': 'Failed to delete the local package; kept',
   'local-backup.reason.cleanupInterrupted': 'Cleanup was interrupted; retried next round',
+  'local-backup.reason.restoreRequiresPackage':
+    'A restore still needs this backup package. It was retained.',
   'local-backup.reason.packageAlreadyCleaned': 'Local package already cleaned',
   'local-backup.reason.cleanupRetained': 'Cleanup not performed; kept',
   'local-backup.reason.uploadReceiverMissing': 'Cloud receiver not connected; upload unavailable',
@@ -467,6 +488,8 @@ export const EN_MESSAGES = {
   'local-backup.reason.backupGenerationFailed': 'Failed to generate the backup package',
   'local-backup.reason.protectionCopyFailed': 'Failed to generate the protection copy',
   'local-backup.reason.packageManifestMissing': 'Backup package is missing its manifest file',
+  'local-backup.reason.packageAuthenticationFailed':
+    'The current backup key could not authenticate and decrypt this package.',
   'local-backup.reason.packageManifestUnparsable': 'Backup package manifest cannot be parsed',
   'local-backup.reason.packageFileMissing': 'Backup package is missing files',
   'local-backup.reason.packageFileSizeMismatch': 'Backup package file size mismatch',
@@ -571,6 +594,7 @@ export const EN_MESSAGES = {
   'local-backup.reason.retentionNotExpired': 'Retention window has not expired',
   'local-backup.auto.title': 'Auto Backup Settings',
   'local-backup.auto.loadFailed': 'Failed to load auto-backup settings',
+  'local-backup.auto.checkSettings': 'Review local settings',
   'local-backup.auto.empty':
     'No auto-backup plan in the current scope yet (it appears after the first backup or background initialization).',
   'local-backup.auto.organization': 'Company',

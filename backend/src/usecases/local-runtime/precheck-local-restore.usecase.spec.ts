@@ -1,3 +1,4 @@
+import { RestoreProtectionBackupService } from '@src/modules/lithography/restore-protection-backup.service';
 /// <reference types="jest" />
 import type { UsecaseSession } from '@app-types/auth/session.types';
 import type { LocalBackupAssetQueryService } from '@src/modules/lithography/queries/local-backup-asset.query.service';
@@ -36,6 +37,7 @@ describe('PrecheckLocalRestoreUsecase', () => {
       ),
     };
     const assetQueryService = {
+      isRestoreProtectionAsset: jest.fn().mockResolvedValue(false),
       readAssetSnapshot: jest.fn(() =>
         Promise.resolve({
           backupId: 'backup-1',
@@ -100,11 +102,17 @@ describe('PrecheckLocalRestoreUsecase', () => {
       queryService as unknown as LocalRuntimeQueryService,
       assetQueryService as unknown as LocalBackupAssetQueryService,
       precheckService as unknown as BackupRestorePrecheckService,
-      protectedBackupService as unknown as ProtectedBackupService,
+      new RestoreProtectionBackupService(
+        localRuntimeService as unknown as LocalRuntimeService,
+        protectedBackupService as unknown as ProtectedBackupService,
+        transactionRunner as never,
+        asPinoLogger(createTestPinoLogger()),
+      ),
       scopeResolver as unknown as LocalRuntimeScopeResolver,
-      localRuntimeService as unknown as LocalRuntimeService,
-      transactionRunner as never,
-      asPinoLogger(createTestPinoLogger()),
+      {
+        withRecoveryScopeLock: (_scope: unknown, work: () => Promise<unknown>) => work(),
+        assertCompanyWritable: () => Promise.resolve(),
+      } as never,
     );
 
     return { usecase, generateCalls, generatedRuns, finishedRuns, discardedCalls };

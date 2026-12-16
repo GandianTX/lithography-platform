@@ -518,3 +518,25 @@ export class LocalRestoreIncidentReleaseDTO {
   @Field(() => String, { nullable: true, description: '恢复自身的终态（解冻不改判恢复结果）' })
   restoreStatus?: string | null;
 }
+
+@ObjectType()
+class LocalRestoreTaskFindingDTO {
+  @Field(() => String) code!: string;
+  @Field(() => String) message!: string;
+}
+
+@ObjectType()
+export class LocalRestoreTaskDTO {
+  @Field(() => String) restoreId!: string;
+  @Field(() => String) backupId!: string;
+  @Field(() => String, { nullable: true }) protectionBackupId!: string | null;
+  @Field(() => Int) organizationId!: number;
+  @Field(() => String) state!: string;
+  @Field(() => String, { nullable: true }) checkedAt!: string | null;
+  @Field(() => String, { nullable: true }) acceptedAt!: string | null;
+  @Field(() => String, { nullable: true }) finishedAt!: string | null;
+  @Field(() => Boolean) holdRetained!: boolean;
+  @Field(() => [LocalRestoreTaskFindingDTO]) findings!: LocalRestoreTaskFindingDTO[];
+  @Field(() => String, { nullable: true }) reasonCode!: string | null;
+  @Field(() => Boolean) rolledBack!: boolean;
+}

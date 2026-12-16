@@ -19,7 +19,6 @@ describe('CleanupLocalBackupPackagesUsecase', () => {
   const makeUsecase = (params: {
     scope: { role: string; organizationId: number | null; adminLevel: number | null };
     installation?: { installationId: string; organizationId: number | null } | null;
-    receiptSource?: { backupId: string; receipt: string } | null;
     manualResult?: {
       available: boolean;
       reason: string | null;
@@ -50,8 +49,7 @@ describe('CleanupLocalBackupPackagesUsecase', () => {
       ),
     };
     const cleanupService = {
-      findManualRunCloudReceipt: jest.fn(() => Promise.resolve(params.receiptSource ?? null)),
-      cleanupManualPackages: jest.fn(() =>
+      cleanupManualPackagesForRun: jest.fn(() =>
         Promise.resolve(
           params.manualResult ?? {
             available: false,
@@ -97,19 +95,14 @@ describe('CleanupLocalBackupPackagesUsecase', () => {
   it('手动清理的授权来源取自「本次手动备份」已落库的完整回执', async () => {
     const { usecase, cleanupService } = makeUsecase({
       scope: { role: 'ENGINEER', organizationId: 4, adminLevel: null },
-      receiptSource: { backupId: 'backup-1', receipt: '{"received":true}' },
     });
 
-    const result = await usecase.execute({ session, mode: 'MANUAL' });
+    const result = await usecase.execute({ session, mode: 'MANUAL', runId: 42 });
 
-    expect(cleanupService.findManualRunCloudReceipt).toHaveBeenCalledWith({
+    expect(cleanupService.cleanupManualPackagesForRun).toHaveBeenCalledWith({
       organizationId: 4,
       installationId: 'inst-1',
-    });
-    expect(cleanupService.cleanupManualPackages).toHaveBeenCalledWith({
-      organizationId: 4,
-      installationId: 'inst-1',
-      cloudReceipt: '{"received":true}',
+      runId: 42,
     });
     expect(result.mode).toBe('MANUAL');
   });
@@ -117,15 +110,14 @@ describe('CleanupLocalBackupPackagesUsecase', () => {
   it('没有完整回执时如实不可用：零清理并返回原因', async () => {
     const { usecase, cleanupService } = makeUsecase({
       scope: { role: 'ENGINEER', organizationId: 4, adminLevel: null },
-      receiptSource: null,
     });
 
     const result = await usecase.execute({ session, mode: 'MANUAL' });
 
-    expect(cleanupService.cleanupManualPackages).toHaveBeenCalledWith({
+    expect(cleanupService.cleanupManualPackagesForRun).toHaveBeenCalledWith({
       organizationId: 4,
       installationId: 'inst-1',
-      cloudReceipt: null,
+      runId: undefined,
     });
     expect(result.available).toBe(false);
     expect(result.reason).toBe('CLOUD_RECEIPT_MISSING');
@@ -190,10 +182,10 @@ describe('CleanupLocalBackupPackagesUsecase', () => {
 
     await usecase.execute({ session, mode: 'MANUAL', organizationId: 5 });
 
-    expect(cleanupService.cleanupManualPackages).toHaveBeenCalledWith({
+    expect(cleanupService.cleanupManualPackagesForRun).toHaveBeenCalledWith({
       organizationId: 5,
       installationId: 'inst-1',
-      cloudReceipt: null,
+      runId: undefined,
     });
   });
 

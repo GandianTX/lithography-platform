@@ -14,10 +14,8 @@
  *   （恢复编排**不**直接写业务表，与记录包导入同一条纪律）；
  * - **受理 ≠ 恢复成功**：终态如实写回恢复运行（状态 ＋ 原因 ＋ 范围）。
  */
-import { createHash } from 'node:crypto';
-import { readFileSync, realpathSync } from 'node:fs';
-import { join, sep } from 'node:path';
 
+import { createHash } from 'node:crypto';
 import { Inject, Injectable, Optional } from '@nestjs/common';
 import { ModuleRef } from '@nestjs/core';
 import { InjectRepository } from '@nestjs/typeorm';
@@ -26,14 +24,7 @@ import { Repository } from 'typeorm';
 
 import type { PersistenceTransactionContext } from '@app-types/common/transaction.types';
 
-import {
-  BACKUP_PAYLOAD_PATH,
-  backupManifestChecksum,
-  type BackupManifest,
-  decryptBackupPayload,
-  parseBackupManifest,
-  parseProtectionKey,
-} from '@core/local-runtime/policy/protected-backup.policy';
+import { parseProtectionKey } from '@core/local-runtime/policy/protected-backup.policy';
 import {
   LOCAL_BACKUP_FAILURE_REASON,
   LOCAL_RESTORE_EXECUTION_REASON_CODES,
@@ -51,6 +42,9 @@ import { BackupRestoreRunEntity } from './entities/backup-restore-run.entity';
 import { LocalInstallationEntity } from './entities/local-installation.entity';
 import { LocalBackupCleanupService } from './local-backup-cleanup.service';
 import { LocalWriteHoldService } from './local-write-hold.service';
+import { RestoreProtectionBackupService } from './restore-protection-backup.service';
+import { readRestorePackage } from './restore-package-reader';
+import { LocalBackupAssetQueryService } from './queries/local-backup-asset.query.service';
 
 import { createTypeOrmPersistenceTransactionContext } from '@src/infrastructure/database/transaction/typeorm-persistence-transaction-context';
 
@@ -61,7 +55,6 @@ import {
 import {
   LOCAL_RESTORE_RECORD_WRITER,
   type LocalRestoreRecordTable,
-  type LocalRestoreRecordTablePayload,
   type LocalRestoreRecordWriter,
 } from '@usecases/common/ports/local-restore-record-writer.contract';
 
@@ -126,11 +119,13 @@ export class LocalRestoreExecutionService {
     private readonly managementAuditService: ManagementAuditService,
     private readonly moduleRef: ModuleRef,
     private readonly logger: PinoLogger,
+    private readonly protectionService: RestoreProtectionBackupService,
     @Optional()
     @Inject(LOCAL_BACKUP_PROTECTION)
     private readonly backupProtection?: ProtectedBackupMaterial,
     @Optional()
     private readonly backupCleanupService?: LocalBackupCleanupService,
+    @Optional() private readonly backupAssetQuery?: LocalBackupAssetQueryService,
   ) {}
 
   /**
@@ -268,6 +263,7 @@ export class LocalRestoreExecutionService {
     // 执行期事实一律以**取得执行权之后的最新事实**为准（下面 ⓪′ 覆盖这三个变量）
     let activeRun: BackupRestoreRunEntity = run;
     let freshHold = false;
+    let startedBusinessPhase = false;
     let activeProtection: BackupAssetEntity | null = protection;
 
     try {
@@ -332,6 +328,20 @@ export class LocalRestoreExecutionService {
         );
       }
 
+      if (
+        await this.backupAssetQuery?.isRestoreProtectionAsset(
+          activeRun.backupId,
+          activeRun.organizationId,
+        )
+      ) {
+        return this.failed(
+          input.restoreId,
+          LOCAL_RESTORE_EXECUTION_REASON_CODES.EXECUTION_FAILED,
+          '恢复保护副本不能作为普通恢复来源',
+          await this.isCompanyFrozen(installation.installationId, activeRun.organizationId),
+        );
+      }
+
       // ① 冻结（先于任何写入）：恢复期间目标公司数据区停写停传
       try {
         const hold = await this.localWriteHoldService.hold({
@@ -357,9 +367,38 @@ export class LocalRestoreExecutionService {
         );
       }
 
+      let verifiedSource: ReturnType<typeof readRestorePackage>;
+      try {
+        const prepared = await this.prepareRestoreWrite({
+          run: activeRun,
+          source: activeSource,
+          previousProtection: activeProtection,
+          freshHold,
+          installationId: installation.installationId,
+        });
+        verifiedSource = prepared.source;
+        activeProtection = prepared.protection;
+      } catch (error) {
+        this.logger.warn(
+          { err: error, restoreId: input.restoreId },
+          '正式写入前的源包或回滚点验证失败',
+        );
+        if (!freshHold) {
+          return this.failed(
+            input.restoreId,
+            LOCAL_RESTORE_EXECUTION_REASON_CODES.EXECUTION_FAILED,
+            '中断任务的源包或回滚点无法验证，保持冻结，需人工核对',
+            true,
+          );
+        }
+        throw new RejectedBeforeRestoreWrite();
+      }
+
+      startedBusinessPhase = true;
       const restored = await this.restoreScope({
         run: activeRun,
         source: activeSource,
+        verified: verifiedSource,
         installationId: installation.installationId,
       });
 
@@ -471,6 +510,18 @@ export class LocalRestoreExecutionService {
         holdRetained: !released,
       };
     } catch (error) {
+      if (!freshHold && !startedBusinessPhase) {
+        this.logger.warn(
+          { err: error, restoreId: input.restoreId },
+          '建立本次恢复冻结前发生错误，未写入业务数据',
+        );
+        return this.failed(
+          input.restoreId,
+          LOCAL_RESTORE_EXECUTION_REASON_CODES.EXECUTION_FAILED,
+          '本次未开始写入，请刷新任务状态后再操作',
+          await this.isCompanyFrozen(installation.installationId, activeRun.organizationId),
+        );
+      }
       if (freshHold && error instanceof RejectedBeforeRestoreWrite) {
         return await this.failBeforeWrite(
           activeRun,
@@ -1078,6 +1129,7 @@ export class LocalRestoreExecutionService {
   private async restoreScope(input: {
     run: BackupRestoreRunEntity;
     source: BackupAssetEntity | null;
+    verified?: ReturnType<typeof readRestorePackage>;
     /** 本机安装标识（本机运行数据按安装 × 公司圈定范围时需要） */
     installationId: string;
   }): Promise<{
@@ -1088,10 +1140,17 @@ export class LocalRestoreExecutionService {
     if (source === null || source.localReference === null || source.localReference === '') {
       throw new RejectedBeforeRestoreWrite();
     }
-    let data: ReturnType<LocalRestoreExecutionService['readScopePackage']>;
+    let data: ReturnType<typeof readRestorePackage>;
     let writer: LocalRestoreRecordWriter;
     try {
-      data = this.readScopePackage(source, run.organizationId, input.installationId);
+      data =
+        input.verified ??
+        readRestorePackage(
+          source,
+          run.organizationId,
+          input.installationId,
+          this.readProtectionKey(),
+        );
       writer = this.resolveRecordWriter();
     } catch (error) {
       this.logger.warn({ err: error }, '在写入前拒绝无效恢复包');
@@ -1136,109 +1195,61 @@ export class LocalRestoreExecutionService {
     };
   }
 
-  /** Authenticate the package before invoking a writer or publishing originals. */
-  private readScopePackage(
-    source: BackupAssetEntity,
-    organizationId: number,
-    installationId: string,
-  ): {
-    manifest: BackupManifest;
-    tables: LocalRestoreRecordTablePayload[];
-    expectedRows: Record<string, number>;
-  } {
-    const root = realpathSync(source.localReference ?? '');
-    const manifestRaw = readFileSync(join(root, 'manifest.json'), 'utf8');
-    if (
-      typeof source.manifestChecksum === 'string' &&
-      backupManifestChecksum(manifestRaw) !== source.manifestChecksum.toLowerCase()
-    ) {
-      throw new RejectedBeforeRestoreWrite();
-    }
-    const manifest = parseBackupManifest(JSON.parse(manifestRaw));
-    if (
-      manifest.organization_id !== organizationId ||
-      manifest.installation_id !== installationId
-    ) {
-      throw new RejectedBeforeRestoreWrite();
-    }
-    const encrypted = this.verifySourceFiles(root, manifest);
+  /** Verify both packages and persist the execution-time rollback point before any writer call. */
+  private async prepareRestoreWrite(input: {
+    run: BackupRestoreRunEntity;
+    source: BackupAssetEntity | null;
+    previousProtection: BackupAssetEntity | null;
+    freshHold: boolean;
+    installationId: string;
+  }) {
+    const { run, source, installationId, freshHold, previousProtection } = input;
+    if (!source?.localReference) throw new Error('恢复源包不存在');
     const key = this.readProtectionKey();
-    if (key === null) {
-      throw new RejectedBeforeRestoreWrite();
-    }
-    const payload = JSON.parse(
-      decryptBackupPayload(
-        key,
-        encrypted,
-        manifest.encryption.iv,
-        manifest.encryption.auth_tag,
-      ).toString('utf8'),
-    ) as Record<string, unknown>;
-    if (payload === null || typeof payload !== 'object' || Array.isArray(payload)) {
-      throw new RejectedBeforeRestoreWrite();
-    }
-    const expectedRows = Object.fromEntries(
-      manifest.scope.map((entry) => [entry.table, entry.rowCount]),
-    );
-    const tables = Object.entries(payload).map(([table, rows]) => {
-      if (
-        !Object.hasOwn(expectedRows, table) ||
-        !Array.isArray(rows) ||
-        rows.length !== expectedRows[table]
-      ) {
-        throw new RejectedBeforeRestoreWrite();
+    const verified = readRestorePackage(source, run.organizationId, installationId, key);
+    if (!freshHold) {
+      // Never replace the original rollback point with a half-restored data state.
+      const marker = run.confirmation as { executionProtectionBackupId?: unknown } | null;
+      if (!previousProtection || marker?.executionProtectionBackupId !== run.protectionBackupId) {
+        throw new Error('已冻结的中断任务没有可信执行前回滚点');
       }
-      return { table: table as LocalRestoreRecordTable, rows: rows as Record<string, unknown>[] };
+      readRestorePackage(previousProtection, run.organizationId, installationId, key);
+      return { source: verified, protection: previousProtection };
+    }
+
+    const capture = await this.protectionService.create({
+      restoreId: run.restoreId,
+      organizationId: run.organizationId,
+      installationId,
+      now: new Date(),
+    });
+    const protection = await this.backupAssetRepository.findOne({
+      where: { backupId: capture.backupId },
     });
     if (
-      manifest.scope.some(
-        (entry) =>
-          entry.table !== 'local_backup_run' &&
-          entry.rowCount > 0 &&
-          !Object.hasOwn(payload, entry.table),
-      )
+      !protection?.localReference ||
+      protection.localStatus === 'CLEANED' ||
+      protection.backupId === run.backupId
     ) {
-      throw new RejectedBeforeRestoreWrite();
+      throw new Error('新保护副本不可用');
     }
-    return { manifest, tables, expectedRows };
-  }
-
-  private verifySourceFiles(root: string, manifest: BackupManifest): Buffer {
-    const originalDigests = new Map(
-      manifest.originals.map((original) => [
-        'files/' + original.storage_reference,
-        original.sha256,
-      ]),
+    readRestorePackage(protection, run.organizationId, installationId, key);
+    const confirmation = {
+      ...(run.confirmation && typeof run.confirmation === 'object' ? run.confirmation : {}),
+      executionProtectionBackupId: capture.backupId,
+    };
+    const bound = await this.restoreRunRepository.update(
+      {
+        restoreId: run.restoreId,
+        status: 'RUNNING',
+        protectionBackupId: run.protectionBackupId ?? '',
+      },
+      { protectionBackupId: capture.backupId, confirmation },
     );
-    const expectedFiles = new Set([BACKUP_PAYLOAD_PATH, ...originalDigests.keys()]);
-    let encrypted: Buffer | undefined;
-    for (const fact of manifest.files) {
-      if (!expectedFiles.delete(fact.relative_path)) {
-        throw new RejectedBeforeRestoreWrite();
-      }
-      const expectedPath = join(root, fact.relative_path);
-      const location = realpathSync(expectedPath);
-      if (!location.startsWith(root + sep) || location !== expectedPath) {
-        throw new RejectedBeforeRestoreWrite();
-      }
-      const bytes = readFileSync(location);
-      const digest = createHash('sha256').update(bytes).digest('hex');
-      if (
-        bytes.length !== fact.byte_size ||
-        digest !== fact.sha256.toLowerCase() ||
-        (originalDigests.get(fact.relative_path)?.toLowerCase() ?? digest) !== digest
-      ) {
-        throw new RejectedBeforeRestoreWrite();
-      }
-      // Keep only the encrypted payload; originals are re-read and re-verified before publishing.
-      if (fact.relative_path === BACKUP_PAYLOAD_PATH) {
-        encrypted = bytes;
-      }
-    }
-    if (encrypted === undefined || expectedFiles.size > 0) {
-      throw new RejectedBeforeRestoreWrite();
-    }
-    return encrypted;
+    if (bound.affected !== 1) throw new Error('保护副本绑定失败');
+    run.protectionBackupId = capture.backupId;
+    run.confirmation = confirmation;
+    return { source: verified, protection };
   }
 
   /** 解析业务数据受控写入实现；未注册即失败关闭 */

@@ -9,6 +9,7 @@ import type { LocalRuntimeListPage } from '@src/modules/lithography/queries/loca
 import type { ListLocalBackupRecordsCommand } from './local-runtime.command.types';
 import { normalizePagination } from './local-runtime.input.normalize';
 import { LocalRuntimeScopeResolver } from './local-runtime-scope.resolver';
+import { resolveBackupViewOrganization } from './local-backup-view-organization';
 
 /**
  * 备份记录列表（R081，任务书第 12 节「备份记录」）。
@@ -29,7 +30,11 @@ export class ListLocalBackupRecordsUsecase {
     command: ListLocalBackupRecordsCommand,
   ): Promise<LocalRuntimeListPage<LocalBackupRecordSnapshot>> {
     const scope = await this.scopeResolver.resolve(command.session);
+    const organizationId = resolveBackupViewOrganization(
+      scope.organizationId,
+      command.organizationId,
+    );
     const pagination = normalizePagination(command.pagination);
-    return this.backupAssetQueryService.listRecords(scope.organizationId, pagination);
+    return this.backupAssetQueryService.listRecords(organizationId, pagination);
   }
 }

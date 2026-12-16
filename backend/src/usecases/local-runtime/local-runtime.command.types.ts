@@ -277,6 +277,7 @@ export type ExportRecordPackageCommand = {
 
 export type ListLocalBackupRecordsCommand = {
   session: UsecaseSession;
+  organizationId?: number | null;
   pagination?: LocalRuntimePagination;
 };
 
@@ -287,6 +288,7 @@ export type GetLocalBackupRecordCommand = {
 
 export type GetLocalBackupSettingsCommand = {
   session: UsecaseSession;
+  organizationId?: number | null;
 };
 
 /** 恢复预检命令（管理员专属；工程师不开放） */

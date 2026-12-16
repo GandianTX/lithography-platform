@@ -30,6 +30,7 @@ const adapters = vi.hoisted(() => ({
   precheckLocalRestore: vi.fn(),
   acceptLocalRestore: vi.fn(),
   fetchLocalRestoreCapability: vi.fn(),
+  fetchLocalRestoreTasks: vi.fn(),
   fetchLocalBackupCloudPackages: vi.fn(),
   executeLocalRestore: vi.fn(),
   downloadLocalBackupCloudPackage: vi.fn(),
@@ -106,6 +107,7 @@ beforeEach(() => {
   adapters.fetchLocalBackupSettings.mockResolvedValue([SETTING]);
   adapters.fetchLocalRestoreCapability.mockResolvedValue(CAPABILITY);
   adapters.fetchLocalBackupCloudPackages.mockResolvedValue({ organizationId: 4, packages: [] });
+  adapters.fetchLocalRestoreTasks.mockResolvedValue([]);
   adapters.executeLocalRestore.mockResolvedValue({
     restoreId: 'restore-1',
     status: 'SUCCEEDED',
@@ -235,6 +237,10 @@ describe('备份与恢复面板', () => {
   });
 
   it('恢复执行失败并保持冻结时如实呈现"仍停写停传"，不显示为已恢复', async () => {
+    adapters.fetchLocalRestoreCapability.mockResolvedValue({
+      executionAvailable: true,
+      reason: 'RESTORE_EXECUTION_AVAILABLE',
+    });
     adapters.precheckLocalRestore.mockResolvedValue({
       restoreId: 'restore-1',
       outcome: 'PASSED',
@@ -272,7 +278,9 @@ describe('备份与恢复面板', () => {
     fireEvent.click(accept);
 
     const execute = await screen.findByRole('button', { name: '执行本次恢复' });
+    await waitFor(() => expect((execute as HTMLButtonElement).disabled).toBe(false));
     fireEvent.click(execute);
+    fireEvent.click(await screen.findByRole('button', { name: '确认并开始恢复' }));
 
     await waitFor(() => {
       expect(adapters.executeLocalRestore).toHaveBeenCalledWith('restore-1');
@@ -344,7 +352,7 @@ describe('备份与恢复面板', () => {
     fireEvent.click(trigger);
 
     await waitFor(() => {
-      expect(adapters.cleanupLocalBackupPackages).toHaveBeenCalledWith('MANUAL');
+      expect(adapters.cleanupLocalBackupPackages).toHaveBeenCalledWith('MANUAL', 4, 11);
     });
     await waitFor(() => {
       expect(screen.getByText(/未取得完整云端回执/)).toBeTruthy();
@@ -554,5 +562,36 @@ describe('备份与恢复面板', () => {
     });
     // 受理 ≠ 恢复：页面必须明说，不把受理显示成恢复成功
     expect(screen.getByText(/受理不等于恢复成功/)).toBeTruthy();
+  });
+  it('刷新后能打开已受理任务，且不会使用另外一条任务的 ID', async () => {
+    adapters.fetchLocalRestoreCapability.mockResolvedValue({
+      executionAvailable: true,
+      reason: 'RESTORE_EXECUTION_AVAILABLE',
+    });
+    adapters.fetchLocalRestoreTasks.mockResolvedValue([
+      {
+        restoreId: 'restored-from-server',
+        backupId: 'backup-A',
+        organizationId: 4,
+        protectionBackupId: 'protection-A',
+        state: 'ACCEPTED',
+        checkedAt: '2026-11-23T00:00:00.000Z',
+        acceptedAt: '2026-11-23T00:01:00.000Z',
+        finishedAt: null,
+        holdRetained: false,
+        findings: [],
+        reasonCode: null,
+        rolledBack: false,
+      },
+    ]);
+    render(<LocalBackupPanel canPrecheck />);
+    fireEvent.click(await screen.findByRole('button', { name: '查看任务' }));
+    expect(screen.queryByRole('button', { name: '确认受理本次恢复' })).toBeNull();
+    expect(screen.getByText('restored-from-server')).toBeTruthy();
+    fireEvent.click(await screen.findByRole('button', { name: '执行本次恢复' }));
+    fireEvent.click(await screen.findByRole('button', { name: '确认并开始恢复' }));
+    await waitFor(() =>
+      expect(adapters.executeLocalRestore).toHaveBeenCalledWith('restored-from-server'),
+    );
   });
 });

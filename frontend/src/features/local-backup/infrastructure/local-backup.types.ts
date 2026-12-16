@@ -210,3 +210,25 @@ export type LocalBackupCloudPackageDownload = {
   filename: string | null;
   reason: 'download-failed' | 'not-found' | 'not-available' | null;
 };
+
+export type LocalRestoreTask = {
+  restoreId: string;
+  backupId: string;
+  protectionBackupId: string | null;
+  organizationId: number;
+  state:
+    | 'PRECHECKED'
+    | 'PRECHECK_FAILED'
+    | 'ACCEPTED'
+    | 'EXECUTION_HELD'
+    | 'SUCCEEDED'
+    | 'FAILED'
+    | 'INTERRUPTED';
+  checkedAt: string | null;
+  acceptedAt: string | null;
+  finishedAt: string | null;
+  holdRetained: boolean;
+  findings: LocalRestoreCheckFinding[];
+  reasonCode: string | null;
+  rolledBack: boolean;
+};

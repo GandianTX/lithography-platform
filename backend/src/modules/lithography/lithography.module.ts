@@ -71,6 +71,7 @@ import { RecordPackageImportService } from './record-package-import.service';
 import { RecordPackageImportQueryService } from './queries/record-package-import.query.service';
 import { RecordPackageExportService } from './record-package-export.service';
 import { ProtectedBackupService } from './protected-backup.service';
+import { RestoreProtectionBackupService } from './restore-protection-backup.service';
 import { LocalBackupCleanupService } from './local-backup-cleanup.service';
 import { BackupRestorePrecheckService } from './backup-restore-precheck.service';
 import { SyncReceiptEntity } from './entities/sync-receipt.entity';
@@ -85,6 +86,7 @@ import { EngineerRepairRevisionQueryService } from './queries/engineer-repair-re
 import { EquipmentModelQueryService } from './queries/equipment-model.query.service';
 import { EquipmentModelService } from './equipment-model.service';
 import { LocalCompanySettingQueryService } from './queries/local-company-setting.query.service';
+import { LocalRestoreTasksQueryService } from './queries/local-restore-tasks.query.service';
 import { LocalBackupAssetQueryService } from './queries/local-backup-asset.query.service';
 import { LocalRuntimeQueryService } from './queries/local-runtime.query.service';
 import { MaintenanceReportQueryService } from './queries/maintenance-report.query.service';
@@ -235,6 +237,7 @@ export const LITHOGRAPHY_ENTITIES = [
       useExisting: SyncConflictLocalResolutionWriterService,
     },
     ProtectedBackupService,
+    RestoreProtectionBackupService,
     BackupRestorePrecheckService,
     LocalBackupCleanupService,
     ReferenceDocumentQueryService,
@@ -273,6 +276,7 @@ export const LITHOGRAPHY_ENTITIES = [
     LocalRuntimeQueryService,
     LocalCompanySettingQueryService,
     LocalBackupAssetQueryService,
+    LocalRestoreTasksQueryService,
     BusinessSyncSourceService,
     BusinessSyncReceiptService,
     ManagementAuditEventQueryService,
@@ -289,6 +293,7 @@ export const LITHOGRAPHY_ENTITIES = [
     LocalRestoreIncidentReleaseService,
     LocalRestoreExecutionCapabilityProbe,
     ProtectedBackupService,
+    RestoreProtectionBackupService,
     BackupRestorePrecheckService,
     LocalBackupCleanupService,
     AiConversationService,
@@ -340,6 +345,7 @@ export const LITHOGRAPHY_ENTITIES = [
     LocalRuntimeQueryService,
     LocalCompanySettingQueryService,
     LocalBackupAssetQueryService,
+    LocalRestoreTasksQueryService,
     BusinessSyncSourceService,
     BusinessSyncReceiptService,
     ManagementAuditEventQueryService,
