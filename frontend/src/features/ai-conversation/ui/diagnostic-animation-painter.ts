@@ -5,6 +5,8 @@ import {
   projectAiVertex,
 } from '../domain/litho-geometry';
 
+import { DIAGNOSTIC_MOTION_PROFILES, diagnosticLocalPoint } from './diagnostic-motion-profiles';
+
 const INSPECTION_MS = 1700;
 const LOOKUP_MS = 2400;
 const FAILURE_MS = 2050;
@@ -72,15 +74,17 @@ export function paintDiagnosticAnimation(
   reduced: boolean,
   color: { scan: string; fault: string },
   zh: boolean,
+  partName: string,
 ): { marker: Point; phase: string; step: string } {
   const { phase, index, local, locked } = resolveDiagnosticFrame(event, elapsed);
   const check = event.steps[index];
-  const arm = event.partId === 'reticle_arm';
-  const project = (u: number, v: number): Point =>
+  const profile = DIAGNOSTIC_MOTION_PROFILES[event.partId];
+  const scanX = profile.scan === 'X';
+  const project = (u: number, v: number, lift = 0): Point =>
     projectAiVertex(
       {
         x: geometry.x + u * geometry.width * 0.46,
-        y: geometry.y + geometry.height + 0.025,
+        y: geometry.y + geometry.height + 0.025 + lift * geometry.height,
         z: geometry.z + v * geometry.depth * 0.46,
       },
       view,
@@ -148,7 +152,7 @@ export function paintDiagnosticAnimation(
       ctx.save();
       board(-1, 1, -1, 1);
       ctx.clip();
-      if (arm) {
+      if (scanX) {
         board(wave - 0.38, wave, -1, 1);
         marker = project(wave, 0);
       } else {
@@ -159,16 +163,13 @@ export function paintDiagnosticAnimation(
       ctx.fill();
       ctx.globalAlpha = 1;
       ctx.lineWidth = 2.6;
-      if (arm) line(project(wave, -1), project(wave, 1));
+      if (scanX) line(project(wave, -1), project(wave, 1));
       else line(project(-1, wave), project(1, wave));
       ctx.restore();
     } else {
       cross(marker, 5);
       dot(marker, 3);
-      targetLabel(
-        arm ? (zh ? '手臂1（掩模板）' : 'Reticle arm') : zh ? '工作台' : 'Wafer stage',
-        marker,
-      );
+      targetLabel(partName, marker);
     }
   } else if (check !== undefined) {
     const confirmed = check.outcome === 'NORMAL' && (phase === 'CHECKED' || phase === 'COMPLETE');
@@ -183,12 +184,7 @@ export function paintDiagnosticAnimation(
       : travel
         ? x0 + (x1 - x0) * Math.sin(progress * Math.PI)
         : x0 + (x1 - x0) * progress;
-    const move = (u: number): Point => {
-      if (!arm) return project(u, feedback ? 0.26 * (u - x1) : 0);
-      // A fixed physical pivot and bounded arc in the arm's own top plane.
-      const theta = u * 0.67;
-      return project(-0.86 + 1.63 * Math.cos(theta), 1.91 * Math.sin(theta));
-    };
+    const move = (u: number): Point => project(...diagnosticLocalPoint(profile, u, feedback));
     const goal = move(x1);
     marker = move(x);
     ctx.globalAlpha = 0.7;
@@ -198,10 +194,17 @@ export function paintDiagnosticAnimation(
     ctx.globalAlpha = 1;
     ink(locked ? color.fault : confirmed ? '#65dba6' : color.scan);
     cross(goal);
-    if (arm) {
+    if (profile.motion === 'pivot') {
       const pivot = project(-0.86, 0);
       dot(pivot, 3);
       line(pivot, marker);
+    } else if (profile.motion === 'beam' || profile.motion === 'lens') {
+      line(project(0, 0), marker);
+      ring(goal, 9);
+    } else if (profile.motion === 'slot') {
+      for (const slot of [-0.6, -0.3, 0, 0.3, 0.6]) line(project(-0.45, slot), project(0.45, slot));
+    } else if (profile.motion === 'vacuum') {
+      for (const u of [-0.44, 0.44]) for (const v of [-0.44, 0.44]) ring(project(u, v), 3);
     } else if (travel) {
       const from = move(x0);
       const to = move(x1);
@@ -223,16 +226,12 @@ export function paintDiagnosticAnimation(
       ? feedback
         ? '定位反馈'
         : travel
-          ? arm
-            ? '转动行程'
-            : '行程'
+          ? profile.zh
           : '回零'
       : feedback
         ? 'Position feedback'
         : travel
-          ? arm
-            ? 'Rotation travel'
-            : 'Travel'
+          ? profile.en
           : 'Homing';
     targetLabel(
       locked ? (zh ? '未到位' : 'Off target') : checkName + (confirmed ? ' ✓' : ''),

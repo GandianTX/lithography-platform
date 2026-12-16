@@ -368,6 +368,7 @@ export function LithoWorkflowCanvas({
                   fault: colors.outline.FAULT,
                 },
                 language === 'zh-CN',
+                t(focusGeometry.labelKey),
               )
             : null;
         if (diagnosticAnimation && painted) {
@@ -454,6 +455,7 @@ export function LithoWorkflowCanvas({
       hoveredPartId,
       language,
       locked,
+      t,
       visibleParts,
     ],
   );
