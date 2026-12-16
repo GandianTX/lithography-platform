@@ -43,7 +43,7 @@ export type AiStageSection = 'UPPER' | 'LOWER';
  *
  * 数值沿用 V44 原型参考图的比例关系，几何定义权在本文件（前端）。
  */
-export const AI_PART_GEOMETRIES: readonly AiPartGeometry[] = [
+export const AI_PART_GEOMETRIES = [
   {
     partId: 'controller',
     labelKey: 'ai.part.controller',
@@ -154,7 +154,7 @@ export const AI_PART_GEOMETRIES: readonly AiPartGeometry[] = [
     height: 1.42,
     depth: 1.39,
   },
-];
+] as const satisfies readonly AiPartGeometry[];
 
 /** 10 个维修阶段与默认参考部件（协议「部件默认参考阶段」） */
 export const AI_STAGE_DEFINITIONS: readonly AiStageDefinition[] = [
@@ -221,7 +221,10 @@ export const AI_STAGE_DEFINITIONS: readonly AiStageDefinition[] = [
 ];
 
 /** 协议白名单部件 ID（与后端解析白名单一致） */
-export const AI_PART_IDS: readonly string[] = AI_PART_GEOMETRIES.map((part) => part.partId);
+export type AiPartId = (typeof AI_PART_GEOMETRIES)[number]['partId'];
+export const AI_PART_IDS: readonly AiPartId[] = AI_PART_GEOMETRIES.map((part) => part.partId);
+export const isAiPartId = (id: unknown): id is AiPartId =>
+  AI_PART_IDS.some((partId) => partId === id);
 
 /** 展示态 → 语义色键（实际取色由 CSS 变量提供，组件内不写死颜色） */
 export const AI_PART_DISPLAY_TOKENS: Record<AiPartDisplay, string> = {

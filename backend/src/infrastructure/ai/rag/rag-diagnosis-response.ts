@@ -158,11 +158,6 @@ export function parseRagDiagnosisResponse(input: {
     ok: true,
     ...(animation ? { animation } : {}),
     text,
-    visualization: animationSafeVisualization(
-      visual,
-      input.animationContext,
-      content.animation,
-      animation,
-    ),
+    visualization: animationSafeVisualization(visual, input.animationContext, animation),
   };
 }

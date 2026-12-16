@@ -3,7 +3,9 @@ import {
   AI_CONVERSATION_STAGE_MAX,
 } from './ai-conversation-request.policy';
 
-export type AnimationPartId = 'wafer_stage' | 'reticle_arm';
+import { isAiVisualizationPartId, type AiVisualizationPartId } from './ai-visualization-parts';
+
+export type AnimationPartId = AiVisualizationPartId;
 export type AnimationCheckCode = 'HOME_RETURN' | 'TRAVEL' | 'POSITION_FEEDBACK';
 export type AnimationOutcome = 'NORMAL' | 'FAULT' | 'UNKNOWN';
 export type AnimationKind = 'PART_LOOKUP' | 'RULE_OUT' | 'FAULT_LOCATE';
@@ -72,7 +74,7 @@ export function isAnimationContext(input: unknown): input is AnimationContext {
       !o.id.trim() ||
       o.id.length > 120 ||
       seen.has(o.id) ||
-      (o.partId !== 'wafer_stage' && o.partId !== 'reticle_arm') ||
+      !isAiVisualizationPartId(o.partId) ||
       !checkSet.has(o.checkCode) ||
       !outcomes.has(o.outcome) ||
       typeof o.text !== 'string' ||
@@ -106,7 +108,7 @@ export function parseAiAnimation(
   )
     return null;
   if (
-    (partId !== 'wafer_stage' && partId !== 'reticle_arm') ||
+    !isAiVisualizationPartId(partId) ||
     (kind !== 'PART_LOOKUP' && kind !== 'RULE_OUT' && kind !== 'FAULT_LOCATE') ||
     !Array.isArray(rawSteps) ||
     rawSteps.length > checkCodes.length
@@ -177,9 +179,11 @@ export function localSyntheticAnimationContext(input: {
     !['127.0.0.1', '[::1]'].includes(input.endpoint.hostname)
   )
     return input.context;
-  const demo = /^\[动画试点\/(工作台|掩模板手臂)\/(查询|排查|故障)\]$/u.exec(input.question.trim());
+  const demo = /^\[动画试点\/([^/]+)\/(查询|排查|故障)\]$/u.exec(input.question.trim());
   if (!demo || demo[2] === '查询') return input.context;
-  const partId = demo[1] === '工作台' ? 'wafer_stage' : 'reticle_arm';
+  const partId =
+    demo[1] === '工作台' ? 'wafer_stage' : demo[1] === '掩模板手臂' ? 'reticle_arm' : demo[1];
+  if (!isAiVisualizationPartId(partId)) return input.context;
   const descriptions = { HOME_RETURN: '回零', TRAVEL: '行程', POSITION_FEEDBACK: '位置反馈' };
   return {
     catalogVersion: 'LITHO_PARTS_V1',
@@ -193,17 +197,16 @@ export function localSyntheticAnimationContext(input: {
   };
 }
 
-/** Old replies with no animation remain compatible; unproven animation cannot trigger a red lock indirectly. */
+/** Legacy mode keeps static warnings. In animation mode a red lock needs this turn's verified fault. */
 export function animationSafeVisualization<
   P extends { readonly partId: string; readonly display: string },
   V extends { readonly parts: readonly P[] },
 >(
   visual: V | null,
   context: AnimationContext | undefined,
-  raw: unknown,
   animation: AiConversationAnimation | null,
 ): V | null {
-  if (!visual || !context || raw === undefined || raw === null) return visual;
+  if (!visual || !context) return visual;
   return {
     ...visual,
     parts: visual.parts.map((part) =>

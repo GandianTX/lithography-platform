@@ -1,5 +1,7 @@
-import { AI_VISUALIZATION_PART_IDS } from './ai-conversation-reply.policy';
-import { parseAiConversationReply } from './ai-conversation-reply.policy';
+import {
+  AI_VISUALIZATION_PART_IDS,
+  parseAiConversationReply,
+} from './ai-conversation-reply.policy';
 import {
   enabledEngineerAnimationContext,
   localSyntheticAnimationContext,
@@ -106,14 +108,18 @@ describe('authenticated animation evidence', () => {
     content: { text: '正文继续显示', visualization, animation },
   });
 
-  it('RAG and direct parsers retain text and suppress WARNING only on explicit unproven animation', () => {
-    const run = (animation: unknown, eligible = empty) => [
+  it('RAG and direct parsers retain text but suppress unproven WARNING in animation mode', () => {
+    const run = (animation: unknown, eligible: AnimationContext | null = empty) => [
       parseRagDiagnosisResponse({
         bytes: Buffer.from(JSON.stringify(payload(animation))),
         requestId,
-        animationContext: eligible,
+        animationContext: eligible ?? undefined,
       }),
-      parseAiConversationReply(JSON.stringify(payload(animation)), requestId, eligible),
+      parseAiConversationReply(
+        JSON.stringify(payload(animation)),
+        requestId,
+        eligible ?? undefined,
+      ),
     ];
     for (const result of run(fault)) {
       expect(result).toMatchObject({
@@ -145,9 +151,35 @@ describe('authenticated animation evidence', () => {
       for (const result of run(raw))
         expect(result).toMatchObject({
           visualization: {
+            parts: expect.arrayContaining([{ partId: 'wafer_stage', display: 'HIGHLIGHT' }]),
+          },
+        });
+      for (const result of run(raw, null))
+        expect(result).toMatchObject({
+          visualization: {
             parts: expect.arrayContaining([{ partId: 'wafer_stage', display: 'WARNING' }]),
           },
         });
     }
+  });
+
+  it.each(AI_VISUALIZATION_PART_IDS)('validates all three v1 animations for %s', (partId) => {
+    const makeContext = (mode: string) =>
+      localSyntheticAnimationContext({ ...input, question: `[动画试点/${partId}/${mode}]` })!;
+    const normal = makeContext('排查');
+    const confirmed = makeContext('故障');
+    const steps = ({ observations }: AnimationContext) =>
+      observations.map(({ checkCode, outcome, id, text }) => ({
+        checkCode,
+        outcome,
+        evidenceId: id,
+        label: text,
+      }));
+    expect(parseAiAnimation({ ...lookup, partId }, empty)?.partId).toBe(partId);
+    const negative = { ...fault, partId, kind: 'RULE_OUT', isFault: false, steps: steps(normal) };
+    const positive = { ...fault, partId, steps: steps(confirmed) };
+    expect(parseAiAnimation(negative, normal)).toEqual(negative);
+    expect(parseAiAnimation(positive, confirmed)).toEqual(positive);
+    expect(parseAiAnimation(positive, empty)).toBeNull();
   });
 });

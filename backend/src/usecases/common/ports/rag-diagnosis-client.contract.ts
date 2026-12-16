@@ -1,3 +1,5 @@
+import { AI_VISUALIZATION_PART_IDS } from '@core/ai/ai-visualization-parts';
+
 // src/usecases/common/ports/rag-diagnosis-client.contract.ts
 // RAG 公共诊断客户端的 usecase-owned 边界契约。
 //
@@ -42,19 +44,7 @@ export const RAG_DIAGNOSIS_RESPONSE_MAX_BYTES = 1024 * 1024;
 export const RAG_DIAGNOSIS_TEXT_MAX_UNITS = 12000;
 
 /** 图形部件白名单（11 个；几何与配色由前端定义，公共层只校验标识） */
-export const RAG_VISUALIZATION_PART_IDS = [
-  'controller',
-  'reticle_cassette',
-  'reticle_arm',
-  'reticle_table',
-  'reticle_vacuum',
-  'positioning_laser',
-  'wafer_cassette',
-  'wafer_arm',
-  'alignment_table',
-  'wafer_stage',
-  'projection_lens',
-] as const;
+export const RAG_VISUALIZATION_PART_IDS = AI_VISUALIZATION_PART_IDS;
 
 /** 图形部件展示态（HIDDEN 沿用 05 policy，最终以负责人确认为准） */
 export const RAG_VISUALIZATION_DISPLAYS = ['NORMAL', 'WARNING', 'HIGHLIGHT', 'HIDDEN'] as const;

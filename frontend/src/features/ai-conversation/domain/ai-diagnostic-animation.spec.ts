@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { parseDiagnosticAnimation } from './ai-diagnostic-animation';
+import { AI_PART_IDS } from './litho-geometry';
 
 const lookup = {
   version: 1,
@@ -30,33 +31,30 @@ describe('AI diagnostic animation ingress', () => {
     },
   );
 
-  it.each(['wafer_stage', 'reticle_arm'])(
-    'accepts three distinct validated kinds on %s',
-    (partId) => {
-      expect(parseDiagnosticAnimation({ ...lookup, partId })?.kind).toBe('PART_LOOKUP');
-      expect(
-        parseDiagnosticAnimation({
-          ...lookup,
-          partId,
-          kind: 'RULE_OUT',
-          isFault: false,
-          steps: [normal],
-        })?.steps,
-      ).toEqual([normal]);
-      expect(
-        parseDiagnosticAnimation({
-          ...lookup,
-          partId,
-          kind: 'FAULT_LOCATE',
-          isFault: true,
-          steps: [normal, fault],
-        })?.steps,
-      ).toEqual([normal, fault]);
-    },
-  );
+  it.each(AI_PART_IDS)('accepts three distinct validated kinds on %s', (partId) => {
+    expect(parseDiagnosticAnimation({ ...lookup, partId })?.kind).toBe('PART_LOOKUP');
+    expect(
+      parseDiagnosticAnimation({
+        ...lookup,
+        partId,
+        kind: 'RULE_OUT',
+        isFault: false,
+        steps: [normal],
+      })?.steps,
+    ).toEqual([normal]);
+    expect(
+      parseDiagnosticAnimation({
+        ...lookup,
+        partId,
+        kind: 'FAULT_LOCATE',
+        isFault: true,
+        steps: [normal, fault],
+      })?.steps,
+    ).toEqual([normal, fault]);
+  });
 
   it('does not mark unverified or contradictory conclusions', () => {
-    expect(parseDiagnosticAnimation({ ...lookup, partId: 'controller' })).toBeNull();
+    expect(parseDiagnosticAnimation({ ...lookup, partId: 'unknown_part' })).toBeNull();
     expect(
       parseDiagnosticAnimation({ ...lookup, kind: 'FAULT_LOCATE', isFault: true, steps: [normal] }),
     ).toBeNull();

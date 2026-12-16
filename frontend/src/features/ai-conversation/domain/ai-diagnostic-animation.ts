@@ -1,4 +1,6 @@
-/** The pilot accepts bounded, declarative results only; Canvas owns all geometry/timing. */
+import { isAiPartId, type AiPartId } from './litho-geometry';
+
+/** Animation accepts bounded, declarative results only; Canvas owns all geometry/timing. */
 const CHECKS = ['HOME_RETURN', 'TRAVEL', 'POSITION_FEEDBACK'] as const;
 export type DiagnosticCheckCode = (typeof CHECKS)[number];
 export type DiagnosticAnimationStep = {
@@ -10,7 +12,7 @@ export type DiagnosticAnimationStep = {
 export type DiagnosticAnimation = {
   version: 1;
   kind: 'PART_LOOKUP' | 'RULE_OUT' | 'FAULT_LOCATE';
-  partId: 'wafer_stage' | 'reticle_arm';
+  partId: AiPartId;
   isFault: boolean | null;
   stage: number | null;
   steps: DiagnosticAnimationStep[];
@@ -30,7 +32,7 @@ export function parseDiagnosticAnimation(value: unknown): DiagnosticAnimation | 
     (typeof stage !== 'number' || !Number.isInteger(stage) || stage < 1 || stage > 10)
   )
     return null;
-  if (partId !== 'wafer_stage' && partId !== 'reticle_arm') return null;
+  if (!isAiPartId(partId)) return null;
   if (kind !== 'PART_LOOKUP' && kind !== 'RULE_OUT' && kind !== 'FAULT_LOCATE') return null;
   if (!Array.isArray(event.steps) || event.steps.length > CHECKS.length) return null;
 
@@ -45,10 +47,10 @@ export function parseDiagnosticAnimation(value: unknown): DiagnosticAnimation | 
       (outcome !== 'NORMAL' && outcome !== 'FAULT' && outcome !== 'UNKNOWN') ||
       typeof label !== 'string' ||
       label.trim().length === 0 ||
-      label.length > 160 ||
+      label.length > 120 ||
       typeof evidenceId !== 'string' ||
       evidenceId.trim().length === 0 ||
-      evidenceId.length > 128 ||
+      evidenceId.length > 120 ||
       steps.some(
         (previous) => previous.checkCode === checkCode || previous.evidenceId === evidenceId,
       )
