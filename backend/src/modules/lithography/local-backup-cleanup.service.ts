@@ -6,7 +6,6 @@ import {
   decideRetentionCleanupTargets,
   isBackupPackagePathInside,
   isCleanupInterrupted,
-  isCompleteCloudReceipt,
   type BackupCleanupCandidate,
 } from '@core/local-runtime/policy/local-backup-cleanup.policy';
 import { BACKUP_RETENTION_DAYS } from '@core/local-runtime/policy/local-backup-plan.policy';
@@ -32,6 +31,7 @@ import {
   type LocalBackupStorageConfig,
 } from '@src/usecases/common/ports/protected-backup.contract';
 
+import { readRestoreBackupDependencies, isProtectionRun } from './restore-backup-dependencies';
 import { BackupAssetEntity } from './entities/backup-asset.entity';
 import { LocalBackupRunEntity } from './entities/local-backup-run.entity';
 import { LocalCompanySettingEntity } from './entities/local-company-setting.entity';
@@ -318,8 +318,86 @@ export class LocalBackupCleanupService {
     }
   }
 
+  private async withCleanupScope(
+    input: { organizationId: number; installationId: string },
+    work: () => Promise<BackupCleanupResult>,
+  ): Promise<BackupCleanupResult> {
+    // Unit substitutes may omit the named-lock implementation.
+    if (!this.localWriteHoldService.withRecoveryScopeLock) return await work();
+    return await this.localWriteHoldService.withRecoveryScopeLock(input, async () => {
+      if (await this.isCompanyFrozen(input.organizationId)) {
+        return {
+          available: false,
+          reason: LOCAL_BACKUP_FAILURE_REASON.RESTORE_REQUIRES_PACKAGE,
+          targetCount: 0,
+          cleaned: 0,
+          retained: 0,
+          items: [],
+        };
+      }
+      return await work();
+    });
+  }
+
+  /** 一次手动运行只能为该运行截止时的备份清单授权。 */
+  async cleanupManualPackagesForRun(input: {
+    organizationId: number;
+    installationId: string;
+    runId?: number;
+  }): Promise<BackupCleanupResult> {
+    return await this.withCleanupScope(input, () =>
+      this.runInCleanupTransaction(async (repositories) => {
+        const empty = () => this.cleanupManualCandidates(repositories, [], null, new Date());
+        const id = input.runId;
+        if (id === undefined || !Number.isSafeInteger(id) || id < 1) return empty();
+        const assets = await this.listAssets(
+          repositories.backupAssetRepository,
+          input.organizationId,
+          input.installationId,
+          'ASC',
+        );
+        const run = await repositories.backupRunRepository.findOne({
+          where: {
+            id,
+            organizationId: input.organizationId,
+            installationId: input.installationId,
+            triggerType: 'MANUAL',
+            status: 'SUCCEEDED',
+          },
+        });
+        const source = assets.find((asset) => asset.runId === id);
+        if (
+          !run ||
+          !source ||
+          isProtectionRun(run) ||
+          source.cloudStatus !== 'SUCCEEDED' ||
+          source.cloudReceipt === null
+        )
+          return empty();
+        const dependencies = await readRestoreBackupDependencies(
+          repositories.backupAssetRepository.manager,
+          input.organizationId,
+        );
+        if (dependencies.protection.has(source.backupId)) return empty();
+        const eligible = assets.filter(
+          (asset) =>
+            asset.runId !== null &&
+            asset.runId <= id &&
+            asset.createdAt.getTime() <= source.createdAt.getTime(),
+        );
+        return await this.cleanupManualCandidates(
+          repositories,
+          eligible,
+          source.cloudReceipt,
+          new Date(),
+        );
+      }),
+    );
+  }
+
   /**
-   * 手动清理：完整云回执 → 固定清单 → 逐项删除 → 逐项记结果。
+   * Low-level integration-test seam for cleanup once a receipt is available.
+   * Product callers must use cleanupManualPackagesForRun.
    *
    * 回执不完整时返回 available=false 且 cleaned=0：这是"入口在回执缺失时保持不可用"的落点。
    */
@@ -337,24 +415,29 @@ export class LocalBackupCleanupService {
         input.installationId,
         'ASC',
       );
-      const decision = decideManualCleanupTargets(toCandidates(assets), input.cloudReceipt);
-
-      if (!decision.available) {
-        return {
-          available: false,
-          reason: decision.reason,
-          targetCount: 0,
-          cleaned: 0,
-          retained: 0,
-          items: [],
-        };
-      }
-
-      const result = await this.executeCleanup(repositories, decision.targets, assets, now);
-      // 逐项复核后被保留的资产也要可见（"因为是唯一副本所以没删"），
-      // 否则调用方只看到一个总数，无法解释"为什么没清干净"
-      return this.mergeRetainedItems(result, decision.skipped);
+      return this.cleanupManualCandidates(repositories, assets, input.cloudReceipt, now);
     });
+  }
+
+  private async cleanupManualCandidates(
+    repositories: CleanupTransactionRepositories,
+    assets: BackupAssetEntity[],
+    receipt: string | null,
+    now: Date,
+  ): Promise<BackupCleanupResult> {
+    const decision = decideManualCleanupTargets(toCandidates(assets), receipt);
+    if (!decision.available) {
+      return {
+        available: false,
+        reason: decision.reason,
+        targetCount: 0,
+        cleaned: 0,
+        retained: 0,
+        items: [],
+      };
+    }
+    const result = await this.executeCleanup(repositories, decision.targets, assets, now);
+    return this.mergeRetainedItems(result, decision.skipped);
   }
 
   /** 把"未进入清理清单"的逐项原因并入结果（RETAINED + 受控原因码） */
@@ -393,27 +476,29 @@ export class LocalBackupCleanupService {
     retentionDays?: number;
   }): Promise<BackupCleanupResult> {
     const now = input.now ?? new Date();
-    return await this.runInCleanupTransaction(async (repositories) => {
-      const assets = await this.listAssets(
-        repositories.backupAssetRepository,
-        input.organizationId,
-        input.installationId,
-        'ASC',
-      );
-      const decision = decideRetentionCleanupTargets(
-        toCandidates(assets),
-        now,
-        input.retentionDays ?? BACKUP_RETENTION_DAYS,
-      );
+    return await this.withCleanupScope(input, () =>
+      this.runInCleanupTransaction(async (repositories) => {
+        const assets = await this.listAssets(
+          repositories.backupAssetRepository,
+          input.organizationId,
+          input.installationId,
+          'ASC',
+        );
+        const decision = decideRetentionCleanupTargets(
+          toCandidates(assets),
+          now,
+          input.retentionDays ?? BACKUP_RETENTION_DAYS,
+        );
 
-      const result = await this.executeCleanup(
-        repositories,
-        decision.targets.map((target) => target.candidate),
-        assets,
-        now,
-      );
-      return this.mergeRetainedItems(result, decision.skipped);
-    });
+        const result = await this.executeCleanup(
+          repositories,
+          decision.targets.map((target) => target.candidate),
+          assets,
+          now,
+        );
+        return this.mergeRetainedItems(result, decision.skipped);
+      }),
+    );
   }
 
   /**
@@ -449,57 +534,28 @@ export class LocalBackupCleanupService {
     const scopedOrganizationIds = await this.listBackupEnabledOrganizationIds(
       installation.installationId,
     );
-    // 恢复期写入冻结：处于恢复期冻结的公司，其备份包本轮不清理（保护副本与待恢复包不能被删）
-    const heldOrganizationIds = new Set<number>();
+    const totals: BackupCleanupResult = {
+      available: true,
+      reason: null,
+      targetCount: 0,
+      cleaned: 0,
+      retained: 0,
+      items: [],
+    };
     for (const organizationId of scopedOrganizationIds ?? []) {
-      try {
-        await this.localWriteHoldService.assertCompanyWritable({ organizationId });
-      } catch {
-        heldOrganizationIds.add(organizationId);
-      }
-    }
-
-    // 预检（读范围 → 裁决目标）与逐项删除在**同一事务**内完成。
-    return await this.runInCleanupTransaction(async (repositories) => {
-      const assets = await repositories.backupAssetRepository.find({
-        where: { installationId: installation.installationId },
-        order: { createdAt: 'ASC', backupId: 'ASC' },
-        // 悲观写锁：并发清理的执行者在此串行，拿到锁后读到最新状态再裁决
-        lock: { mode: 'pessimistic_write' },
+      if (await this.isCompanyFrozen(organizationId)) continue;
+      const result = await this.cleanupExpiredPackages({
+        organizationId,
+        installationId: installation.installationId,
+        now,
+        retentionDays: input.retentionDays,
       });
-      const scopedAssets =
-        scopedOrganizationIds === null
-          ? []
-          : assets.filter(
-              (asset) =>
-                scopedOrganizationIds.has(asset.organizationId) &&
-                !heldOrganizationIds.has(asset.organizationId),
-            );
-      if (assets.length === 0) {
-        return {
-          available: true,
-          reason: null,
-          targetCount: 0,
-          cleaned: 0,
-          retained: 0,
-          items: [],
-        };
-      }
-
-      const decision = decideRetentionCleanupTargets(
-        toCandidates(scopedAssets),
-        now,
-        input.retentionDays ?? BACKUP_RETENTION_DAYS,
-      );
-      const result = await this.executeCleanup(
-        repositories,
-        decision.targets.map((target) => target.candidate),
-        scopedAssets,
-        now,
-      );
-      // 过期清理同理：未到期 / 云端副本不可证而保留的项也要逐项可见
-      return this.mergeRetainedItems(result, decision.skipped);
-    });
+      totals.targetCount += result.targetCount;
+      totals.cleaned += result.cleaned;
+      totals.retained += result.retained;
+      totals.items.push(...result.items);
+    }
+    return totals;
   }
 
   /**
@@ -526,56 +582,6 @@ export class LocalBackupCleanupService {
     return organizationIds;
   }
 
-  /**
-   * 取**本次手动备份**取得的完整云回执（手动清理的授权来源）。
-   *
-   * 口径（R074-02／R074-03）：
-   * - 清理的授权来自「本次手动流程」的成功回执：断网、上传失败或回执未确认时零清理；
-   * - 因此只认**最近一条手动运行**对应的那份包的回执，不用历史上任意一份完整回执授权——
-   *   否则上一次成功的旧包会被当成本次授权，与「仅本次手动流程成功云回执后清理」不符；
-   * - 回执只取自服务端已落库的资产事实，不接受客户端传入。
-   *
-   * 事务纪律：资产清单的读取**带悲观写锁**（与清理执行同锁语义），
-   * 因此必须在**事务内**读——无事务的悲观锁会被数据库层直接拒绝
-   * （`PessimisticLockTransactionRequiredError`），手动清理入口会整条报错。
-   */
-  async findManualRunCloudReceipt(input: {
-    organizationId: number;
-    installationId: string;
-  }): Promise<{ backupId: string; receipt: string } | null> {
-    if (!this.backupRunRepository) {
-      return null;
-    }
-    return await this.runInCleanupTransaction(async (repositories) => {
-      const runs = await repositories.backupRunRepository.find({
-        where: {
-          organizationId: input.organizationId,
-          installationId: input.installationId,
-          triggerType: 'MANUAL',
-        },
-        order: { id: 'DESC' },
-      });
-      const latestRun = runs[0];
-      if (!latestRun) {
-        return null;
-      }
-      const assets = await this.listAssets(
-        repositories.backupAssetRepository,
-        input.organizationId,
-        input.installationId,
-        'DESC',
-      );
-      const asset = assets.find((item) => item.runId === latestRun.id);
-      if (!asset || asset.cloudStatus !== 'SUCCEEDED' || asset.cloudReceipt === null) {
-        return null;
-      }
-      if (!isCompleteCloudReceipt(asset.cloudReceipt).complete) {
-        return null;
-      }
-      return { backupId: asset.backupId, receipt: asset.cloudReceipt };
-    });
-  }
-
   /** 本机本公司的资产清单（按创建时间排序）；读取带悲观写锁，与删除同事务 */
   private async listAssets(
     repository: Repository<BackupAssetEntity>,
@@ -600,10 +606,23 @@ export class LocalBackupCleanupService {
   ): Promise<BackupCleanupResult> {
     const assetByBackupId = new Map(assets.map((asset) => [asset.backupId, asset]));
     const assetRepository = repositories.backupAssetRepository;
+    const dependencyByOrganization = new Map<number, Set<string>>();
+    for (const organizationId of new Set(assets.map((asset) => asset.organizationId))) {
+      const dependencies = await readRestoreBackupDependencies(
+        assetRepository.manager,
+        organizationId,
+      );
+      dependencyByOrganization.set(organizationId, dependencies.active);
+    }
 
     // 清理中断可辨认：残留的 CLEANING 超时未推进先登记为中断，下一轮继续清理
     for (const target of targets) {
-      if (!isCleanupInterrupted(target, now)) {
+      const asset = assetByBackupId.get(target.backupId);
+      if (
+        !asset ||
+        dependencyByOrganization.get(asset.organizationId)?.has(asset.backupId) ||
+        !isCleanupInterrupted(target, now)
+      ) {
         continue;
       }
       await assetRepository.update(
@@ -618,6 +637,14 @@ export class LocalBackupCleanupService {
     for (const target of targets) {
       const asset = assetByBackupId.get(target.backupId);
       if (!asset) {
+        continue;
+      }
+      if (dependencyByOrganization.get(asset.organizationId)?.has(asset.backupId)) {
+        items.push({
+          backupId: asset.backupId,
+          outcome: 'RETAINED',
+          reason: LOCAL_BACKUP_FAILURE_REASON.RESTORE_REQUIRES_PACKAGE,
+        });
         continue;
       }
       const item = await this.cleanupOne(repositories, asset, now);
@@ -735,6 +762,10 @@ export class LocalBackupCleanupService {
       return;
     }
     for (const [runId, items] of itemsByRunId) {
+      const run = await repository.findOne?.({ where: { id: runId } });
+      // Keep the purpose marker durable even if this copy was never associated with a task.
+      if (run && isProtectionRun(run)) continue;
+
       const retained = items.filter((item) => item.outcome === 'RETAINED').length;
       await repository.update(
         { id: runId },

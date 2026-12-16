@@ -12,6 +12,7 @@ import {
   BACKUP_RETENTION_DAYS,
 } from '@core/local-runtime/policy/local-backup-plan.policy';
 
+import { isProtectionRun, readRestoreBackupDependencies } from '../restore-backup-dependencies';
 import { BackupAssetEntity } from '../entities/backup-asset.entity';
 import { LocalBackupRunEntity } from '../entities/local-backup-run.entity';
 import { LocalCompanySettingEntity } from '../entities/local-company-setting.entity';
@@ -55,22 +56,35 @@ export class LocalBackupAssetQueryService {
     private readonly settingRepository: Repository<LocalCompanySettingEntity>,
   ) {}
 
+  async isRestoreProtectionAsset(backupId: string, organizationId: number): Promise<boolean> {
+    const asset = await this.backupAssetRepository.findOne({ where: { backupId, organizationId } });
+    if (!asset) return false;
+    const run = await this.backupRunRepository.findOne({ where: { id: asset.runId } });
+    if (run && isProtectionRun(run)) return true;
+    const facts = await readRestoreBackupDependencies(
+      this.backupAssetRepository.manager,
+      organizationId,
+    );
+    return facts.protection.has(backupId);
+  }
+
   /** 备份记录列表（organizationId 为 null 表示全局范围） */
   async listRecords(
     organizationId: number | null,
     pagination: LocalRuntimeListPagination,
   ): Promise<LocalRuntimeListPage<LocalBackupRecordSnapshot>> {
-    const where = organizationId === null ? {} : { organizationId };
+    const query = this.ordinaryBackupAssets();
+    if (organizationId !== null)
+      query.andWhere('asset.organizationId = :organizationId', { organizationId });
+    const pageQuery = query
+      .clone()
+      .orderBy('asset.createdAt', 'DESC')
+      .addOrderBy('asset.backupId', 'DESC')
+      .skip((pagination.page - 1) * pagination.pageSize)
+      .take(pagination.pageSize);
     const [assets, total] = await Promise.all([
-      this.backupAssetRepository.find({
-        where,
-        order: { createdAt: 'DESC', backupId: 'DESC' },
-        skip: (pagination.page - 1) * pagination.pageSize,
-        take: pagination.pageSize,
-      }),
-      pagination.withTotal
-        ? this.backupAssetRepository.count({ where })
-        : Promise.resolve(undefined),
+      pageQuery.getMany(),
+      pagination.withTotal ? query.getCount() : Promise.resolve(undefined),
     ]);
 
     const runs = await this.loadRuns(assets);
@@ -80,6 +94,23 @@ export class LocalBackupAssetQueryService {
       page: pagination.page,
       pageSize: pagination.pageSize,
     };
+  }
+
+  private ordinaryBackupAssets() {
+    // Filter before paging/count. The paired status marker covers new copies; historical
+    // copies can be recognized either by precheck snapshot or by execution's bound reference.
+    return this.backupAssetRepository.createQueryBuilder('asset').where(`NOT EXISTS (
+        SELECT 1 FROM local_backup_run marker
+        WHERE marker.id = asset.run_id AND marker.trigger_type = 'MANUAL'
+          AND marker.manual_upload_status = 'NOT_REQUIRED'
+          AND marker.manual_cleanup_status = 'NOT_REQUIRED'
+      )`).andWhere(`NOT EXISTS (
+        SELECT 1 FROM backup_restore_run restore_task
+        WHERE restore_task.organization_id = asset.organization_id AND (
+          restore_task.protection_backup_id = asset.backup_id
+          OR JSON_UNQUOTE(JSON_EXTRACT(restore_task.check_snapshot, '$.protection.backupId')) = asset.backup_id
+        )
+      )`);
   }
 
   /** 备份记录详情（含清单摘要）；不存在或超出范围时返回 null */
@@ -156,13 +187,27 @@ export class LocalBackupAssetQueryService {
     const snapshots: LocalBackupSettingSnapshot[] = [];
     for (const setting of settings) {
       const latestRun = await this.backupRunRepository.findOne({
-        where: { installationId, organizationId: setting.organizationId },
+        where: {
+          installationId,
+          organizationId: setting.organizationId,
+          triggerType: In(['SCHEDULED', 'AUTO', 'RETRY']),
+        },
         order: { startedAt: 'DESC', id: 'DESC' },
       });
-      const latestAsset = await this.backupAssetRepository.findOne({
-        where: { organizationId: setting.organizationId },
-        order: { createdAt: 'DESC', backupId: 'DESC' },
-      });
+      const latestAsset = await this.ordinaryBackupAssets()
+        .andWhere('asset.installationId = :installationId', { installationId })
+        .andWhere('asset.organizationId = :organizationId', {
+          organizationId: setting.organizationId,
+        })
+        .andWhere(
+          `EXISTS (
+          SELECT 1 FROM local_backup_run automatic
+          WHERE automatic.id = asset.run_id AND automatic.trigger_type IN ('SCHEDULED', 'AUTO', 'RETRY')
+        )`,
+        )
+        .orderBy('asset.createdAt', 'DESC')
+        .addOrderBy('asset.backupId', 'DESC')
+        .getOne();
 
       snapshots.push({
         organizationId: setting.organizationId,

@@ -22,6 +22,8 @@ import {
 } from '@src/usecases/common/ports/local-backup-upload.contract';
 
 import { BackupAssetEntity } from './entities/backup-asset.entity';
+import { LocalBackupRunEntity } from './entities/local-backup-run.entity';
+import { isProtectionRun, readRestoreBackupDependencies } from './restore-backup-dependencies';
 import { LocalAccountAuthorizationEntity } from './entities/local-account-authorization.entity';
 import { LocalCompanySettingEntity } from './entities/local-company-setting.entity';
 
@@ -168,10 +170,29 @@ export class LocalBackupUploadService {
 
   /** 可重试资产：云端状态为 PENDING／FAILED；按创建时间升序，先到先重试 */
   private async listRetryableAssets(): Promise<BackupAssetEntity[]> {
-    return this.backupAssetRepository.find({
+    const assets = await this.backupAssetRepository.find({
       where: { cloudStatus: In(['PENDING', 'FAILED']) },
       order: { createdAt: 'ASC', backupId: 'ASC' },
     });
+    const manager = this.backupAssetRepository.manager;
+    if (assets.length === 0 || !manager) {
+      return assets;
+    }
+    const runIds = [...new Set(assets.map((asset) => asset.runId))];
+    const runs = await manager.getRepository(LocalBackupRunEntity).find({
+      where: { id: In(runIds) },
+    });
+    const protectionRuns = new Set(runs.filter(isProtectionRun).map((run) => run.id));
+    const referenced = new Set<string>();
+    for (const organizationId of new Set(assets.map((asset) => asset.organizationId))) {
+      const { protection } = await readRestoreBackupDependencies(manager, organizationId);
+      for (const id of protection) {
+        referenced.add(id);
+      }
+    }
+    return assets.filter(
+      (asset) => !protectionRuns.has(asset.runId) && !referenced.has(asset.backupId),
+    );
   }
 
   /**

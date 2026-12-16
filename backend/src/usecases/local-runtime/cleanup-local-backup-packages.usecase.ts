@@ -61,6 +61,7 @@ export class CleanupLocalBackupPackagesUsecase {
     session: UsecaseSession;
     mode: LocalBackupCleanupModeCommand;
     organizationId?: number | null;
+    runId?: number;
   }): Promise<CleanupLocalBackupPackagesResult> {
     const scope = await this.scopeResolver.resolve(command.session);
     if (command.mode === 'RETENTION') {
@@ -91,14 +92,10 @@ export class CleanupLocalBackupPackagesUsecase {
     }
 
     // 手动清理：授权只认「本次手动备份」取得的完整云回执（服务端已落库的资产事实）
-    const receiptSource = await this.cleanupService.findManualRunCloudReceipt({
+    const result = await this.cleanupService.cleanupManualPackagesForRun({
       organizationId,
       installationId: installation.installationId,
-    });
-    const result = await this.cleanupService.cleanupManualPackages({
-      organizationId,
-      installationId: installation.installationId,
-      cloudReceipt: receiptSource?.receipt ?? null,
+      runId: command.runId,
     });
     return this.toResult('MANUAL', organizationId, result);
   }

@@ -1,8 +1,9 @@
 // src/features/local-backup/ui/local-backup-panel.tsx
 
-import { useState } from 'react';
-import { Alert, Descriptions, Table } from 'antd';
+import { type ReactNode, useEffect, useRef, useState } from 'react';
+import { Alert, Descriptions, Popconfirm, Table } from 'antd';
 import type { ColumnsType } from 'antd/es/table';
+import { Link } from 'react-router';
 
 import { useI18n } from '@/shared/i18n';
 import { PrimaryButton, SecondaryButton } from '@/shared/ui/buttons';
@@ -16,12 +17,14 @@ import { StatusPill, type StatusPillTone } from '@/shared/ui/status-pill';
 
 import {
   type ActionState,
+  useCancelRestorePrecheck,
   useCleanupLocalBackupPackages,
   useCloudPackageDownload,
   useLocalBackupCloudPackages,
   useLocalBackupRecords,
   useLocalBackupSettings,
   useLocalRestoreCapability,
+  useLocalRestoreTasks,
   useManualLocalBackup,
   useRestoreAcceptance,
   useRestoreExecution,
@@ -36,6 +39,7 @@ import type {
   LocalBackupSetting,
   LocalRestoreExecution,
   LocalRestorePrecheckResult,
+  LocalRestoreTask,
   StartManualLocalBackupResult,
 } from '../infrastructure/local-backup.types';
 
@@ -50,85 +54,307 @@ import type {
  */
 
 const PAGE_SIZE = 20;
+const RESTORE_TASK_BATCH_SIZE = 50;
 
-export function LocalBackupPanel({ canPrecheck }: { canPrecheck: boolean }) {
+export function LocalBackupPanel({
+  canPrecheck,
+  organizationId,
+  onRestoreBusy,
+}: {
+  canPrecheck: boolean;
+  organizationId?: number;
+  onRestoreBusy?: (busy: boolean) => void;
+}) {
   const { t } = useI18n();
   const [recordView, setRecordView] = useState({ page: 1, revision: 0 });
-  const records = useLocalBackupRecords(recordView.page, PAGE_SIZE, recordView.revision);
+  const records = useLocalBackupRecords(
+    recordView.page,
+    PAGE_SIZE,
+    recordView.revision,
+    organizationId,
+  );
   const showLatestRecords = () =>
     setRecordView((view) => ({ page: 1, revision: view.revision + 1 }));
-  const settings = useLocalBackupSettings();
+  const settings = useLocalBackupSettings(organizationId);
   const capability = useLocalRestoreCapability();
   const manual = useManualLocalBackup();
   const cleanup = useCleanupLocalBackupPackages();
   const precheck = useRestorePrecheck();
   const accept = useRestoreAcceptance();
   const execute = useRestoreExecution();
-  const cloudPackages = useLocalBackupCloudPackages();
+  const cancel = useCancelRestorePrecheck();
+  const [taskOffset, setTaskOffset] = useState(0);
+  const tasks = useLocalRestoreTasks(canPrecheck, organizationId, taskOffset);
+  const cloudPackages = useLocalBackupCloudPackages(organizationId);
   const cloudDownload = useCloudPackageDownload();
-  // 恢复预检是服务端的一级管理员动作：前端只做**展示性**收敛，
-  // 不作为授权依据（最终裁决仍在服务端）。角色由页面层从会话解析后传入
-  // ——feature 之间不互相依赖（前端依赖规则）。
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const operation = useRef(false);
+  const resultAnchor = useRef<HTMLDivElement>(null);
+  const runExclusive = async (fn: () => Promise<void>) => {
+    if (operation.current) return;
+    operation.current = true;
+    setBusy(true);
+    onRestoreBusy?.(true);
+    try {
+      await fn();
+    } finally {
+      operation.current = false;
+      setBusy(false);
+      onRestoreBusy?.(false);
+    }
+  };
+  const resetRestore = () => {
+    precheck.reset();
+    accept.reset();
+    execute.reset();
+    cancel.reset();
+  };
+  const immediate =
+    precheck.state.status === 'succeeded' && precheck.state.data.restoreId === selectedId
+      ? precheck.state.data
+      : null;
+  const history = tasks.state.status === 'ready' ? tasks.state.data.items : [];
+  const persisted = history.find((task) => task.restoreId === selectedId);
+  const result = immediate ?? (persisted ? fromTask(persisted) : null);
+  const precheckError =
+    precheck.state.status === 'failed' || precheck.state.status === 'forbidden'
+      ? precheck.state.message
+      : null;
+  useEffect(() => {
+    if (!selectedId && !precheckError) return;
+    resultAnchor.current?.focus({ preventScroll: true });
+    resultAnchor.current?.scrollIntoView?.({ block: 'start' });
+  }, [selectedId, precheckError]);
+  const retryCleanup = (target: { organizationId: number; runId: number }) =>
+    void runExclusive(async () => {
+      await cleanup.trigger('MANUAL', target.organizationId, target.runId);
+      showLatestRecords();
+    });
 
   return (
     <div className="page-stack">
-      <AutoBackupSection state={settings.state} />
-
+      <AutoBackupSection state={settings.state} canPrecheck={canPrecheck} />
       <ManualBackupSection
         actionState={manual.state}
         cleanupState={cleanup.state}
-        onTrigger={() => void runManualBackupAndCleanup(manual, cleanup, showLatestRecords)}
+        busy={busy}
+        onRetryCleanup={retryCleanup}
+        onTrigger={() =>
+          void runExclusive(() =>
+            runManualBackupAndCleanup(manual, cleanup, showLatestRecords, organizationId),
+          )
+        }
       />
-
       <BackupRecordsSection
         canPrecheck={canPrecheck}
         state={records.state}
-        onPrecheck={(backupId) => {
-          // 换备份重新预检 ⇒ 上一轮的受理/执行结论作废
-          // （否则会给另一份备份显示"执行本次恢复"入口）
-          accept.reset();
-          execute.reset();
-          void precheck.trigger(backupId);
-        }}
+        busy={busy}
+        onRetryCleanup={retryCleanup}
+        onPrecheck={(backupId) =>
+          void runExclusive(async () => {
+            resetRestore();
+            setSelectedId(null);
+            const checked = await precheck.trigger(backupId);
+            if (checked) setSelectedId(checked.restoreId);
+            if (taskOffset !== 0) setTaskOffset(0);
+            else await tasks.reload();
+          })
+        }
         onReload={() => void records.reload()}
         setPage={(page) => setRecordView((view) => ({ ...view, page }))}
       />
-
-      <RestoreSection capabilityState={capability.state} precheckState={precheck.state} />
-
+      <RestoreSection capabilityState={capability.state} precheckState={precheck.state}>
+        <div ref={resultAnchor} tabIndex={-1} aria-live="polite">
+          {result ? (
+            <PrecheckResultCard
+              acceptState={accept.state}
+              canExecute={canPrecheck}
+              executionAvailable={
+                capability.state.status === 'ready' && capability.state.data.executionAvailable
+              }
+              busy={busy}
+              cancelError={cancel.error}
+              onCancel={(task) =>
+                void runExclusive(async () => {
+                  if (await cancel.trigger(task.restoreId, task.organizationId)) precheck.reset();
+                  await tasks.reload();
+                })
+              }
+              persisted={persisted}
+              detailed={immediate !== null}
+              executeState={execute.state}
+              onAccept={(restoreId) =>
+                void runExclusive(async () => {
+                  await accept.trigger(restoreId);
+                  await tasks.reload();
+                })
+              }
+              onExecute={(restoreId) =>
+                void runExclusive(async () => {
+                  await execute.trigger(restoreId);
+                  await tasks.reload();
+                  showLatestRecords();
+                })
+              }
+              result={result}
+            />
+          ) : null}
+          {precheckError ? (
+            <ErrorState
+              description={precheckError}
+              title={t('local-backup.restore.precheckFailed')}
+            />
+          ) : null}
+        </div>
+        {canPrecheck ? (
+          <RestoreTaskHistory
+            state={tasks.state}
+            busy={busy}
+            offset={taskOffset}
+            onOffset={(next) => {
+              resetRestore();
+              setSelectedId(null);
+              setTaskOffset(next);
+            }}
+            onReload={() => void tasks.reload()}
+            onSelect={(id) => {
+              if (operation.current || id === selectedId) return;
+              resetRestore();
+              setSelectedId(id);
+            }}
+          />
+        ) : null}
+      </RestoreSection>
       <CloudPackagesSection
         downloadState={cloudDownload.state}
         state={cloudPackages.state}
-        onDownload={(packageId) => void cloudDownload.trigger(packageId)}
+        onDownload={(packageId) =>
+          void runExclusive(async () => {
+            await cloudDownload.trigger(packageId, organizationId);
+          })
+        }
       />
+    </div>
+  );
+}
 
-      {precheck.state.status === 'succeeded' ? (
-        <PrecheckResultCard
-          acceptState={accept.state}
-          canExecute={canPrecheck}
-          executeState={execute.state}
-          onAccept={(restoreId) => void accept.trigger(restoreId)}
-          onExecute={(restoreId) => void execute.trigger(restoreId)}
-          result={precheck.state.data}
+function fromTask(task: LocalRestoreTask): LocalRestorePrecheckResult {
+  return {
+    restoreId: task.restoreId,
+    targetBackupId: task.backupId,
+    targetOrganizationId: task.organizationId,
+    outcome: task.state === 'PRECHECK_FAILED' ? 'FAILED' : 'PASSED',
+    checkedAt: task.checkedAt ?? '',
+    targetInstallationId: null,
+    manifestChecksum: null,
+    packageReadable: false,
+    fileCount: null,
+    originalCount: null,
+    verifiedFileCount: 0,
+    protectionBackupId: task.protectionBackupId,
+    protectionCreated: task.protectionBackupId !== null,
+    findings: task.findings,
+  };
+}
+
+const TASK_LABEL = {
+  PRECHECKED: 'local-backup.restore.taskPrechecked',
+  PRECHECK_FAILED: 'local-backup.restore.taskPrecheckFailed',
+  ACCEPTED: 'local-backup.restore.taskAccepted',
+  EXECUTING: 'local-backup.restore.taskExecuting',
+  RESUMABLE: 'local-backup.restore.taskResumable',
+  MANUAL_INTERVENTION: 'local-backup.restore.taskManualIntervention',
+  CANCELLED: 'local-backup.restore.taskCancelled',
+  SUCCEEDED: 'local-backup.restore.taskSucceeded',
+  FAILED: 'local-backup.restore.taskFailed',
+  INTERRUPTED: 'local-backup.restore.taskInterrupted',
+} as const;
+
+function RestoreTaskHistory({
+  state,
+  busy,
+  offset,
+  onOffset,
+  onReload,
+  onSelect,
+}: {
+  state: ReturnType<typeof useLocalRestoreTasks>['state'];
+  busy: boolean;
+  offset: number;
+  onOffset: (offset: number) => void;
+  onReload: () => void;
+  onSelect: (id: string) => void;
+}) {
+  const { t } = useI18n();
+  return (
+    <DataCard
+      title={t('local-backup.restore.taskHistory')}
+      extra={
+        <SecondaryButton disabled={busy} onClick={onReload}>
+          {t('local-backup.reload')}
+        </SecondaryButton>
+      }
+    >
+      {state.status === 'loading' ? <LoadingState label={t('local-backup.loading')} /> : null}
+      {state.status === 'failed' || state.status === 'forbidden' ? (
+        <ErrorState title={t('local-backup.restore.taskLoadFailed')} description={state.message} />
+      ) : null}
+      {state.status === 'ready' && state.data.items.length === 0 ? (
+        <EmptyState title={t('local-backup.restore.taskEmpty')} />
+      ) : null}
+      {state.status === 'ready' && state.data.items.length ? (
+        <Table<LocalRestoreTask>
+          key={offset}
+          size="small"
+          rowKey="restoreId"
+          dataSource={state.data.items}
+          pagination={{ pageSize: 5, showSizeChanger: false }}
+          scroll={{ x: 600 }}
+          columns={[
+            {
+              title: t('local-backup.field.backupId'),
+              render: (_, item) => <code>{item.backupId}</code>,
+            },
+            {
+              title: t('local-backup.field.checkedAt'),
+              render: (_, item) =>
+                item.checkedAt ? formatDateTimeText(item.checkedAt) : t('local-backup.value.dash'),
+            },
+            {
+              title: t('local-backup.restore.title'),
+              render: (_, item) => t(TASK_LABEL[item.state]),
+            },
+            {
+              title: t('local-backup.field.actions'),
+              render: (_, item) => (
+                <SecondaryButton disabled={busy} onClick={() => onSelect(item.restoreId)}>
+                  {t('local-backup.restore.taskView')}
+                </SecondaryButton>
+              ),
+            },
+          ]}
         />
       ) : null}
-      {precheck.state.status === 'forbidden' ? (
-        <DataCard title={t('local-backup.restore.precheckTitle')}>
-          <ErrorState
-            description={precheck.state.message}
-            title={t('local-backup.restore.precheckFailed')}
-          />
-        </DataCard>
-      ) : null}
-      {precheck.state.status === 'failed' ? (
-        <DataCard title={t('local-backup.restore.precheckTitle')}>
-          <ErrorState
-            description={precheck.state.message}
-            title={t('local-backup.restore.precheckFailed')}
-          />
-        </DataCard>
-      ) : null}
-    </div>
+      <div className="inline-actions">
+        {offset > 0 && (
+          <SecondaryButton
+            disabled={busy || state.status === 'loading'}
+            onClick={() => onOffset(offset - RESTORE_TASK_BATCH_SIZE)}
+          >
+            {t('local-backup.restore.newerTasks')}
+          </SecondaryButton>
+        )}
+        {state.status === 'ready' && state.data.hasMore && (
+          <SecondaryButton
+            disabled={busy}
+            onClick={() => onOffset(offset + RESTORE_TASK_BATCH_SIZE)}
+          >
+            {t('local-backup.restore.olderTasks')}
+          </SecondaryButton>
+        )}
+      </div>
+    </DataCard>
   );
 }
 
@@ -143,19 +369,29 @@ async function runManualBackupAndCleanup(
   manual: ReturnType<typeof useManualLocalBackup>,
   cleanup: ReturnType<typeof useCleanupLocalBackupPackages>,
   refreshRecords: () => void,
+  organizationId?: number,
 ): Promise<void> {
-  const result = await manual.trigger();
+  cleanup.reset();
+  const result = await (organizationId === undefined
+    ? manual.trigger()
+    : manual.trigger(organizationId));
   // 新包在生成结束时已落库；不等清理回执才显示。失败运行也从服务端重新读取。
   refreshRecords();
-  if (result?.status !== 'SUCCEEDED') return;
-  await cleanup.trigger('MANUAL');
+  if (
+    result?.status !== 'SUCCEEDED' ||
+    (organizationId !== undefined && result.organizationId !== organizationId)
+  )
+    return;
+  await cleanup.trigger('MANUAL', result.organizationId, result.runId);
   refreshRecords();
 }
 
 function AutoBackupSection({
   state,
+  canPrecheck,
 }: {
   state: ReturnType<typeof useLocalBackupSettings>['state'];
+  canPrecheck: boolean;
 }) {
   const { t } = useI18n();
 
@@ -187,6 +423,9 @@ function AutoBackupSection({
     return (
       <DataCard title={t('local-backup.auto.title')}>
         <EmptyState title={t('local-backup.auto.empty')} />
+        {canPrecheck ? (
+          <Link to="/local-settings">{t('local-backup.auto.checkSettings')}</Link>
+        ) : null}
       </DataCard>
     );
   }
@@ -293,10 +532,14 @@ function ManualBackupSection({
   actionState,
   cleanupState,
   onTrigger,
+  busy,
+  onRetryCleanup,
 }: {
   actionState: ActionState<StartManualLocalBackupResult>;
   cleanupState: ActionState<LocalBackupCleanupResult>;
   onTrigger: () => void;
+  busy: boolean;
+  onRetryCleanup: (target: { organizationId: number; runId: number }) => void;
 }) {
   const { t } = useI18n();
   const running = actionState.status === 'running' || cleanupState.status === 'running';
@@ -304,7 +547,7 @@ function ManualBackupSection({
   return (
     <DataCard
       extra={
-        <PrimaryButton disabled={running} loading={running} onClick={onTrigger}>
+        <PrimaryButton disabled={busy} loading={running} onClick={onTrigger}>
           {t('local-backup.manual.trigger')}
         </PrimaryButton>
       }
@@ -320,6 +563,19 @@ function ManualBackupSection({
         ) : null}
         {actionState.status === 'failed' ? (
           <ErrorState description={actionState.message} title={t('local-backup.manual.failed')} />
+        ) : null}
+        {actionState.status === 'succeeded' &&
+        actionState.data.status === 'SUCCEEDED' &&
+        cleanupState.status === 'succeeded' &&
+        !cleanupState.data.available ? (
+          <Popconfirm
+            title={t('local-backup.manual.cleanupConfirm')}
+            onConfirm={() => onRetryCleanup(actionState.data)}
+          >
+            <SecondaryButton disabled={busy}>
+              {t('local-backup.manual.cleanupRetry')}
+            </SecondaryButton>
+          </Popconfirm>
         ) : null}
         {cleanupState.status === 'running' ? (
           <LoadingState label={t('local-backup.manual.cleanupRunning')} />
@@ -461,12 +717,16 @@ function ManualBackupResult({ result }: { result: StartManualLocalBackupResult }
 
 function BackupRecordsSection({
   canPrecheck,
+  busy,
   state,
+  onRetryCleanup,
   onPrecheck,
   onReload,
   setPage,
 }: {
   canPrecheck: boolean;
+  busy: boolean;
+  onRetryCleanup: (target: { organizationId: number; runId: number }) => void;
   state: ReturnType<typeof useLocalBackupRecords>['state'];
   onPrecheck: (backupId: string) => void;
   onReload: () => void;
@@ -582,14 +842,28 @@ function BackupRecordsSection({
     {
       key: 'actions',
       title: t('local-backup.field.actions'),
-      render: (_, record) =>
-        canPrecheck ? (
-          <SecondaryButton onClick={() => onPrecheck(record.backupId)}>
-            {t('local-backup.restore.precheckAction')}
-          </SecondaryButton>
-        ) : (
-          <span>{t('local-backup.value.dash')}</span>
-        ),
+      render: (_, record) => {
+        const runId = record.runId;
+        return (
+          <div className="flex flex-wrap gap-2">
+            {canPrecheck && record.localPackageRetained ? (
+              <SecondaryButton disabled={busy} onClick={() => onPrecheck(record.backupId)}>
+                {t('local-backup.restore.precheckAction')}
+              </SecondaryButton>
+            ) : null}
+            {record.triggerType === 'MANUAL' && record.cloudReceiptPresent && runId !== null ? (
+              <Popconfirm
+                title={t('local-backup.manual.cleanupConfirm')}
+                onConfirm={() => onRetryCleanup({ organizationId: record.organizationId, runId })}
+              >
+                <SecondaryButton disabled={busy}>
+                  {t('local-backup.manual.cleanupRetry')}
+                </SecondaryButton>
+              </Popconfirm>
+            ) : null}
+          </div>
+        );
+      },
     },
   ];
 
@@ -647,9 +921,11 @@ function cloudStatusTone(status: LocalBackupRecord['cloudStatus']): StatusPillTo
 function RestoreSection({
   capabilityState,
   precheckState,
+  children,
 }: {
   capabilityState: ReturnType<typeof useLocalRestoreCapability>['state'];
   precheckState: ActionState<LocalRestorePrecheckResult>;
+  children?: ReactNode;
 }) {
   const { t } = useI18n();
 
@@ -687,6 +963,7 @@ function RestoreSection({
         {precheckState.status === 'running' ? (
           <LoadingState label={t('local-backup.restore.prechecking')} />
         ) : null}
+        {children}
       </div>
     </DataCard>
   );
@@ -696,19 +973,41 @@ function PrecheckResultCard({
   result,
   acceptState,
   canExecute,
+  executionAvailable,
+  busy,
+  persisted,
+  detailed,
   executeState,
   onAccept,
   onExecute,
+  onCancel,
+  cancelError,
 }: {
   result: LocalRestorePrecheckResult;
   acceptState: ReturnType<typeof useRestoreAcceptance>['state'];
   canExecute: boolean;
+  executionAvailable: boolean;
+  busy: boolean;
+  persisted?: LocalRestoreTask;
+  detailed: boolean;
   executeState: ActionState<LocalRestoreExecution>;
   onAccept: (restoreId: string) => void;
   onExecute: (restoreId: string) => void;
+  onCancel: (task: LocalRestoreTask) => void;
+  cancelError: string | null;
 }) {
   const { t } = useI18n();
   const passed = result.outcome === 'PASSED';
+  const accepted =
+    acceptState.status === 'succeeded' &&
+    acceptState.data.accepted &&
+    acceptState.data.restoreId === result.restoreId;
+  const canAcceptTask = !accepted && (!persisted || persisted.state === 'PRECHECKED');
+  const canExecuteTask =
+    (persisted?.state === 'RESUMABLE' ||
+      persisted?.state === 'ACCEPTED' ||
+      (accepted && (!persisted || persisted.state === 'PRECHECKED'))) &&
+    (executeState.status !== 'succeeded' || executeState.data.status !== 'SUCCEEDED');
 
   return (
     <DataCard title={t('local-backup.restore.precheckTitle')}>
@@ -716,13 +1015,33 @@ function PrecheckResultCard({
         <Alert
           banner
           showIcon
-          type={passed ? 'success' : 'warning'}
+          type={
+            passed && !persisted?.holdRetained && persisted?.state !== 'CANCELLED'
+              ? 'success'
+              : 'warning'
+          }
           title={
-            passed
-              ? t('local-backup.restore.precheckPassed')
-              : t('local-backup.restore.precheckRejected')
+            persisted
+              ? t(TASK_LABEL[persisted.state])
+              : passed
+                ? t('local-backup.restore.precheckPassed')
+                : t('local-backup.restore.precheckRejected')
           }
         />
+        {persisted?.holdRetained ? (
+          <Alert showIcon type="warning" title={t('local-backup.restore.holdRetained')} />
+        ) : null}
+        {persisted?.state === 'MANUAL_INTERVENTION' ? (
+          <Alert
+            showIcon
+            type="warning"
+            title={t('local-backup.restore.manualInterventionNotice')}
+          />
+        ) : null}
+        {persisted?.rolledBack ? (
+          <Alert showIcon type="info" title={t('local-backup.restore.taskRolledBack')} />
+        ) : null}
+        {persisted?.reasonCode ? <ReasonText reason={persisted.reasonCode} /> : null}
         <Descriptions
           bordered
           column={{ lg: 3, md: 2, sm: 1, xs: 1 }}
@@ -750,7 +1069,9 @@ function PrecheckResultCard({
             {
               key: 'checkedAt',
               label: t('local-backup.field.checkedAt'),
-              children: formatDateTimeText(result.checkedAt),
+              children: result.checkedAt
+                ? formatDateTimeText(result.checkedAt)
+                : t('local-backup.value.dash'),
             },
             {
               key: 'protectionBackupId',
@@ -778,7 +1099,17 @@ function PrecheckResultCard({
               label: t('local-backup.field.verifiedFileCount'),
               children: result.verifiedFileCount,
             },
-          ]}
+          ].filter(
+            (item) =>
+              detailed ||
+              [
+                'restoreId',
+                'targetBackupId',
+                'targetOrganizationId',
+                'checkedAt',
+                'protectionBackupId',
+              ].includes(item.key),
+          )}
         />
         {result.findings.length > 0 ? (
           <div className="page-stack">
@@ -800,12 +1131,27 @@ function PrecheckResultCard({
         */}
         {passed && canExecute ? (
           <div className="page-stack">
-            <SecondaryButton
-              loading={acceptState.status === 'running'}
-              onClick={() => onAccept(result.restoreId)}
-            >
-              {t('local-backup.restore.acceptAction')}
-            </SecondaryButton>
+            {canAcceptTask ? (
+              <SecondaryButton
+                disabled={busy}
+                loading={acceptState.status === 'running'}
+                onClick={() => onAccept(result.restoreId)}
+              >
+                {t('local-backup.restore.acceptAction')}
+              </SecondaryButton>
+            ) : null}
+            {canAcceptTask && persisted?.state === 'PRECHECKED' ? (
+              <Popconfirm
+                title={t('local-backup.restore.cancelConfirm')}
+                okText={t('local-backup.restore.confirmCancel')}
+                onConfirm={() => onCancel(persisted)}
+              >
+                <SecondaryButton disabled={busy}>
+                  {t('local-backup.restore.cancelAction')}
+                </SecondaryButton>
+              </Popconfirm>
+            ) : null}
+            {cancelError ? <Alert showIcon title={cancelError} type="error" /> : null}
             {acceptState.status === 'succeeded' ? (
               <Alert
                 description={t('local-backup.restore.acceptedNotice')}
@@ -828,14 +1174,26 @@ function PrecheckResultCard({
           纪律：**受理 ≠ 恢复**——只有真正执行后才给结论；
           失败或回滚未成功时，设备仍停写停传，必须如实呈现，不得显示为「已恢复」。
         */}
-        {passed && canExecute && acceptState.status === 'succeeded' ? (
+        {passed && canExecute && (canExecuteTask || executeState.status !== 'idle') ? (
           <div className="page-stack">
-            <SecondaryButton
-              loading={executeState.status === 'running'}
-              onClick={() => onExecute(result.restoreId)}
-            >
-              {t('local-backup.restore.executeAction')}
-            </SecondaryButton>
+            {canExecuteTask ? (
+              <Popconfirm
+                title={t('local-backup.restore.executeConfirm')}
+                okText={t('local-backup.restore.confirmExecute')}
+                onConfirm={() => onExecute(result.restoreId)}
+              >
+                <SecondaryButton
+                  disabled={busy || !executionAvailable}
+                  loading={executeState.status === 'running'}
+                >
+                  {t(
+                    persisted?.state === 'RESUMABLE'
+                      ? 'local-backup.restore.resumeAction'
+                      : 'local-backup.restore.executeAction',
+                  )}
+                </SecondaryButton>
+              </Popconfirm>
+            ) : null}
             {executeState.status === 'running' ? (
               <LoadingState label={t('local-backup.restore.executing')} />
             ) : null}

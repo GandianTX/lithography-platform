@@ -20,6 +20,7 @@ const REASON_MESSAGE_KEYS: Readonly<Record<string, MessageKey>> = {
   LOCAL_PACKAGE_PATH_OUTSIDE_ROOT: 'local-backup.reason.packagePathOutsideRoot',
   LOCAL_PACKAGE_DELETE_FAILED: 'local-backup.reason.packageDeleteFailed',
   LOCAL_CLEANUP_INTERRUPTED: 'local-backup.reason.cleanupInterrupted',
+  LOCAL_RESTORE_REQUIRES_PACKAGE: 'local-backup.reason.restoreRequiresPackage',
   LOCAL_PACKAGE_ALREADY_CLEANED: 'local-backup.reason.packageAlreadyCleaned',
   LOCAL_CLEANUP_RETAINED: 'local-backup.reason.cleanupRetained',
   // 上云相关
@@ -38,6 +39,7 @@ const REASON_MESSAGE_KEYS: Readonly<Record<string, MessageKey>> = {
   LOCAL_BACKUP_GENERATION_FAILED: 'local-backup.reason.backupGenerationFailed',
   LOCAL_PROTECTION_COPY_FAILED: 'local-backup.reason.protectionCopyFailed',
   LOCAL_PACKAGE_MANIFEST_MISSING: 'local-backup.reason.packageManifestMissing',
+  LOCAL_RESTORE_PACKAGE_AUTHENTICATION_FAILED: 'local-backup.reason.packageAuthenticationFailed',
   LOCAL_PACKAGE_MANIFEST_UNPARSABLE: 'local-backup.reason.packageManifestUnparsable',
   LOCAL_PACKAGE_FILE_MISSING: 'local-backup.reason.packageFileMissing',
   LOCAL_PACKAGE_FILE_SIZE_MISMATCH: 'local-backup.reason.packageFileSizeMismatch',

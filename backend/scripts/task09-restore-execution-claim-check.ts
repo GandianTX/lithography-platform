@@ -142,6 +142,12 @@ function buildService(
     app.audit,
     app.moduleRef as never,
     new PinoLogger({}),
+    {
+      async create({ restoreId }: { restoreId: string }) {
+        const run = await app.restoreRunRepository.findOneByOrFail({ restoreId });
+        return { backupId: run.protectionBackupId };
+      },
+    } as never,
     { keyHex: TEST_KEY_HEX, keyId: 'kid-task09-p1-2-3' },
     undefined,
   );

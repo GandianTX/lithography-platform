@@ -29,7 +29,9 @@ const adapters = vi.hoisted(() => ({
   cleanupLocalBackupPackages: vi.fn(),
   precheckLocalRestore: vi.fn(),
   acceptLocalRestore: vi.fn(),
+  cancelLocalRestorePrecheck: vi.fn(),
   fetchLocalRestoreCapability: vi.fn(),
+  fetchLocalRestoreTasks: vi.fn(),
   fetchLocalBackupCloudPackages: vi.fn(),
   executeLocalRestore: vi.fn(),
   downloadLocalBackupCloudPackage: vi.fn(),
@@ -106,6 +108,7 @@ beforeEach(() => {
   adapters.fetchLocalBackupSettings.mockResolvedValue([SETTING]);
   adapters.fetchLocalRestoreCapability.mockResolvedValue(CAPABILITY);
   adapters.fetchLocalBackupCloudPackages.mockResolvedValue({ organizationId: 4, packages: [] });
+  adapters.fetchLocalRestoreTasks.mockResolvedValue({ items: [], hasMore: false });
   adapters.executeLocalRestore.mockResolvedValue({
     restoreId: 'restore-1',
     status: 'SUCCEEDED',
@@ -235,6 +238,10 @@ describe('备份与恢复面板', () => {
   });
 
   it('恢复执行失败并保持冻结时如实呈现"仍停写停传"，不显示为已恢复', async () => {
+    adapters.fetchLocalRestoreCapability.mockResolvedValue({
+      executionAvailable: true,
+      reason: 'RESTORE_EXECUTION_AVAILABLE',
+    });
     adapters.precheckLocalRestore.mockResolvedValue({
       restoreId: 'restore-1',
       outcome: 'PASSED',
@@ -272,7 +279,9 @@ describe('备份与恢复面板', () => {
     fireEvent.click(accept);
 
     const execute = await screen.findByRole('button', { name: '执行本次恢复' });
+    await waitFor(() => expect((execute as HTMLButtonElement).disabled).toBe(false));
     fireEvent.click(execute);
+    fireEvent.click(await screen.findByRole('button', { name: '确认并开始恢复' }));
 
     await waitFor(() => {
       expect(adapters.executeLocalRestore).toHaveBeenCalledWith('restore-1');
@@ -344,7 +353,7 @@ describe('备份与恢复面板', () => {
     fireEvent.click(trigger);
 
     await waitFor(() => {
-      expect(adapters.cleanupLocalBackupPackages).toHaveBeenCalledWith('MANUAL');
+      expect(adapters.cleanupLocalBackupPackages).toHaveBeenCalledWith('MANUAL', 4, 11);
     });
     await waitFor(() => {
       expect(screen.getByText(/未取得完整云端回执/)).toBeTruthy();
@@ -554,5 +563,121 @@ describe('备份与恢复面板', () => {
     });
     // 受理 ≠ 恢复：页面必须明说，不把受理显示成恢复成功
     expect(screen.getByText(/受理不等于恢复成功/)).toBeTruthy();
+  });
+  it('刷新后能打开已受理任务，且不会使用另外一条任务的 ID', async () => {
+    adapters.fetchLocalRestoreCapability.mockResolvedValue({
+      executionAvailable: true,
+      reason: 'RESTORE_EXECUTION_AVAILABLE',
+    });
+    adapters.fetchLocalRestoreTasks.mockResolvedValue({
+      hasMore: false,
+      items: [
+        {
+          restoreId: 'restored-from-server',
+          backupId: 'backup-A',
+          organizationId: 4,
+          protectionBackupId: 'protection-A',
+          state: 'ACCEPTED',
+          checkedAt: '2026-11-23T00:00:00.000Z',
+          acceptedAt: '2026-11-23T00:01:00.000Z',
+          finishedAt: null,
+          holdRetained: false,
+          findings: [],
+          reasonCode: null,
+          rolledBack: false,
+        },
+      ],
+    });
+    render(<LocalBackupPanel canPrecheck />);
+    fireEvent.click(await screen.findByRole('button', { name: '查看任务' }));
+    expect(screen.queryByRole('button', { name: '确认受理本次恢复' })).toBeNull();
+    expect(screen.getByText('restored-from-server')).toBeTruthy();
+    fireEvent.click(await screen.findByRole('button', { name: '执行本次恢复' }));
+    fireEvent.click(await screen.findByRole('button', { name: '确认并开始恢复' }));
+    await waitFor(() =>
+      expect(adapters.executeLocalRestore).toHaveBeenCalledWith('restored-from-server'),
+    );
+  });
+  const heldTask = {
+    restoreId: 'interrupted-task',
+    backupId: 'source-A',
+    protectionBackupId: 'execution-protection-A',
+    organizationId: 4,
+    checkedAt: '2026-11-23T00:00:00.000Z',
+    acceptedAt: '2026-11-23T00:01:00.000Z',
+    finishedAt: null,
+    holdRetained: true,
+    findings: [],
+    reasonCode: null,
+    rolledBack: false,
+  };
+  it.each(['EXECUTING', 'MANUAL_INTERVENTION', 'RESUMABLE'] as const)(
+    'only offers to resume a verified interrupted task (%s)',
+    async (state) => {
+      adapters.fetchLocalRestoreCapability.mockResolvedValue({ executionAvailable: true });
+      adapters.fetchLocalRestoreTasks.mockResolvedValue({
+        items: [{ ...heldTask, state }],
+        hasMore: false,
+      });
+      render(<LocalBackupPanel canPrecheck organizationId={4} />);
+      fireEvent.click(await screen.findByRole('button', { name: '查看任务' }));
+      const button = screen.queryByRole('button', { name: '继续恢复' });
+      expect(screen.queryByRole('button', { name: '取消预检' })).toBeNull();
+      if (state !== 'RESUMABLE') {
+        expect(button).toBeNull();
+        return;
+      }
+      if (!button) throw new Error('missing resume action');
+      fireEvent.click(button);
+      fireEvent.click(await screen.findByRole('button', { name: '确认并开始恢复' }));
+      await waitFor(() =>
+        expect(adapters.executeLocalRestore).toHaveBeenCalledWith(heldTask.restoreId),
+      );
+    },
+  );
+
+  it('follows server paging past a short first page and cancels the old precheck', async () => {
+    const old = { ...heldTask, restoreId: 'older-precheck', acceptedAt: null, holdRetained: false };
+    const latest = Array.from({ length: 49 }, (_, i) => ({
+      ...heldTask,
+      restoreId: 'recent-' + i,
+      state: 'SUCCEEDED',
+    }));
+    let cancelled = false;
+    adapters.fetchLocalRestoreTasks.mockImplementation(async (_company, offset) =>
+      offset === 50
+        ? { items: [{ ...old, state: cancelled ? 'CANCELLED' : 'PRECHECKED' }], hasMore: false }
+        : { items: latest, hasMore: true },
+    );
+    adapters.cancelLocalRestorePrecheck.mockImplementation(async () => {
+      cancelled = true;
+      return true;
+    });
+    render(<LocalBackupPanel canPrecheck organizationId={4} />);
+    fireEvent.click(await screen.findByRole('button', { name: '更早的任务' }));
+    await waitFor(() => expect(adapters.fetchLocalRestoreTasks).toHaveBeenCalledWith(4, 50));
+    fireEvent.click(await screen.findByRole('button', { name: '查看任务' }));
+    fireEvent.click(await screen.findByRole('button', { name: '取消预检' }));
+    fireEvent.click(await screen.findByRole('button', { name: '确认取消' }));
+    await screen.findAllByText('预检已取消');
+    expect(screen.queryByRole('button', { name: '更早的任务' })).toBeNull();
+    expect(adapters.cancelLocalRestorePrecheck).toHaveBeenCalledWith('older-precheck', 4);
+    expect(screen.queryByRole('button', { name: '取消预检' })).toBeNull();
+  });
+  it('uses the server boundary on a fully hidden page and an exactly full final page', async () => {
+    const last = Array.from({ length: 50 }, (_, i) => ({
+      ...heldTask,
+      restoreId: `last-${i}`,
+      state: 'SUCCEEDED',
+    }));
+    adapters.fetchLocalRestoreTasks.mockImplementation(async (_company, offset) =>
+      offset === 0 ? { items: [], hasMore: true } : { items: last, hasMore: false },
+    );
+    render(<LocalBackupPanel canPrecheck organizationId={4} />);
+    fireEvent.click(await screen.findByRole('button', { name: '更早的任务' }));
+    await screen.findAllByRole('button', { name: '查看任务' });
+    expect(adapters.fetchLocalRestoreTasks).toHaveBeenCalledWith(4, 50);
+    expect(screen.queryByRole('button', { name: '更早的任务' })).toBeNull();
+    expect(screen.getByRole('button', { name: '更新的任务' })).toBeTruthy();
   });
 });

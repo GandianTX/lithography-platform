@@ -294,6 +294,14 @@ describeIntegration('恢复审计的操作者等级（实库链路，任务 09 �
       moduleRef.get(ManagementAuditService),
       moduleRef as never,
       new PinoLogger({}),
+      {
+        async create({ restoreId }: { restoreId: string }) {
+          const run = await dataSource
+            .getRepository(BackupRestoreRunEntity)
+            .findOneByOrFail({ restoreId });
+          return { backupId: run.protectionBackupId };
+        },
+      } as never,
       { keyHex: TEST_KEY_HEX, keyId: TEST_KEY_ID },
       undefined,
     );

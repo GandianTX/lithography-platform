@@ -23,6 +23,7 @@ import {
   LocalRestoreCapabilityDTO,
   LocalRestoreIncidentReleaseDTO,
   LocalRestorePrecheckResultDTO,
+  LocalRestoreTaskPageDTO,
   StartManualLocalBackupResultDTO,
   toLocalBackupRecordDetailDTO,
   toLocalBackupRecordDTO,
@@ -38,6 +39,7 @@ import { GetLocalBackupSettingsUsecase } from '@src/usecases/local-runtime/get-l
 import { GetLocalRestoreCapabilityUsecase } from '@src/usecases/local-runtime/get-local-restore-capability.usecase';
 import { ListLocalBackupRecordsUsecase } from '@src/usecases/local-runtime/list-local-backup-records.usecase';
 import { PrecheckLocalRestoreUsecase } from '@src/usecases/local-runtime/precheck-local-restore.usecase';
+import { ListLocalRestoreTasksUsecase } from '@src/usecases/local-runtime/list-local-restore-tasks.usecase';
 import { StartManualLocalBackupUsecase } from '@src/usecases/local-runtime/start-manual-local-backup.usecase';
 
 /**
@@ -62,6 +64,7 @@ export class LocalBackupResolver {
     private readonly executeLocalRestoreUsecase: ExecuteLocalRestoreUsecase,
     private readonly forceReleaseLocalRestoreIncidentUsecase: ForceReleaseLocalRestoreIncidentUsecase,
     private readonly listLocalBackupCloudPackagesUsecase: ListLocalBackupCloudPackagesUsecase,
+    private readonly listLocalRestoreTasksUsecase: ListLocalRestoreTasksUsecase,
   ) {}
 
   /** 备份记录列表：本公司范围（一级管理员为全局范围） */
@@ -74,9 +77,11 @@ export class LocalBackupResolver {
   async localBackupRecords(
     @currentUser() user: AuthenticatedSessionUser,
     @Args('pagination', { nullable: true }) pagination?: LocalBackupRecordPaginationInput,
+    @Args('organizationId', { type: () => Int, nullable: true }) organizationId?: number,
   ): Promise<LocalBackupRecordPageDTO> {
     const page = await this.listLocalBackupRecordsUsecase.execute({
       session: this.toSession(user),
+      organizationId,
       pagination: pagination
         ? {
             page: pagination.page ?? 1,
@@ -120,9 +125,11 @@ export class LocalBackupResolver {
   })
   async localBackupSettings(
     @currentUser() user: AuthenticatedSessionUser,
+    @Args('organizationId', { type: () => Int, nullable: true }) organizationId?: number,
   ): Promise<LocalBackupSettingDTO[]> {
     const settings = await this.getLocalBackupSettingsUsecase.execute({
       session: this.toSession(user),
+      organizationId,
     });
     return settings.map(toLocalBackupSettingDTO);
   }
@@ -185,6 +192,21 @@ export class LocalBackupResolver {
       organizationId: result.organizationId,
       acceptedAt: result.acceptedAt === null ? null : new Date(result.acceptedAt),
     };
+  }
+
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(IdentityTypeEnum.SUPER_ADMIN)
+  @Mutation(() => Boolean, { name: 'cancelLocalRestorePrecheck' })
+  async cancelLocalRestorePrecheck(
+    @currentUser() user: AuthenticatedSessionUser,
+    @Args('restoreId', { type: () => String }) restoreId: string,
+    @Args('organizationId', { type: () => Int }) organizationId: number,
+  ): Promise<boolean> {
+    return this.acceptLocalRestoreUsecase.cancel({
+      session: this.toSession(user),
+      restoreId,
+      organizationId,
+    });
   }
 
   /**
@@ -314,11 +336,13 @@ export class LocalBackupResolver {
     @currentUser() user: AuthenticatedSessionUser,
     @Args('mode', { type: () => LocalBackupCleanupMode }) mode: LocalBackupCleanupMode,
     @Args('organizationId', { type: () => Int, nullable: true }) organizationId?: number,
+    @Args('runId', { type: () => Int, nullable: true }) runId?: number,
   ): Promise<LocalBackupCleanupResultDTO> {
     const result = await this.cleanupLocalBackupPackagesUsecase.execute({
       session: this.toSession(user),
       mode: mode === LocalBackupCleanupMode.RETENTION ? 'RETENTION' : 'MANUAL',
       organizationId: organizationId ?? null,
+      runId,
     });
     return {
       mode: result.mode,
@@ -334,6 +358,23 @@ export class LocalBackupResolver {
         reason: item.reason,
       })),
     };
+  }
+
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(IdentityTypeEnum.SUPER_ADMIN)
+  @Query(() => LocalRestoreTaskPageDTO, { name: 'localRestoreTasks' })
+  async localRestoreTasks(
+    @currentUser() user: AuthenticatedSessionUser,
+    @Args('organizationId', { type: () => Int, nullable: true }) organizationId?: number,
+    @Args('restoreId', { type: () => String, nullable: true }) restoreId?: string,
+    @Args('offset', { type: () => Int, nullable: true }) offset?: number,
+  ): Promise<LocalRestoreTaskPageDTO> {
+    return this.listLocalRestoreTasksUsecase.execute({
+      session: this.toSession(user),
+      organizationId: organizationId ?? undefined,
+      restoreId: restoreId ?? undefined,
+      offset: offset ?? undefined,
+    });
   }
 
   /** 恢复执行能力状态：如实告知当前环境是否可执行恢复 */
