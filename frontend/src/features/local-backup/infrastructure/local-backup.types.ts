@@ -220,7 +220,10 @@ export type LocalRestoreTask = {
     | 'PRECHECKED'
     | 'PRECHECK_FAILED'
     | 'ACCEPTED'
-    | 'EXECUTION_HELD'
+    | 'EXECUTING'
+    | 'RESUMABLE'
+    | 'MANUAL_INTERVENTION'
+    | 'CANCELLED'
     | 'SUCCEEDED'
     | 'FAILED'
     | 'INTERRUPTED';

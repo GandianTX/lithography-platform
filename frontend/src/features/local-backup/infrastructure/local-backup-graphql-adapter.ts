@@ -445,19 +445,38 @@ function resolveDownloadFilename(contentDisposition: string | null, packageId: s
   return value !== undefined && value.length > 0 ? value : fallback;
 }
 
-export async function fetchLocalRestoreTasks(organizationId?: number): Promise<LocalRestoreTask[]> {
+export async function fetchLocalRestoreTasks(
+  organizationId?: number,
+  offset = 0,
+): Promise<LocalRestoreTask[]> {
   const result = await executeGraphQL<
     { localRestoreTasks: LocalRestoreTask[] },
-    { organizationId?: number }
+    { organizationId?: number; offset: number }
   >(
-    `query LocalRestoreTasks($organizationId: Int) {
-      localRestoreTasks(organizationId: $organizationId) {
+    `query LocalRestoreTasks($organizationId: Int, $offset: Int!) {
+      localRestoreTasks(organizationId: $organizationId, offset: $offset) {
         restoreId backupId protectionBackupId organizationId state checkedAt acceptedAt finishedAt
         holdRetained findings { code message } reasonCode rolledBack
       }
     }`,
-    organizationId === undefined ? {} : { organizationId },
+    { organizationId, offset },
     { fetchPolicy: 'no-cache' },
   );
   return result.localRestoreTasks ?? [];
+}
+
+export async function cancelLocalRestorePrecheck(
+  restoreId: string,
+  organizationId: number,
+): Promise<boolean> {
+  const result = await executeGraphQL<
+    { cancelLocalRestorePrecheck: boolean },
+    { restoreId: string; organizationId: number }
+  >(
+    `mutation CancelLocalRestorePrecheck($restoreId: String!, $organizationId: Int!) {
+      cancelLocalRestorePrecheck(restoreId: $restoreId, organizationId: $organizationId)
+    }`,
+    { restoreId, organizationId },
+  );
+  return result.cancelLocalRestorePrecheck;
 }

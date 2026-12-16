@@ -554,6 +554,7 @@ describe('本地运行域 GraphQL 入口（本地设置 + 备份与恢复）', (
       ]);
       expect(mutationNames).toEqual([
         'acceptLocalRestore',
+        'cancelLocalRestorePrecheck',
         'checkRecordPackage',
         'cleanupLocalBackupPackages',
         'executeLocalRestore',

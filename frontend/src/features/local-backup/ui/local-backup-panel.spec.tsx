@@ -29,6 +29,7 @@ const adapters = vi.hoisted(() => ({
   cleanupLocalBackupPackages: vi.fn(),
   precheckLocalRestore: vi.fn(),
   acceptLocalRestore: vi.fn(),
+  cancelLocalRestorePrecheck: vi.fn(),
   fetchLocalRestoreCapability: vi.fn(),
   fetchLocalRestoreTasks: vi.fn(),
   fetchLocalBackupCloudPackages: vi.fn(),
@@ -593,5 +594,65 @@ describe('备份与恢复面板', () => {
     await waitFor(() =>
       expect(adapters.executeLocalRestore).toHaveBeenCalledWith('restored-from-server'),
     );
+  });
+  const heldTask = {
+    restoreId: 'interrupted-task',
+    backupId: 'source-A',
+    protectionBackupId: 'execution-protection-A',
+    organizationId: 4,
+    checkedAt: '2026-11-23T00:00:00.000Z',
+    acceptedAt: '2026-11-23T00:01:00.000Z',
+    finishedAt: null,
+    holdRetained: true,
+    findings: [],
+    reasonCode: null,
+    rolledBack: false,
+  };
+  it.each(['EXECUTING', 'MANUAL_INTERVENTION', 'RESUMABLE'] as const)(
+    'only offers to resume a verified interrupted task (%s)',
+    async (state) => {
+      adapters.fetchLocalRestoreCapability.mockResolvedValue({ executionAvailable: true });
+      adapters.fetchLocalRestoreTasks.mockResolvedValue([{ ...heldTask, state }]);
+      render(<LocalBackupPanel canPrecheck organizationId={4} />);
+      fireEvent.click(await screen.findByRole('button', { name: '查看任务' }));
+      const button = screen.queryByRole('button', { name: '继续恢复' });
+      expect(screen.queryByRole('button', { name: '取消预检' })).toBeNull();
+      if (state !== 'RESUMABLE') {
+        expect(button).toBeNull();
+        return;
+      }
+      if (!button) throw new Error('missing resume action');
+      fireEvent.click(button);
+      fireEvent.click(await screen.findByRole('button', { name: '确认并开始恢复' }));
+      await waitFor(() =>
+        expect(adapters.executeLocalRestore).toHaveBeenCalledWith(heldTask.restoreId),
+      );
+    },
+  );
+
+  it('finds an older precheck beyond 50 and cancels only that company task', async () => {
+    const old = { ...heldTask, restoreId: 'older-precheck', acceptedAt: null, holdRetained: false };
+    const latest = Array.from({ length: 50 }, (_, i) => ({
+      ...heldTask,
+      restoreId: 'recent-' + i,
+      state: 'SUCCEEDED',
+    }));
+    let cancelled = false;
+    adapters.fetchLocalRestoreTasks.mockImplementation(async (_company, offset) =>
+      offset === 50 ? [{ ...old, state: cancelled ? 'CANCELLED' : 'PRECHECKED' }] : latest,
+    );
+    adapters.cancelLocalRestorePrecheck.mockImplementation(async () => {
+      cancelled = true;
+      return true;
+    });
+    render(<LocalBackupPanel canPrecheck organizationId={4} />);
+    fireEvent.click(await screen.findByRole('button', { name: '更早的任务' }));
+    await waitFor(() => expect(adapters.fetchLocalRestoreTasks).toHaveBeenCalledWith(4, 50));
+    fireEvent.click(await screen.findByRole('button', { name: '查看任务' }));
+    fireEvent.click(await screen.findByRole('button', { name: '取消预检' }));
+    fireEvent.click(await screen.findByRole('button', { name: '确认取消' }));
+    await screen.findAllByText('预检已取消');
+    expect(adapters.cancelLocalRestorePrecheck).toHaveBeenCalledWith('older-precheck', 4);
+    expect(screen.queryByRole('button', { name: '取消预检' })).toBeNull();
   });
 });

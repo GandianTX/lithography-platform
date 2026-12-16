@@ -194,6 +194,21 @@ export class LocalBackupResolver {
     };
   }
 
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(IdentityTypeEnum.SUPER_ADMIN)
+  @Mutation(() => Boolean, { name: 'cancelLocalRestorePrecheck' })
+  async cancelLocalRestorePrecheck(
+    @currentUser() user: AuthenticatedSessionUser,
+    @Args('restoreId', { type: () => String }) restoreId: string,
+    @Args('organizationId', { type: () => Int }) organizationId: number,
+  ): Promise<boolean> {
+    return this.acceptLocalRestoreUsecase.cancel({
+      session: this.toSession(user),
+      restoreId,
+      organizationId,
+    });
+  }
+
   /**
    * 恢复**执行**（管理员专属；受理之后才可执行）。
    *
@@ -352,11 +367,13 @@ export class LocalBackupResolver {
     @currentUser() user: AuthenticatedSessionUser,
     @Args('organizationId', { type: () => Int, nullable: true }) organizationId?: number,
     @Args('restoreId', { type: () => String, nullable: true }) restoreId?: string,
+    @Args('offset', { type: () => Int, nullable: true }) offset?: number,
   ): Promise<LocalRestoreTaskDTO[]> {
     return this.listLocalRestoreTasksUsecase.execute({
       session: this.toSession(user),
       organizationId: organizationId ?? undefined,
       restoreId: restoreId ?? undefined,
+      offset: offset ?? undefined,
     });
   }
 

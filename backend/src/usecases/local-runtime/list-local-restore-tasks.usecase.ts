@@ -29,6 +29,7 @@ export class ListLocalRestoreTasksUsecase {
     session: UsecaseSession;
     organizationId?: number;
     restoreId?: string;
+    offset?: number;
   }): Promise<LocalRestoreTask[]> {
     const scope = await this.scopeResolver.resolve(input.session);
     assertLocalRuntimeAdministrator(scope);
@@ -48,12 +49,17 @@ export class ListLocalRestoreTasksUsecase {
     ) {
       throw new DomainError(LOCAL_RUNTIME_ERROR.INVALID_PARAMS, '请选择恢复任务所属公司');
     }
+    const offset = input.offset ?? 0;
+    if (!Number.isSafeInteger(offset) || offset < 0) {
+      throw new DomainError(LOCAL_RUNTIME_ERROR.INVALID_PARAMS, '恢复任务偏移量无效');
+    }
     const installation = await this.localRuntimeQueryService.readInstallation();
     if (!installation) return [];
     return this.restoreTasksQueryService.list(
       installation.installationId,
       organizationId,
       input.restoreId,
+      offset,
     );
   }
 }

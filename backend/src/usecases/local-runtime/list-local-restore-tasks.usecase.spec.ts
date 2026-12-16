@@ -29,7 +29,7 @@ describe('scoped restore task status', () => {
   it('distinguishes acceptance, durable execution hold, and terminal outcome', () => {
     expect(toLocalRestoreTask(row)?.state).toBe('ACCEPTED');
     expect(toLocalRestoreTask({ ...row, holdRetained: 1 })).toMatchObject({
-      state: 'EXECUTION_HELD',
+      state: 'MANUAL_INTERVENTION',
       holdRetained: true,
     });
     expect(toLocalRestoreTask({ ...row, status: 'SUCCEEDED', holdRetained: 1 })).toMatchObject({
@@ -39,6 +39,33 @@ describe('scoped restore task status', () => {
     expect(
       toLocalRestoreTask({ ...row, status: 'FAILED', resultSummary: '{"rolledBack":true}' }),
     ).toMatchObject({ state: 'FAILED', rolledBack: true });
+  });
+
+  it('distinguishes a live lock, a verified resumable task and an unsafe interruption', () => {
+    const held = { ...row, holdRetained: 1, executionLockFree: 1 };
+    expect(toLocalRestoreTask({ ...held, executionLockFree: 0, resumeVerified: true })?.state).toBe(
+      'EXECUTING',
+    );
+    expect(toLocalRestoreTask({ ...held, resumeVerified: true })?.state).toBe('RESUMABLE');
+    expect(toLocalRestoreTask(held)?.state).toBe('MANUAL_INTERVENTION');
+    expect(toLocalRestoreTask({ ...row, executionLockFree: 0 })?.state).toBe('EXECUTING');
+  });
+
+  it('displays a cancelled precheck without reporting an executed restore', () => {
+    expect(
+      toLocalRestoreTask({
+        ...row,
+        status: 'PENDING',
+        checkStatus: 'FAILED',
+        accepted: 0,
+        protectionBackupId: null,
+        resultSummary: '{"cancellation":{"at":"2026-12-16T00:07:00.000Z","actorAccountId":4}}',
+      }),
+    ).toMatchObject({
+      state: 'CANCELLED',
+      finishedAt: '2026-12-16T00:07:00.000Z',
+      acceptedAt: null,
+    });
   });
 
   it('returns only controlled findings and does not echo raw snapshots or paths', () => {
@@ -83,9 +110,9 @@ describe('scoped restore task status', () => {
     ).resolves.toMatchObject([{ state: 'ACCEPTED' }]);
     expect(query).toHaveBeenCalledWith(
       expect.stringMatching(
-        /r.target_installation_id = \? AND r.organization_id = \? AND r.restore_id = \?/,
+        /r.target_installation_id = \? AND r.organization_id = \?[\s\S]*AND r.restore_id = \?/,
       ),
-      ['local-installation', 4, 'task'],
+      ['local-installation', 4, 'task', 0],
     );
   });
 });

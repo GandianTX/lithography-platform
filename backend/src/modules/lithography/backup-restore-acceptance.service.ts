@@ -42,6 +42,41 @@ export class BackupRestoreAcceptanceService {
     private readonly installationRepository: Repository<LocalInstallationEntity>,
   ) {}
 
+  /** Revoke an unaccepted precheck without deleting assets or releasing any hold. */
+  async cancel(input: {
+    restoreId: string;
+    organizationId: number;
+    actorAccountId: number;
+    now: Date;
+  }): Promise<boolean> {
+    const installation = await this.installationRepository.findOne({ where: { id: 1 } });
+    if (!installation) return false;
+    // Same PENDING/PASSED/confirmation predicate as acceptance: only one transition wins.
+    const result = await this.restoreRunRepository
+      .createQueryBuilder()
+      .update(BackupRestoreRunEntity)
+      .set({
+        checkStatus: 'FAILED',
+        resultSummary: JSON.stringify({
+          cancellation: { at: input.now.toISOString(), actorAccountId: input.actorAccountId },
+        }),
+      })
+      .where(
+        'restore_id = :restoreId AND organization_id = :organizationId AND target_installation_id = :installationId',
+        {
+          restoreId: input.restoreId,
+          organizationId: input.organizationId,
+          installationId: installation.installationId,
+        },
+      )
+      .andWhere("status = 'PENDING' AND check_status = 'PASSED' AND confirmation IS NULL")
+      .andWhere(
+        "NOT EXISTS (SELECT 1 FROM local_write_hold h WHERE h.restore_id = :restoreId AND h.status = 'ACTIVE')",
+      )
+      .execute();
+    return result.affected === 1;
+  }
+
   /**
    * 复核并受理一次恢复预检。
    *
@@ -131,6 +166,7 @@ export class BackupRestoreAcceptanceService {
       {
         restoreId: input.restoreId,
         status: 'PENDING',
+        checkStatus: 'PASSED',
         confirmation: IsNull(),
       },
       {

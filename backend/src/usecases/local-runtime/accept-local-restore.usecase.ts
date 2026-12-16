@@ -9,8 +9,15 @@
  * - 二级管理员只能受理本公司；一级管理员（全局范围）可受理任意公司。
  */
 
-import { DomainError, LOCAL_RUNTIME_ERROR } from '@core/common/errors/domain-error';
-import { assertLocalRuntimeAdministrator } from '@core/local-runtime/policy/local-runtime-viewer-scope.policy';
+import {
+  DomainError,
+  LOCAL_RUNTIME_ERROR,
+  PERMISSION_ERROR,
+} from '@core/common/errors/domain-error';
+import {
+  assertLocalRuntimeAdministrator,
+  assertLocalRuntimeAdminLevel,
+} from '@core/local-runtime/policy/local-runtime-viewer-scope.policy';
 import { Injectable } from '@nestjs/common';
 
 import type { UsecaseSession } from '@app-types/auth/session.types';
@@ -40,6 +47,31 @@ export class AcceptLocalRestoreUsecase {
     private readonly scopeResolver: LocalRuntimeScopeResolver,
     private readonly acceptanceService: BackupRestoreAcceptanceService,
   ) {}
+
+  async cancel(command: AcceptLocalRestoreCommand & { organizationId: number }): Promise<boolean> {
+    const scope = await this.scopeResolver.resolve(command.session);
+    assertLocalRuntimeAdministrator(scope);
+    const level = assertLocalRuntimeAdminLevel(scope);
+    if (level === 2 && command.organizationId !== scope.organizationId) {
+      throw new DomainError(PERMISSION_ERROR.INSUFFICIENT_PERMISSIONS, '只能取消本公司的恢复预检');
+    }
+    if (!Number.isSafeInteger(command.organizationId) || command.organizationId <= 0) {
+      throw new DomainError(LOCAL_RUNTIME_ERROR.INVALID_PARAMS, '请选择预检所属公司');
+    }
+    const cancelled = await this.acceptanceService.cancel({
+      restoreId: command.restoreId,
+      organizationId: command.organizationId,
+      actorAccountId: command.session.accountId,
+      now: new Date(),
+    });
+    if (!cancelled) {
+      throw new DomainError(
+        LOCAL_RUNTIME_ERROR.BACKUP_STATE_CONFLICT,
+        '预检不可取消，请刷新任务后重试',
+      );
+    }
+    return true;
+  }
 
   async execute(command: AcceptLocalRestoreCommand): Promise<AcceptLocalRestoreResult> {
     const scope = await this.scopeResolver.resolve(command.session);

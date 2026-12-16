@@ -22,6 +22,7 @@ import type {
 } from '../infrastructure/local-backup.types';
 import {
   acceptLocalRestore,
+  cancelLocalRestorePrecheck,
   cleanupLocalBackupPackages,
   downloadLocalBackupCloudPackage,
   executeLocalRestore,
@@ -162,15 +163,35 @@ export function useLocalBackupSettings(organizationId?: number) {
   );
 }
 
-export function useLocalRestoreTasks(enabled: boolean, organizationId?: number) {
+export function useLocalRestoreTasks(enabled: boolean, organizationId?: number, offset = 0) {
   const load = useCallback(
-    () => (enabled ? fetchLocalRestoreTasks(organizationId) : Promise.resolve([])),
-    [enabled, organizationId],
+    () => (enabled ? fetchLocalRestoreTasks(organizationId, offset) : Promise.resolve([])),
+    [enabled, organizationId, offset],
   );
   return useAsyncResource<LocalRestoreTask[]>(
     load,
     translateNow('local-backup.restore.taskLoadFailed'),
   );
+}
+
+export function useCancelRestorePrecheck() {
+  const [error, setError] = useState<string | null>(null);
+  const trigger = async (restoreId: string, organizationId: number) => {
+    setError(null);
+    try {
+      if (await cancelLocalRestorePrecheck(restoreId, organizationId)) return true;
+    } catch (error) {
+      setError(
+        isGraphQLIngressError(error)
+          ? error.userMessage
+          : translateNow('local-backup.restore.cancelFailed'),
+      );
+      return false;
+    }
+    setError(translateNow('local-backup.restore.cancelFailed'));
+    return false;
+  };
+  return { error, trigger, reset: () => setError(null) };
 }
 
 /** 恢复执行能力状态 */

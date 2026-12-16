@@ -402,7 +402,21 @@ export const EN_MESSAGES = {
   'local-backup.restore.taskPrechecked': 'Prechecked, awaiting acceptance',
   'local-backup.restore.taskPrecheckFailed': 'Precheck failed',
   'local-backup.restore.taskAccepted': 'Accepted, awaiting execution',
-  'local-backup.restore.taskHeld': 'Company writes and sync remain paused',
+  'local-backup.restore.taskExecuting': 'Restore in progress',
+  'local-backup.restore.taskResumable': 'Interrupted, ready to resume',
+  'local-backup.restore.taskManualIntervention': 'Frozen: manual intervention required',
+  'local-backup.restore.taskCancelled': 'Precheck cancelled',
+  'local-backup.restore.manualInterventionNotice':
+    'Safe resume conditions could not be verified. Contact an administrator; the hold will not be released automatically.',
+  'local-backup.restore.resumeAction': 'Resume restore',
+  'local-backup.restore.cancelAction': 'Cancel precheck',
+  'local-backup.restore.cancelConfirm':
+    'Cancel this precheck? It will stop protecting its backup packages, but will not delete them.',
+  'local-backup.restore.confirmCancel': 'Confirm cancellation',
+  'local-backup.restore.cancelFailed':
+    'Could not cancel the precheck. Refresh the tasks and try again.',
+  'local-backup.restore.olderTasks': 'Older tasks',
+  'local-backup.restore.newerTasks': 'Newer tasks',
   'local-backup.restore.taskSucceeded': 'Restore succeeded',
   'local-backup.restore.taskFailed': 'Restore did not succeed',
   'local-backup.restore.taskInterrupted': 'Restore interrupted',

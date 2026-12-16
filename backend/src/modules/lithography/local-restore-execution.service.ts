@@ -43,6 +43,10 @@ import { LocalInstallationEntity } from './entities/local-installation.entity';
 import { LocalBackupCleanupService } from './local-backup-cleanup.service';
 import { LocalWriteHoldService } from './local-write-hold.service';
 import { RestoreProtectionBackupService } from './restore-protection-backup.service';
+import {
+  RESTORE_EXECUTION_LOCK_PREFIX,
+  verifyRestoreResumePoint,
+} from './restore-execution-resume';
 import { readRestorePackage } from './restore-package-reader';
 import { LocalBackupAssetQueryService } from './queries/local-backup-asset.query.service';
 
@@ -840,7 +844,7 @@ export class LocalRestoreExecutionService {
   }
 
   private async acquireExecutionLock(restoreId: string): Promise<{ release(): Promise<void> }> {
-    const lockName = `task09:exec:${createHash('sha1').update(restoreId).digest('hex')}`;
+    const lockName = `${RESTORE_EXECUTION_LOCK_PREFIX}${createHash('sha1').update(restoreId).digest('hex')}`;
     // 用**仓储的 manager**取独占连接：本模块没有 DataSource provider
     // （`DataSource` 只在应用根模块可用）⇒ 从 `Repository.manager.connection` 取等价能力。
     const queryRunner = this.restoreRunRepository.manager.connection.createQueryRunner();
@@ -1209,11 +1213,7 @@ export class LocalRestoreExecutionService {
     const verified = readRestorePackage(source, run.organizationId, installationId, key);
     if (!freshHold) {
       // Never replace the original rollback point with a half-restored data state.
-      const marker = run.confirmation as { executionProtectionBackupId?: unknown } | null;
-      if (!previousProtection || marker?.executionProtectionBackupId !== run.protectionBackupId) {
-        throw new Error('已冻结的中断任务没有可信执行前回滚点');
-      }
-      readRestorePackage(previousProtection, run.organizationId, installationId, key);
+      verifyRestoreResumePoint(run, previousProtection, installationId, key);
       return { source: verified, protection: previousProtection };
     }
 
