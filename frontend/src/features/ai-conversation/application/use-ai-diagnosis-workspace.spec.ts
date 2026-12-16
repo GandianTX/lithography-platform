@@ -144,6 +144,31 @@ describe('useAiDiagnosisWorkspace', () => {
     steps: [],
   };
 
+  const pilotFault = {
+    ...pilot,
+    kind: 'FAULT_LOCATE',
+    stage: 2,
+    isFault: true,
+    steps: [
+      {
+        checkCode: 'POSITION_FEEDBACK',
+        outcome: 'FAULT',
+        evidenceId: 'E1',
+        label: '定位反馈异常',
+      },
+    ],
+  };
+
+  function buildFaultVisualization() {
+    return {
+      ...buildVisualization('NORMAL'),
+      parts: PART_IDS.map((partId) => ({
+        partId,
+        display: partId === pilotFault.partId ? 'WARNING' : 'NORMAL',
+      })),
+    } as AiQuestionStatus['visualization'];
+  }
+
   function readyPilotConversation() {
     vi.mocked(adapter.getMyAiConversation).mockResolvedValue(buildDetail({ turns: [] }));
     vi.spyOn(adapter, 'submitAiQuestion').mockImplementation(async ({ questionUuid }) =>
@@ -174,6 +199,74 @@ describe('useAiDiagnosisWorkspace', () => {
     expect(result.current.animation).toBeNull();
     expect(result.current.displayStage).toBeNull();
   });
+
+  it('当前页面发起的同部件故障仍能按门控播放', async () => {
+    const { result } = readyPilotConversation();
+    await act(async () => result.current.selectConversation(CONVERSATION_ID));
+    vi.mocked(adapter.getAiQuestionStatus).mockImplementation(async ({ questionUuid }) =>
+      buildStatus({
+        status: 'SUCCEEDED',
+        questionUuid,
+        animation: pilotFault,
+        visualization: buildFaultVisualization(),
+      }),
+    );
+    await act(async () => result.current.submitQuestion('检查工作台'));
+    expect(result.current.animation?.event.kind).toBe('FAULT_LOCATE');
+    expect(result.current.focusPartId).toBe(pilotFault.partId);
+  });
+
+  it.each([
+    { name: '试点协议', animation: pilotFault, focusPartId: null },
+    { name: '旧协议', animation: null, focusPartId: pilotFault.partId },
+  ])(
+    '重开生成中的会话，$name 的正文和静态警告保留，旧动效仅用于旧协议',
+    async ({ animation, focusPartId }) => {
+      const pending = buildDetail();
+      const answer = {
+        messageId: 41,
+        messageSeq: 2,
+        turnNo: 1,
+        role: 'ASSISTANT' as const,
+        questionUuid: null,
+        text: '工作台定位反馈异常',
+        contentVersion: 2,
+        createdAt: '2026-11-19T00:00:00.000Z',
+      };
+      const finished = buildDetail({
+        turns: [{ ...pending.turns[0]!, analysisStatus: 'SUCCEEDED', answer }],
+        messages: [answer],
+      });
+      const status = defer<AiQuestionStatus>();
+      vi.mocked(adapter.getMyAiConversation)
+        .mockResolvedValueOnce(pending)
+        .mockResolvedValue(finished);
+      vi.mocked(adapter.getAiQuestionStatus).mockReturnValueOnce(status.promise);
+
+      const { result } = renderHook(() => useAiDiagnosisWorkspace());
+      await act(async () => result.current.selectConversation(CONVERSATION_ID));
+      expect(result.current.generating).toBe(true);
+      await act(async () =>
+        status.resolve(
+          buildStatus({
+            status: 'SUCCEEDED',
+            visualization: buildFaultVisualization(),
+            animation,
+            answer,
+          }),
+        ),
+      );
+      expect(result.current.generating).toBe(false);
+      expect(result.current.conversation?.turns[0]?.answer?.text).toBe(answer.text);
+      expect(
+        result.current.visualization?.parts.find(({ partId }) => partId === pilotFault.partId)
+          ?.display,
+      ).toBe('WARNING');
+      // These are the actual Canvas inputs: a new event or an old focus target would start playback.
+      expect(result.current.animation).toBeNull();
+      expect(result.current.focusPartId).toBe(focusPartId);
+    },
+  );
 
   it('AI 阶段为空时保留手动阶段；读旧会话和旧 JSON 不触发联动', async () => {
     const { result } = readyPilotConversation();

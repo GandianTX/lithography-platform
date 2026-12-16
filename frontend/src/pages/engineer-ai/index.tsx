@@ -9,7 +9,6 @@ import {
   AiConversationPanel,
   AiPartLegend,
   LithoWorkflowCanvas,
-  pickAiFaultFocusPart,
   resolveAiPartDisplays,
   useAiDiagnosisWorkspace,
 } from '@/features/ai-conversation';
@@ -123,11 +122,7 @@ function EngineerAiWorkspace({ linkedRequest }: { linkedRequest: string | null }
     return states;
   }, [workspace.animation, workspace.displayStage, workspace.visualization]);
 
-  // A declared animation owns its target; old replies retain first-WARNING behavior.
-  const focusPartId = useMemo(
-    () => workspace.animation?.event.partId ?? pickAiFaultFocusPart(workspace.visualization),
-    [workspace.animation, workspace.visualization],
-  );
+  const { focusPartId } = workspace;
 
   // S3：故障短卡只放可展示的简短描述，详情仍在对话正文里
   const faultDescription = useMemo(() => {

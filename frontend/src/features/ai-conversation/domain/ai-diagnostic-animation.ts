@@ -1,4 +1,4 @@
-import { isAiPartId, type AiPartId } from './litho-geometry';
+import { type AiPartId, isAiPartId } from './litho-geometry';
 
 /** Animation accepts bounded, declarative results only; Canvas owns all geometry/timing. */
 const CHECKS = ['HOME_RETURN', 'TRAVEL', 'POSITION_FEEDBACK'] as const;

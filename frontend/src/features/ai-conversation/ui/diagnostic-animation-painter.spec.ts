@@ -10,7 +10,13 @@ import {
 } from './diagnostic-animation-painter';
 import { DIAGNOSTIC_MOTION_PROFILES, diagnosticLocalPoint } from './diagnostic-motion-profiles';
 
-const colors = { scan: '#113355', fault: '#aa0000' };
+const colors = {
+  scan: 'blue',
+  fault: 'red',
+  verified: 'green',
+  labelBackground: 'navy',
+  labelText: 'white',
+};
 const view = { width: 350, height: 320, angle: -0.39, zoom: 0.9 };
 const baseStep = {
   checkCode: 'HOME_RETURN',

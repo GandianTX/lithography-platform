@@ -11,6 +11,13 @@ const INSPECTION_MS = 1700;
 const LOOKUP_MS = 2400;
 const FAILURE_MS = 2050;
 const FAILURE_MARK_MS = 780;
+export type DiagnosticAnimationColors = {
+  scan: string;
+  fault: string;
+  verified: string;
+  labelBackground: string;
+  labelText: string;
+};
 type Point = { x: number; y: number };
 
 export function getDiagnosticAnimationDuration(event: DiagnosticAnimation): number {
@@ -72,7 +79,7 @@ export function paintDiagnosticAnimation(
   event: DiagnosticAnimation,
   elapsed: number,
   reduced: boolean,
-  color: { scan: string; fault: string },
+  color: DiagnosticAnimationColors,
   zh: boolean,
   partName: string,
 ): { marker: Point; phase: string; step: string } {
@@ -118,9 +125,9 @@ export function paintDiagnosticAnimation(
     const box = ctx.measureText(text).width + 10;
     const x = Math.max(3, Math.min(view.width - box - 3, p.x + 9));
     const y = Math.max(14, Math.min(view.height - 6, p.y - 9));
-    ctx.fillStyle = '#14263d';
+    ctx.fillStyle = color.labelBackground;
     ctx.fillRect(x, y - 13, box, 17);
-    ctx.fillStyle = '#ffffff';
+    ctx.fillStyle = color.labelText;
     ctx.fillText(text, x + 5, y);
     ctx.restore();
   };
@@ -192,7 +199,7 @@ export function paintDiagnosticAnimation(
     line(...Array.from({ length: 17 }, (_, i) => move(x0 + ((x1 - x0) * i) / 16)));
     ctx.setLineDash([]);
     ctx.globalAlpha = 1;
-    ink(locked ? color.fault : confirmed ? '#65dba6' : color.scan);
+    ink(locked ? color.fault : confirmed ? color.verified : color.scan);
     cross(goal);
     if (profile.motion === 'pivot') {
       const pivot = project(-0.86, 0);

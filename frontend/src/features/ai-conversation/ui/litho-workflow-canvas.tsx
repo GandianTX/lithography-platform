@@ -35,6 +35,7 @@ import {
 import type { AiPartDisplay } from '../infrastructure/ai-conversation.types';
 
 import {
+  type DiagnosticAnimationColors,
   getDiagnosticAnimationDuration,
   paintDiagnosticAnimation,
   resolveDiagnosticFrame,
@@ -100,6 +101,7 @@ type ResolvedColors = {
   readonly base: ResolvedFaceColors;
   readonly grid: string;
   readonly scan: string;
+  readonly diagnostic: DiagnosticAnimationColors;
   /** 面片斜向网格线（原型技术线框质感），按展示态分档 */
   readonly hatch: Record<string, string>;
   /** 悬停高亮填充（V44 原型同值，见 --ai-geo-hover-fill 基准登记） */
@@ -146,6 +148,13 @@ function resolveColors(): ResolvedColors {
     },
     grid: read('--ai-geo-grid'),
     scan: read('--ai-geo-scan'),
+    diagnostic: {
+      scan: read('--ai-geo-outline'),
+      fault: read('--ai-geo-outline-fault'),
+      verified: read('--ai-geo-diagnostic-verified'),
+      labelBackground: read('--ai-geo-diagnostic-label-bg'),
+      labelText: read('--ai-geo-diagnostic-label-text'),
+    },
     hatch: {
       NORMAL: read('--ai-geo-hatch'),
       HIGHLIGHT: read('--ai-geo-hatch'),
@@ -363,10 +372,7 @@ export function LithoWorkflowCanvas({
                 diagnosticAnimation,
                 Math.min(pilotDuration, elapsed),
                 reduced,
-                {
-                  scan: colors.outline.HIGHLIGHT,
-                  fault: colors.outline.FAULT,
-                },
+                colors.diagnostic,
                 language === 'zh-CN',
                 t(focusGeometry.labelKey),
               )

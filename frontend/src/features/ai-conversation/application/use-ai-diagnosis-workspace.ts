@@ -19,7 +19,7 @@ import {
   type DiagnosticAnimation,
   parseDiagnosticAnimation,
 } from '../domain/ai-diagnostic-animation';
-import { parseAiVisualization } from '../domain/ai-visualization';
+import { parseAiVisualization, pickAiFaultFocusPart } from '../domain/ai-visualization';
 import type {
   AiConversationDetail,
   AiConversationListItem,
@@ -82,6 +82,7 @@ export type AiDiagnosisWorkspaceState = {
   stage: number | null;
   /** 当前轮有效图形（仅内存） */
   visualization: AiVisualization | null;
+  legacyFaultFocusPartId: string | null;
   animation: { identity: string; event: DiagnosticAnimation } | null;
   /** 本轮图形是否降级（无图或非法） */
   visualizationDegraded: boolean;
@@ -129,6 +130,7 @@ const INITIAL_STATE: AiDiagnosisWorkspaceState = {
   selectedId: null,
   stage: null,
   visualization: null,
+  legacyFaultFocusPartId: null,
   animation: null,
   visualizationDegraded: false,
   activeQuestionUuid: null,
@@ -224,6 +226,7 @@ export function useAiDiagnosisWorkspace() {
       selectedId: null,
       stage: null,
       visualization: null,
+      legacyFaultFocusPartId: null,
       animation: null,
       visualizationDegraded: false,
       activeQuestionUuid: null,
@@ -352,6 +355,10 @@ export function useAiDiagnosisWorkspace() {
       setState((current) => ({
         ...current,
         visualization: parsed.visualization,
+        // Pilot replies may retain a verified static WARNING. Only legacy replies
+        // can start Canvas focus without going through the current-page gate.
+        legacyFaultFocusPartId:
+          status.animation == null ? pickAiFaultFocusPart(parsed.visualization) : null,
         visualizationDegraded: parsed.degraded,
         animation: animation ?? current.animation,
       }));
@@ -472,6 +479,7 @@ export function useAiDiagnosisWorkspace() {
         conversation: null,
         stage: null,
         visualization: null,
+        legacyFaultFocusPartId: null,
         animation: null,
         visualizationDegraded: false,
         activeQuestionUuid: null,
@@ -639,6 +647,7 @@ export function useAiDiagnosisWorkspace() {
         noticeMessage: null,
         // F10：新一轮开始即清除上一轮图形定位，不等首次轮询返回
         visualization: null,
+        legacyFaultFocusPartId: null,
         animation: null,
         visualizationDegraded: false,
       }));
@@ -860,6 +869,7 @@ export function useAiDiagnosisWorkspace() {
         errorMessage: null,
         noticeMessage: null,
         visualization: null,
+        legacyFaultFocusPartId: null,
         animation: null,
         visualizationDegraded: false,
       }));
@@ -995,7 +1005,12 @@ export function useAiDiagnosisWorkspace() {
       ...current,
       stage,
       ...(current.animation
-        ? { animation: null, visualization: null, visualizationDegraded: false }
+        ? {
+            animation: null,
+            visualization: null,
+            legacyFaultFocusPartId: null,
+            visualizationDegraded: false,
+          }
         : {}),
     }));
   }, []);
@@ -1110,6 +1125,7 @@ export function useAiDiagnosisWorkspace() {
   return {
     ...state,
     displayStage: state.animation?.event.stage ?? state.stage,
+    focusPartId: state.animation?.event.partId ?? state.legacyFaultFocusPartId,
     loadConversations,
     loadMoreConversations,
     selectConversation,
