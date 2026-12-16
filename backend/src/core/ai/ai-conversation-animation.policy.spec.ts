@@ -81,6 +81,23 @@ describe('authenticated animation evidence', () => {
     expect(parseAiAnimation(ruleOut, context)).toEqual(ruleOut);
   });
 
+  it('the temporary stored parser rejects duplicate evidence references just like the live page', () => {
+    expect(
+      parseAiAnimation(
+        {
+          ...fault,
+          steps: [{ ...step, checkCode: 'HOME_RETURN', outcome: 'NORMAL' }, step],
+        },
+        undefined,
+        true,
+      ),
+    ).toBeNull();
+  });
+
+  it('the loopback fixture never replaces observations already present in the request', () => {
+    expect(localSyntheticAnimationContext({ ...input, context })).toBe(context);
+  });
+
   it('the request extension is disabled by default and only enabled for active engineers', () => {
     expect(enabledEngineerAnimationContext(true, undefined)).toBeUndefined();
     expect(enabledEngineerAnimationContext(true, 'false')).toBeUndefined();

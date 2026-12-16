@@ -120,7 +120,8 @@ export function parseAiAnimation(
       : null;
   }
   if (rawSteps.length === 0 || isFault !== (kind === 'FAULT_LOCATE')) return null;
-  const seen = new Set<string>();
+  const seenChecks = new Set<string>();
+  const seenEvidenceIds = new Set<string>();
   const steps: AiConversationAnimation['steps'][number][] = [];
   for (const rawStep of rawSteps) {
     const step = record(rawStep);
@@ -134,7 +135,8 @@ export function parseAiAnimation(
       typeof step.label !== 'string' ||
       !step.label.trim() ||
       step.label.length > 120 ||
-      seen.has(step.checkCode as string)
+      seenChecks.has(step.checkCode as string) ||
+      seenEvidenceIds.has(step.evidenceId)
     )
       return null;
     const { checkCode, outcome, evidenceId, label } = step;
@@ -150,7 +152,8 @@ export function parseAiAnimation(
     )
       return null;
     if (kind === 'RULE_OUT' && outcome !== 'NORMAL') return null;
-    seen.add(checkCode as string);
+    seenChecks.add(checkCode as string);
+    seenEvidenceIds.add(evidenceId);
     steps.push({
       checkCode: checkCode as AnimationCheckCode,
       outcome: outcome as AnimationOutcome,
@@ -173,6 +176,7 @@ export function localSyntheticAnimationContext(input: {
 }): AnimationContext | undefined {
   if (
     !input.context ||
+    input.context.observations.length !== 0 ||
     !input.workOrder ||
     !input.enabled ||
     input.environment !== 'development' ||
