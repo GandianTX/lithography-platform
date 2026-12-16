@@ -7,7 +7,10 @@ import {
 import {
   StoredFileBindingStatus,
   StoredFileBusinessType,
+  StoredFileStatus,
 } from '@app-types/models/stored-file.types';
+
+import { MaintenanceAttachmentStatus } from '@app-types/models/maintenance-report.types';
 
 import type { LocalRestoreOriginalFact } from '@usecases/common/ports/local-restore-record-writer.contract';
 
@@ -234,6 +237,26 @@ export function assertPackageOriginalManifest(
   assertOriginalManifest(indexRows(rows), organizationId, originals);
 }
 
+/** The frozen relation has composite foreign keys to both the version and the attachment.
+ * Verify both report anchors in the package, before any live database can enforce them.
+ */
+function indexFrozenReportAttachments(tables: IndexedRows): Set<string> {
+  const versions = tables.get('maintenance_report_version');
+  const frozen = new Set<string>();
+  for (const link of tables.get('maintenance_report_version_attachment')?.values() ?? []) {
+    if (!isKey(link.versionId) || !isKey(link.attachmentId) || !isKey(link.reportId)) continue;
+    const version = versions?.get(JSON.stringify([String(link.versionId)]));
+    if (version?.reportId === link.reportId) {
+      frozen.add(JSON.stringify([link.reportId, link.attachmentId]));
+    }
+  }
+  return frozen;
+}
+
+function hasOriginalDigest(row: RestoreRow): boolean {
+  return typeof row.checksumSha256 === 'string' && /^[a-f0-9]{64}$/i.test(row.checksumSha256);
+}
+
 function assertOriginalManifest(
   tables: IndexedRows,
   organizationId: number,
@@ -257,25 +280,58 @@ function assertOriginalManifest(
       expected.set(table + ':' + String(id), row);
     }
   }
+  let frozen: Set<string> | undefined;
   for (const consumers of references.values()) {
     if (consumers.length < 2) continue;
-    // A report attachment and its authoritative stored file can describe the same bytes.
-    // Verify both owners here too, because precheck has no write transaction.
+    // Exactly one authoritative file, with only attachments of the same report as aliases.
     const files = consumers.filter(({ table }) => table === 'stored_file');
     const file = files[0]?.row;
+    const attachments = consumers.filter(({ table }) => table !== 'stored_file');
+    const reportId = attachments[0]?.row.reportId;
     if (
       files.length !== 1 ||
-      file?.bindingStatus !== StoredFileBindingStatus.BOUND ||
-      file.businessType !== StoredFileBusinessType.MAINTENANCE_REPORT ||
+      file?.businessType !== StoredFileBusinessType.MAINTENANCE_REPORT ||
       file.ownerOrganizationId !== organizationId ||
-      tables.get('maintenance_report')?.get(JSON.stringify([String(file.businessId)]))
+      !isKey(reportId) ||
+      tables.get('maintenance_report')?.get(JSON.stringify([String(reportId)]))
         ?.ownerOrganizationId !== organizationId ||
-      consumers.some(
+      attachments.some(
         ({ table, row }) =>
-          table !== 'stored_file' &&
-          (table !== 'maintenance_report_attachment' ||
-            row.fileId !== file.fileId ||
-            String(row.reportId) !== String(file.businessId)),
+          table !== 'maintenance_report_attachment' ||
+          row.fileId !== file.fileId ||
+          row.reportId !== reportId,
+      )
+    ) {
+      throw new RestoreScopeRejected();
+    }
+    if (
+      file.bindingStatus === StoredFileBindingStatus.BOUND &&
+      String(file.businessId) === String(reportId)
+    ) {
+      continue;
+    }
+
+    // Replacement unbinds the old file but a frozen version still owns the retired
+    // attachment. A temporary upload alone, or a shared path, proves no such ownership.
+    const verifiedAt = file.verifiedAt;
+    const verifiedTime =
+      verifiedAt instanceof Date
+        ? verifiedAt.getTime()
+        : typeof verifiedAt === 'string'
+          ? Date.parse(verifiedAt)
+          : NaN;
+    const frozenAttachments = (frozen ??= indexFrozenReportAttachments(tables));
+    if (
+      file.bindingStatus !== StoredFileBindingStatus.TEMPORARY ||
+      file.businessId !== null ||
+      file.status !== StoredFileStatus.VALID ||
+      !Number.isFinite(verifiedTime) ||
+      !hasOriginalDigest(file) ||
+      attachments.some(
+        ({ row }) =>
+          row.status !== MaintenanceAttachmentStatus.RETIRED ||
+          !hasOriginalDigest(row) ||
+          !frozenAttachments.has(JSON.stringify([reportId, row.id])),
       )
     ) {
       throw new RestoreScopeRejected();

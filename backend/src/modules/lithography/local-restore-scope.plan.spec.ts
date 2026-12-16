@@ -1,4 +1,9 @@
-import { assertRestoreRows, type RestoreRow, type RestoreRows } from './local-restore-scope.plan';
+import {
+  assertPackageOriginalManifest,
+  assertRestoreRows,
+  type RestoreRow,
+  type RestoreRows,
+} from './local-restore-scope.plan';
 
 const sha256 = 'a'.repeat(64);
 const storage_reference = 'a'.repeat(32) + '.pdf';
@@ -73,5 +78,58 @@ describe('恢复报告原件共享引用', () => {
         { source: 'reference_document:5', storage_reference, sha256 },
       ]),
     ).toThrow();
+  });
+});
+
+describe('恢复冻结版本保留的退役原件', () => {
+  function historic(
+    file: RestoreRow = {},
+    attachment: RestoreRow = {},
+    version: RestoreRow | null = {},
+    link: RestoreRow | null = {},
+  ): RestoreRows {
+    const rows = new Map(
+      fixture(
+        {
+          bindingStatus: 'TEMPORARY',
+          businessId: null,
+          status: 'VALID',
+          verifiedAt: '2026-12-16T00:00:00.000Z',
+          ...file,
+        },
+        { status: 'RETIRED', ...attachment },
+      ),
+    );
+    if (version) rows.set('maintenance_report_version', [{ id: 10, reportId: 2, ...version }]);
+    if (link) {
+      rows.set('maintenance_report_version_attachment', [
+        { versionId: 10, reportId: 2, attachmentId: 3, publishFlag: false, ...link },
+      ]);
+    }
+    return rows;
+  }
+
+  it('包校验和正式写入校验均接受带冻结归属证据的已核验原件', () => {
+    expect(() => assertPackageOriginalManifest(historic(), 4, originals)).not.toThrow();
+    expect(() => assertRestoreRows(historic(), 4, 'local', originals)).not.toThrow();
+  });
+
+  it.each([
+    ['跨公司登记', historic({ ownerOrganizationId: 9 })],
+    ['未核验登记', historic({ verifiedAt: null })],
+    ['非有效登记', historic({ status: 'FAILED' })],
+    ['仍有业务绑定', historic({ businessId: '2' })],
+    ['附件仍是当前版本', historic({}, { status: 'CURRENT' })],
+    ['不同文件 ID', historic({}, { fileId: 'other' })],
+    ['缺冻结版本', historic({}, {}, null)],
+    ['缺冻结关系', historic({}, {}, {}, null)],
+    ['关系指向其他报告', historic({}, {}, {}, { reportId: 7 })],
+    ['版本属于其他报告', historic({}, {}, { reportId: 7 })],
+    ['关系指向其他附件', historic({}, {}, {}, { attachmentId: 99 })],
+    ['登记没有摘要', historic({ checksumSha256: null })],
+    ['附件没有摘要', historic({}, { checksumSha256: null })],
+    ['附件摘要冲突', historic({}, { checksumSha256: 'b'.repeat(64) })],
+  ])('包校验拒绝%s', (_label, rows) => {
+    expect(() => assertPackageOriginalManifest(rows, 4, originals)).toThrow();
   });
 });
