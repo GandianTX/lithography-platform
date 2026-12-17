@@ -148,10 +148,21 @@ it('sends only the three evidence fields after a GraphQL readback', () => {
 it('clears readback evidence when editing technical fields, but not when leaving facts unchanged', () => {
   const check = { partId: 'wafer_stage', checkCode: 'TRAVEL', outcome: 'NORMAL' };
   const value = createMaintenanceEditorValue({
-    steps: [{ id: '17', stepNo: 1, actionText: 'travel test', resultCode: 'RESOLVED', verifiedCheck: check }],
+    steps: [
+      {
+        id: '17',
+        stepNo: 1,
+        actionText: 'travel test',
+        resultCode: 'RESOLVED',
+        verifiedCheck: check,
+      },
+    ],
   });
   const step = value.steps[0]!;
-  const changed = patchMaintenanceStep({ ...step, verifiedCheckConfirmed: true }, { actionText: 'another test' });
+  const changed = patchMaintenanceStep(
+    { ...step, verifiedCheckConfirmed: true },
+    { actionText: 'another test' },
+  );
   expect(changed.verifiedCheck).toBeNull();
   expect(changed.verifiedCheckConfirmed).toBe(false);
   expect(patchMaintenanceStep(step, { actionText: step.actionText }).verifiedCheck).toEqual(check);
