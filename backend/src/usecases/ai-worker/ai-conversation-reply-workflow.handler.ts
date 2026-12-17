@@ -194,6 +194,7 @@ export class AiConversationReplyWorkflowHandler implements AiWorkflowHandler {
       readonly messageSeq: number;
       readonly contentVersion: number;
       readonly visualization: typeof invocation.visualization;
+      readonly animation: typeof invocation.animation | null;
     } | null;
     try {
       saved = await this.transactionRunner.run(async (transactionContext) => {
@@ -289,6 +290,7 @@ export class AiConversationReplyWorkflowHandler implements AiWorkflowHandler {
           messageSeq: answer.messageSeq,
           contentVersion: answerContentVersion,
           visualization,
+          animation,
         };
       });
     } catch (error) {
@@ -332,6 +334,12 @@ export class AiConversationReplyWorkflowHandler implements AiWorkflowHandler {
               // Derive this from the server-authored dispatch context, not model output or
               // the independent animation key. It must survive alongside any static WARNING.
               legacyFocusAllowed: payload.request.animationContext == null && !invocation.animation,
+              ...(saved.animation?.kind === 'FAULT_LOCATE' && hasRecordedEvidence
+                ? { faultEvidenceAnimation: saved.animation }
+                : {}),
+              ...(saved.animation && saved.animation.kind !== 'PART_LOOKUP' && !hasRecordedEvidence
+                ? { syntheticAnimationAllowed: true }
+                : {}),
             },
           );
 

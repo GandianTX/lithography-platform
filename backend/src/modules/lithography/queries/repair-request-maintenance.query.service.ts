@@ -99,23 +99,23 @@ export class RepairRequestMaintenanceQueryService {
     }));
   }
 
-  /** The caller rechecks the engineer, conversation and linked request in this transaction. */
+  /** Only use for an already-authorized linked work order. Worker publication takes a shared lock. */
   async listVerifiedAnimationObservations(
     requestId: number,
-    transactionContext: PersistenceTransactionContext,
+    transactionContext?: PersistenceTransactionContext,
   ) {
-    const repository = getTypeOrmEntityManager(transactionContext).getRepository(
-      RepairRequestDiagnosticStepEntity,
-    );
-    // Current read: a concurrent save or revoke cannot pass the publication point unnoticed.
-    const rows = await repository
+    const repository = transactionContext
+      ? getTypeOrmEntityManager(transactionContext).getRepository(RepairRequestDiagnosticStepEntity)
+      : this.stepRepository;
+    const query = repository
       .createQueryBuilder('step')
       .select(['step.id', 'step.verifiedCheck', 'step.updatedAt'])
       .where('step.requestId = :requestId AND step.verifiedCheck IS NOT NULL', { requestId })
       .orderBy('step.stepNo', 'DESC')
-      .addOrderBy('step.id', 'DESC')
-      .setLock('pessimistic_read')
-      .getMany();
+      .addOrderBy('step.id', 'DESC');
+    // Publication must hold current rows until commit; a later status read needs only a snapshot.
+    if (transactionContext) query.setLock('pessimistic_read');
+    const rows = await query.getMany();
     return collectVerifiedAnimationObservations(
       rows.map((row) => ({
         id: String(row.id),

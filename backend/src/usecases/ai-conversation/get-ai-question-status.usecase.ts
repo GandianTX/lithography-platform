@@ -2,15 +2,22 @@
 
 import type { UsecaseSession } from '@app-types/auth/session.types';
 import { AiMessageAnalysisStatus } from '@app-types/models/ai-conversation.types';
+import {
+  animationSafeVisualization,
+  parseAiAnimation,
+  type AnimationContext,
+} from '@core/ai/ai-conversation-animation.policy';
 import { isAiQuestionUuid, normalizeAiQuestionUuid } from '@core/ai/ai-question.policy';
 import { AI_CONVERSATION_ERROR, DomainError } from '@core/common/errors/domain-error';
 import { Inject, Injectable } from '@nestjs/common';
 import {
   AI_CONVERSATION_VISUALIZATION_STORE,
   type AiConversationVisualizationStore,
+  type AiConversationCachedVisualization,
 } from '@src/infrastructure/ai/conversation/ai-conversation-visualization.store';
 import type { AiMessageQueryResult } from '@src/modules/lithography/ai-conversation.types';
 import { AiConversationQueryService } from '@src/modules/lithography/queries/ai-conversation.query.service';
+import { RepairRequestMaintenanceQueryService } from '@src/modules/lithography/queries/repair-request-maintenance.query.service';
 import { TrustedOrganizationContextQueryService } from '@src/modules/lithography/queries/trusted-organization-context.query.service';
 import type {
   AiConversationMessageResult,
@@ -39,6 +46,7 @@ export class GetAiQuestionStatusUsecase {
     private readonly organizationContextService: TrustedOrganizationContextQueryService,
     @Inject(AI_CONVERSATION_VISUALIZATION_STORE)
     private readonly visualizationStore: AiConversationVisualizationStore,
+    private readonly maintenanceQuery: RepairRequestMaintenanceQueryService,
   ) {}
 
   async execute(params: {
@@ -97,25 +105,27 @@ export class GetAiQuestionStatusUsecase {
       this.aiConversationQueryService.findAnswerMessage(analysis.answerMessageId),
     ]);
 
-    // 图形只从短时通道读取：非成功轮不读，过期/缺失返回 null（正文照常）
-    const visualization =
+    // 两个 TTL 通道相互独立。状态查询只在本轮成功后读取，不触发模型或写入。
+    const key = {
+      conversationId: params.conversationId,
+      questionUuid,
+      contentVersion: analysis.contentVersion,
+    };
+    const [cachedVisual, cachedAnimation] =
       analysis.status === AiMessageAnalysisStatus.SUCCEEDED && analysis.answerMessageId !== null
-        ? await this.visualizationStore.load({
-            conversationId: params.conversationId,
-            questionUuid,
-            contentVersion: analysis.contentVersion,
-          })
-        : null;
-
-    const animation =
-      analysis.status === AiMessageAnalysisStatus.SUCCEEDED && analysis.answerMessageId !== null
-        ? ((await this.visualizationStore.loadAnimation?.({
-            conversationId: params.conversationId,
-            questionUuid,
-            contentVersion: analysis.contentVersion,
-            answerMessageId: analysis.answerMessageId,
-          })) ?? null)
-        : null;
+        ? await Promise.all([
+            this.visualizationStore.load(key),
+            this.visualizationStore.loadAnimation?.({
+              ...key,
+              answerMessageId: analysis.answerMessageId,
+            }) ?? null,
+          ])
+        : [null, null];
+    const { visualization, animation } = await this.validateGraphics(
+      header.requestId,
+      cachedVisual,
+      cachedAnimation,
+    );
 
     return {
       conversationId: params.conversationId,
@@ -128,6 +138,68 @@ export class GetAiQuestionStatusUsecase {
       answer: answer ? this.toMessageResult(answer) : null,
       visualization,
       ...(animation ? { animation } : {}),
+    };
+  }
+
+  private async validateGraphics(
+    requestId: number | null,
+    cachedVisual: AiConversationCachedVisualization | null,
+    cachedAnimation: NonNullable<AiQuestionStatusResult['animation']> | null,
+  ) {
+    // Strip server-only metadata before returning the GraphQL JSON scalar.
+    const visualization = cachedVisual
+      ? {
+          sceneId: cachedVisual.sceneId,
+          stage: cachedVisual.stage,
+          parts: cachedVisual.parts,
+          legacyFocusAllowed: cachedVisual.legacyFocusAllowed,
+        }
+      : null;
+    if (cachedVisual?.syntheticAnimationAllowed === true) {
+      return { visualization, animation: cachedAnimation };
+    }
+
+    const needsPlaybackEvidence =
+      cachedAnimation !== null && cachedAnimation.kind !== 'PART_LOOKUP';
+    // Only the opt-in loopback fixture can admit this reserved evidence namespace.
+    // The Worker already validated these steps before writing the answer-specific cache.
+    const syntheticPlayback =
+      !cachedVisual &&
+      cachedAnimation?.steps.length &&
+      cachedAnimation.steps.every(
+        (step) =>
+          step.evidenceId === `synthetic-${cachedAnimation.partId}-${step.checkCode.toLowerCase()}`,
+      );
+    if (syntheticPlayback) return { visualization, animation: cachedAnimation };
+    const needsWarningEvidence =
+      visualization?.legacyFocusAllowed === false &&
+      visualization.parts.some((part) => part.display === 'WARNING');
+    if (!needsPlaybackEvidence && !needsWarningEvidence) {
+      return { visualization, animation: cachedAnimation };
+    }
+
+    let observations: AnimationContext['observations'] = [];
+    if (requestId !== null) {
+      try {
+        // The visible header resolves the authorized current work order. IDs also bind the
+        // check revision; a superseding check with the same fault outcome is not this evidence.
+        observations = await this.maintenanceQuery.listVerifiedAnimationObservations(requestId);
+      } catch {
+        // Losing the optional evidence read never hides the already-persisted answer.
+      }
+    }
+    const current: AnimationContext = { catalogVersion: 'LITHO_PARTS_V1', observations };
+    const animation = needsPlaybackEvidence
+      ? parseAiAnimation(cachedAnimation, current)
+      : cachedAnimation;
+    const warning = needsWarningEvidence
+      ? parseAiAnimation(cachedVisual?.faultEvidenceAnimation ?? cachedAnimation, current)
+      : null;
+    return {
+      visualization: needsWarningEvidence
+        ? animationSafeVisualization(visualization, current, warning)
+        : visualization,
+      animation,
     };
   }
 
