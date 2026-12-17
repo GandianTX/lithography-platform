@@ -37,6 +37,7 @@ import {
   MAX_STEP_TEXT_LENGTH,
   nextLocalKey,
   nextStepCode,
+  patchMaintenanceStep,
   PHASE_LABEL_KEYS,
   RESET_RESULT_LABEL_KEYS,
   STEP_RESULT_LABEL_KEYS,
@@ -331,7 +332,9 @@ export function MaintenanceRecordEditor({
   const updateStep = (key: string, patch: Partial<MaintenanceStepValue>) => {
     onChange({
       ...value,
-      steps: value.steps.map((step) => (step.key === key ? { ...step, ...patch } : step)),
+      steps: value.steps.map((step) =>
+        step.key === key ? patchMaintenanceStep(step, patch) : step,
+      ),
     });
   };
 
@@ -370,7 +373,7 @@ export function MaintenanceRecordEditor({
     onChange({
       ...value,
       steps: value.steps.map((item) =>
-        item.key === step.key ? { ...item, resultCode: nextResult } : item,
+        item.key === step.key ? patchMaintenanceStep(item, { resultCode: nextResult }) : item,
       ),
       panels,
     });
@@ -604,7 +607,10 @@ export function MaintenanceRecordEditor({
                             options={[...diagnosticParts]}
                             value={step.verifiedCheck?.partId}
                             onChange={(partId: string | undefined) =>
-                              updateStep(step.key, { verifiedCheck: partId ? { partId } : null })
+                              updateStep(step.key, {
+                                verifiedCheck: partId ? { partId } : null,
+                                verifiedCheckConfirmed: false,
+                              })
                             }
                           />
                         </Field>
@@ -629,6 +635,7 @@ export function MaintenanceRecordEditor({
                                       checkCode,
                                       outcome: undefined,
                                     },
+                                    verifiedCheckConfirmed: false,
                                   })
                                 }
                               />
@@ -644,6 +651,7 @@ export function MaintenanceRecordEditor({
                                 onChange={(outcome: string) =>
                                   updateStep(step.key, {
                                     verifiedCheck: { ...step.verifiedCheck, outcome },
+                                    verifiedCheckConfirmed: true,
                                   })
                                 }
                               />

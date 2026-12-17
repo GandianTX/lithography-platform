@@ -1318,6 +1318,7 @@ export type RepairMaintenanceSaveData = {
     actionText: string;
     resultCode: string;
     verifiedCheck?: VerifiedDiagnosticCheck | null;
+    verifiedCheckConfirmed?: boolean;
   }>;
   panels: ReadonlyArray<{
     id: string | null;

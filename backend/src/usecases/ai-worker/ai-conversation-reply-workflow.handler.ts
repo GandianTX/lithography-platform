@@ -1,10 +1,22 @@
 // src/usecases/ai-worker/ai-conversation-reply-workflow.handler.ts
 
-import { Inject, Injectable } from '@nestjs/common';
+import { Inject, Injectable, Optional } from '@nestjs/common';
 
 import { AiConversationReplyError } from '@src/core/ai/ai-conversation-reply.policy';
 import { isDomainError } from '@src/core/common/errors/domain-error';
 import { normalizeOptionalText } from '@src/core/common/normalize/normalize.helper';
+import type { PersistenceTransactionContext } from '@app-types/common/transaction.types';
+import { IdentityTypeEnum } from '@app-types/models/account.types';
+import {
+  animationSafeVisualization,
+  parseAiAnimation,
+  type AnimationContext,
+} from '@core/ai/ai-conversation-animation.policy';
+import { canWriteEngineerConversation } from '@core/ai/engineer-conversation-access.policy';
+import type { AiConversationLockSnapshot } from '@src/modules/lithography/ai-conversation.types';
+import { RepairRequestMaintenanceQueryService } from '@src/modules/lithography/queries/repair-request-maintenance.query.service';
+import { RepairRequestQueryService } from '@src/modules/lithography/queries/repair-request.query.service';
+import { TrustedOrganizationContextQueryService } from '@src/modules/lithography/queries/trusted-organization-context.query.service';
 import { AiConversationRequestEnvelope } from '@src/core/ai/ai-conversation-request.policy';
 import {
   AI_CONVERSATION_REPLY_WORKFLOW_TYPE,
@@ -90,6 +102,9 @@ export class AiConversationReplyWorkflowHandler implements AiWorkflowHandler {
     private readonly transactionRunner: TransactionRunner,
     @Inject(AI_CONVERSATION_EXECUTION_LOOKUP)
     private readonly executionLookup: AiConversationExecutionLookupPort,
+    @Optional() private readonly maintenanceQuery?: RepairRequestMaintenanceQueryService,
+    @Optional() private readonly repairRequestQuery?: RepairRequestQueryService,
+    @Optional() private readonly organizationContextQuery?: TrustedOrganizationContextQueryService,
   ) {}
 
   async handle(input: AiWorkflowHandlerProcessInput): Promise<AiWorkflowHandlerProcessResult> {
@@ -126,11 +141,26 @@ export class AiConversationReplyWorkflowHandler implements AiWorkflowHandler {
       message: '本轮已由更新的执行接管，本次不再调用模型',
     });
 
+    const admittedContext = payload.request.animationContext;
+    const hasRecordedEvidence = (admittedContext?.observations.length ?? 0) > 0;
+    const request =
+      hasRecordedEvidence && admittedContext
+        ? await this.transactionRunner.run(async (tx) => ({
+            ...payload.request,
+            animationContext: await this.currentAnimationContext(
+              admittedContext,
+              input.context,
+              await this.aiConversationService.lockConversationForWrite(payload.conversationId, tx),
+              tx,
+            ),
+          }))
+        : payload.request;
+
     const providerStartedAtFallback = new Date();
     let invocation;
     try {
       invocation = await this.modelInvoker.invoke({
-        request: payload.request,
+        request,
         provider: payload.provider,
         model: payload.model,
         metadata: {
@@ -163,6 +193,7 @@ export class AiConversationReplyWorkflowHandler implements AiWorkflowHandler {
       readonly answerMessageId: number;
       readonly messageSeq: number;
       readonly contentVersion: number;
+      readonly visualization: typeof invocation.visualization;
     } | null;
     try {
       saved = await this.transactionRunner.run(async (transactionContext) => {
@@ -218,9 +249,31 @@ export class AiConversationReplyWorkflowHandler implements AiWorkflowHandler {
           throw new AnalysisRaceLostError();
         }
 
+        const animation =
+          hasRecordedEvidence &&
+          request.animationContext &&
+          invocation.animation &&
+          invocation.animation.kind !== 'PART_LOOKUP'
+            ? parseAiAnimation(
+                invocation.animation,
+                await this.currentAnimationContext(
+                  request.animationContext,
+                  input.context,
+                  conversation,
+                  transactionContext,
+                ),
+              )
+            : invocation.animation;
+        const visualization = hasRecordedEvidence
+          ? animationSafeVisualization(
+              invocation.visualization,
+              request.animationContext,
+              animation ?? null,
+            )
+          : invocation.visualization;
         // Publish before the DB success commits. The answer identity makes a rollback's TTL key
         // unobservable, even if a later attempt reuses the same conversation content version.
-        if (invocation.animation) {
+        if (animation) {
           await this.visualizationStore.saveAnimation?.(
             {
               conversationId: payload.conversationId,
@@ -228,13 +281,14 @@ export class AiConversationReplyWorkflowHandler implements AiWorkflowHandler {
               contentVersion: answerContentVersion,
               answerMessageId: answer.id,
             },
-            invocation.animation,
+            animation,
           );
         }
         return {
           answerMessageId: answer.id,
           messageSeq: answer.messageSeq,
           contentVersion: answerContentVersion,
+          visualization,
         };
       });
     } catch (error) {
@@ -264,7 +318,7 @@ export class AiConversationReplyWorkflowHandler implements AiWorkflowHandler {
     }
 
     const visualizationSaved =
-      invocation.visualization === null
+      saved.visualization === null
         ? false
         : await this.visualizationStore.save(
             {
@@ -274,7 +328,7 @@ export class AiConversationReplyWorkflowHandler implements AiWorkflowHandler {
               contentVersion: saved.contentVersion,
             },
             {
-              ...invocation.visualization,
+              ...saved.visualization,
               // Derive this from the server-authored dispatch context, not model output or
               // the independent animation key. It must survive alongside any static WARNING.
               legacyFocusAllowed: payload.request.animationContext == null && !invocation.animation,
@@ -306,6 +360,69 @@ export class AiConversationReplyWorkflowHandler implements AiWorkflowHandler {
             },
           }
         : {}),
+    };
+  }
+
+  /** Retain only checks both admitted for this turn and still authorized/current. */
+  private async currentAnimationContext(
+    admitted: AnimationContext,
+    context: AiWorkflowContextView,
+    conversation: AiConversationLockSnapshot | null,
+    tx: PersistenceTransactionContext,
+  ): Promise<AnimationContext> {
+    const { actorAccountId, actorActiveRole } = context;
+    const empty = { ...admitted, observations: [] };
+    if (
+      !conversation?.requestId ||
+      actorAccountId === null ||
+      actorActiveRole !== String(IdentityTypeEnum.ENGINEER) ||
+      admitted.observations.length === 0 ||
+      !this.maintenanceQuery ||
+      !this.repairRequestQuery ||
+      !this.organizationContextQuery
+    ) {
+      return empty;
+    }
+    const requestId = conversation.requestId;
+    let organization;
+    try {
+      organization = await this.organizationContextQuery.resolveForAccount({
+        accountId: actorAccountId,
+        transactionContext: tx,
+      });
+    } catch (error) {
+      if (isDomainError(error)) return empty;
+      throw error;
+    }
+    const request = await this.repairRequestQuery.findAssociationTarget({
+      requestId,
+      transactionContext: tx,
+    });
+    if (
+      organization.memberRole !== String(IdentityTypeEnum.ENGINEER) ||
+      !canWriteEngineerConversation({
+        requestId,
+        conversationOwnerAccountId: conversation.engineerAccountId,
+        conversationOwnerOrganizationId: conversation.ownerOrganizationId,
+        viewerAccountId: actorAccountId,
+        viewerOrganizationId: organization.organizationId,
+        requestFacts: request,
+      })
+    )
+      return empty;
+
+    const current = await this.maintenanceQuery.listVerifiedAnimationObservations(requestId, tx);
+    return {
+      ...admitted,
+      observations: admitted.observations.filter((observation) =>
+        current.some(
+          (candidate) =>
+            candidate.id === observation.id &&
+            candidate.partId === observation.partId &&
+            candidate.checkCode === observation.checkCode &&
+            candidate.outcome === observation.outcome,
+        ),
+      ),
     };
   }
 

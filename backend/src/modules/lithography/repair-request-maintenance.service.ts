@@ -193,13 +193,26 @@ export class RepairRequestMaintenanceService {
         });
       } else {
         const prior = existingSteps.find((row) => String(row.id) === step.id);
-        // 老客户端省略字段时，原步骤的技术事实未改才保留已经录入的检查。
-        const invalidatesOmittedCheck =
-          prior?.verifiedCheck != null &&
+        const previousCheck = prior?.verifiedCheck;
+        const factsChanged =
+          prior !== undefined &&
           (prior.partName !== step.partName ||
             prior.actionText !== step.actionText ||
             prior.errorCode !== step.errorCode ||
             prior.resultCode !== step.resultCode);
+        const sameCheck =
+          previousCheck != null &&
+          step.verifiedCheck != null &&
+          previousCheck.partId === step.verifiedCheck.partId &&
+          previousCheck.checkCode === step.verifiedCheck.checkCode &&
+          previousCheck.outcome === step.verifiedCheck.outcome;
+        // 未重新确认的旧三元组不因现代客户端回传完整对象而被自动认证。
+        const verifiedCheck =
+          factsChanged &&
+          previousCheck != null &&
+          (step.verifiedCheck === undefined || (sameCheck && step.verifiedCheckConfirmed !== true))
+            ? null
+            : step.verifiedCheck;
         const affected = await stepRepository.update(
           { id: step.id, requestId: data.requestId },
           {
@@ -208,11 +221,7 @@ export class RepairRequestMaintenanceService {
             partName: step.partName,
             actionText: step.actionText,
             resultCode: step.resultCode,
-            ...(step.verifiedCheck !== undefined
-              ? { verifiedCheck: step.verifiedCheck }
-              : invalidatesOmittedCheck
-                ? { verifiedCheck: null }
-                : {}),
+            ...(verifiedCheck === undefined ? {} : { verifiedCheck }),
           },
         );
         if ((affected.affected ?? 0) !== 1) {

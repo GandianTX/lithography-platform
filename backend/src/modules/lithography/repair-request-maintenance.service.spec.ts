@@ -193,13 +193,27 @@ describe('RepairRequestMaintenanceService.saveMaintenance', () => {
       actionText: original.actionText,
       resultCode: original.resultCode,
     };
-    const save = (step: typeof oldInput & { verifiedCheck?: VerifiedDiagnosticCheck | null }) =>
-      service.saveMaintenance({ ...baseData, steps: [step], panels: [] }, undefined as never);
+    const save = (
+      step: typeof oldInput & {
+        verifiedCheck?: VerifiedDiagnosticCheck | null;
+        verifiedCheckConfirmed?: boolean;
+      },
+    ) => service.saveMaintenance({ ...baseData, steps: [step], panels: [] }, undefined as never);
     await save(oldInput);
     expect(steps.rows[0]?.verifiedCheck).toEqual(verifiedCheck);
     await save({ ...oldInput, actionText: '改为另一项检查' });
     expect(steps.rows[0]?.verifiedCheck).toBeNull();
     await save({ ...oldInput, verifiedCheck });
+    expect(steps.rows[0]?.verifiedCheck).toEqual(verifiedCheck);
+    await save({ ...oldInput, actionText: '新版编辑端回传旧实测', verifiedCheck });
+    expect(steps.rows[0]?.verifiedCheck).toBeNull();
+    await save({ ...oldInput, verifiedCheck });
+    await save({
+      ...oldInput,
+      actionText: '明确复测同一结果',
+      verifiedCheck,
+      verifiedCheckConfirmed: true,
+    });
     expect(steps.rows[0]?.verifiedCheck).toEqual(verifiedCheck);
     await save({ ...oldInput, verifiedCheck: null });
     expect(steps.rows[0]?.verifiedCheck).toBeNull();

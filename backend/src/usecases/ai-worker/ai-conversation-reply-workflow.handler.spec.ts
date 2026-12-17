@@ -8,6 +8,8 @@ import { AiConversationReplyError } from '@src/core/ai/ai-conversation-reply.pol
 import type { AiConversationRequestEnvelope } from '@src/core/ai/ai-conversation-request.policy';
 import { DomainError } from '@src/core/common/errors/domain-error';
 import { RedisAiConversationVisualizationStore } from '@src/infrastructure/ai/conversation/ai-conversation-visualization.store';
+import type { RepairRequestMaintenanceQueryService } from '@src/modules/lithography/queries/repair-request-maintenance.query.service';
+import type { RepairRequestQueryService } from '@src/modules/lithography/queries/repair-request.query.service';
 import type { AiConversationQueryService } from '@src/modules/lithography/queries/ai-conversation.query.service';
 import type { TrustedOrganizationContextQueryService } from '@src/modules/lithography/queries/trusted-organization-context.query.service';
 import { GetAiQuestionStatusUsecase } from '@src/usecases/ai-conversation/get-ai-question-status.usecase';
@@ -242,6 +244,21 @@ describe('AiConversationReplyWorkflowHandler', () => {
         createdAt: new Date(),
       };
       const pilot = mode !== 'legacy';
+      const observation = {
+        id: 'repair-check-17-100',
+        partId: 'reticle_arm',
+        checkCode: 'POSITION_FEEDBACK',
+        outcome: 'FAULT',
+        text: '反馈实测故障',
+      } as const;
+      aiConversationService.lockConversationForWrite.mockResolvedValue({
+        id: 7,
+        status: 'ACTIVE',
+        contentVersion: 2,
+        requestId: 20,
+        engineerAccountId: 10,
+        ownerOrganizationId: 4,
+      });
       const animation = {
         version: 1,
         partId: 'reticle_arm',
@@ -252,7 +269,7 @@ describe('AiConversationReplyWorkflowHandler', () => {
           {
             checkCode: 'POSITION_FEEDBACK',
             outcome: 'FAULT',
-            evidenceId: 'E1',
+            evidenceId: observation.id,
             label: '反馈异常',
           },
         ],
@@ -284,6 +301,19 @@ describe('AiConversationReplyWorkflowHandler', () => {
         store,
         transactionRunner,
         executionLookup,
+        {
+          listVerifiedAnimationObservations: jest.fn().mockResolvedValue([observation]),
+        } as unknown as RepairRequestMaintenanceQueryService,
+        {
+          findAssociationTarget: jest
+            .fn()
+            .mockResolvedValue({ deletedAt: null, trustedServiceOrganizationId: 4 }),
+        } as unknown as RepairRequestQueryService,
+        {
+          resolveForAccount: jest
+            .fn()
+            .mockResolvedValue({ organizationId: 4, memberRole: 'ENGINEER' }),
+        } as unknown as TrustedOrganizationContextQueryService,
       );
       const result = await worker.handle({
         context: CONTEXT,
@@ -291,16 +321,10 @@ describe('AiConversationReplyWorkflowHandler', () => {
           request: pilot
             ? {
                 ...REQUEST,
+                context: { ...REQUEST.context, mode: 'WORK_ORDER' },
                 animationContext: {
                   catalogVersion: 'LITHO_PARTS_V1',
-                  observations: [
-                    {
-                      evidenceId: 'E1',
-                      partId: 'reticle_arm',
-                      checkCode: 'POSITION_FEEDBACK',
-                      outcome: 'FAULT',
-                    },
-                  ],
+                  observations: [observation],
                 },
               }
             : REQUEST,

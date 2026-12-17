@@ -4,6 +4,7 @@
 import { Field, InputType, Int } from '@nestjs/graphql';
 import {
   IsArray,
+  IsBoolean,
   IsInt,
   IsOptional,
   IsString,
@@ -82,6 +83,14 @@ export class RepairMaintenanceStepInput {
   @ValidateNested()
   @Type(() => RepairVerifiedCheckInput)
   verifiedCheck?: RepairVerifiedCheckInput | null;
+
+  @Field(() => Boolean, {
+    nullable: true,
+    description: '编辑技术事实后，工程师重新确认相同实测结果',
+  })
+  @IsOptional()
+  @IsBoolean()
+  verifiedCheckConfirmed?: boolean;
 }
 
 @InputType({ description: '故障面板输入' })

@@ -13,7 +13,7 @@ import {
 import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { getTypeOrmEntityManager } from '@src/infrastructure/database/transaction/typeorm-persistence-transaction-context';
-import { IsNull, Not, Repository } from 'typeorm';
+import { Repository } from 'typeorm';
 import { IntakeAnalysisAttemptEntity } from '../entities/intake-analysis-attempt.entity';
 import { RepairRequestDiagnosticStepEntity } from '../entities/repair-request-diagnostic-step.entity';
 import { RepairRequestFaultPanelEntity } from '../entities/repair-request-fault-panel.entity';
@@ -107,11 +107,15 @@ export class RepairRequestMaintenanceQueryService {
     const repository = getTypeOrmEntityManager(transactionContext).getRepository(
       RepairRequestDiagnosticStepEntity,
     );
-    const rows = await repository.find({
-      where: { requestId, verifiedCheck: Not(IsNull()) },
-      select: { id: true, verifiedCheck: true, updatedAt: true },
-      order: { stepNo: 'DESC', id: 'DESC' },
-    });
+    // Current read: a concurrent save or revoke cannot pass the publication point unnoticed.
+    const rows = await repository
+      .createQueryBuilder('step')
+      .select(['step.id', 'step.verifiedCheck', 'step.updatedAt'])
+      .where('step.requestId = :requestId AND step.verifiedCheck IS NOT NULL', { requestId })
+      .orderBy('step.stepNo', 'DESC')
+      .addOrderBy('step.id', 'DESC')
+      .setLock('pessimistic_read')
+      .getMany();
     return collectVerifiedAnimationObservations(
       rows.map((row) => ({
         id: String(row.id),

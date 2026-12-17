@@ -562,6 +562,7 @@ export type DownloadRepairProcessFileResult =
 /* ------------------------------------------------------------------ */
 
 export type RepairMaintenanceStepInput = {
+  verifiedCheckConfirmed?: boolean;
   verifiedCheck?: RepairVerifiedCheck | null;
   id: string | null;
   stepNo: number;

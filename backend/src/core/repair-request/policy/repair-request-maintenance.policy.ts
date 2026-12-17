@@ -53,6 +53,7 @@ export type NormalizedDiagnosticStep = {
   actionText: string;
   resultCode: DiagnosticStepResultCode;
   verifiedCheck?: VerifiedDiagnosticCheck | null;
+  verifiedCheckConfirmed?: boolean;
 };
 
 export type NormalizedFaultPanel = {
@@ -98,6 +99,7 @@ export type MaintenanceRecordRawInput = {
     actionText: string;
     resultCode: string;
     verifiedCheck?: unknown;
+    verifiedCheckConfirmed?: boolean;
   }>;
   panels: ReadonlyArray<{
     id?: string | null;
@@ -203,8 +205,16 @@ function normalizeSteps(steps: MaintenanceRecordRawInput['steps']): NormalizedDi
       );
     }
 
+    if (step.verifiedCheckConfirmed === true && verifiedCheck == null) {
+      throw new DomainError(
+        REPAIR_REQUEST_ERROR.INVALID_PARAMS,
+        '重新确认实测结果前请填齐检查信息',
+      );
+    }
+
     return {
       ...(verifiedCheck === undefined ? {} : { verifiedCheck }),
+      ...(step.verifiedCheckConfirmed === true ? { verifiedCheckConfirmed: true } : {}),
       id,
       stepNo,
       errorCode: normalizeOptionalText(
