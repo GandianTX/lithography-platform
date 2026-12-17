@@ -133,7 +133,10 @@ export type RepairMaintenanceRecordDTO = {
   attachment?: RepairMaintenanceAttachmentDTO | null;
 };
 
+type RepairVerifiedCheck = { partId: string; checkCode: string; outcome: string };
+
 export type RepairMaintenanceStepDTO = {
+  verifiedCheck?: RepairVerifiedCheck | null;
   id: string;
   stepNo: number;
   errorCode?: string | null;
@@ -284,6 +287,7 @@ export type EngineerRepairMaintenanceRecord = {
 };
 
 export type EngineerRepairMaintenanceStep = {
+  verifiedCheck?: RepairVerifiedCheck | null;
   id: string;
   stepNo: number;
   errorCode: string | null;
@@ -558,6 +562,8 @@ export type DownloadRepairProcessFileResult =
 /* ------------------------------------------------------------------ */
 
 export type RepairMaintenanceStepInput = {
+  verifiedCheckConfirmed?: boolean;
+  verifiedCheck?: RepairVerifiedCheck | null;
   id: string | null;
   stepNo: number;
   errorCode: string | null;

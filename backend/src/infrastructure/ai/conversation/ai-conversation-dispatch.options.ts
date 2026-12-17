@@ -9,4 +9,5 @@ export interface AiConversationDispatchOptions {
   readonly model: string;
   /** provider 标识（AI_CONVERSATION_PROVIDER，缺省 null 走注册表默认） */
   readonly provider: string | null;
+  readonly animationPilotEnabled?: boolean;
 }

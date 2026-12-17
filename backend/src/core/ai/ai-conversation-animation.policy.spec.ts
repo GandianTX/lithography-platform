@@ -3,6 +3,7 @@ import {
   parseAiConversationReply,
 } from './ai-conversation-reply.policy';
 import {
+  collectVerifiedAnimationObservations,
   enabledEngineerAnimationContext,
   localSyntheticAnimationContext,
   parseAiAnimation,
@@ -64,7 +65,7 @@ describe('authenticated animation evidence', () => {
   });
 
   it('normal rule-out accepts only exactly matched normal observations', () => {
-    const normal = context.observations[0]!;
+    const normal = context.observations[0];
     const ruleOut = {
       ...fault,
       kind: 'RULE_OUT',
@@ -79,6 +80,46 @@ describe('authenticated animation evidence', () => {
       ],
     };
     expect(parseAiAnimation(ruleOut, context)).toEqual(ruleOut);
+  });
+
+  it('uses only persisted, non-conflicting checks and never includes step notes', () => {
+    const recorded = { partId: 'wafer_stage', checkCode: 'POSITION_FEEDBACK', outcome: 'FAULT' };
+    const rows = [
+      { id: '14', revision: 101, check: recorded },
+      { id: '13', revision: 100, check: recorded },
+      { id: '12', revision: 99, check: null },
+      { id: '11', revision: 98, check: { ...recorded, text: 'private technician note' } },
+      { id: '10', revision: 97, check: { ...recorded, checkCode: 'TRAVEL', outcome: 'NORMAL' } },
+    ];
+    const observations = collectVerifiedAnimationObservations(rows);
+    expect(observations).toEqual([
+      { id: 'repair-check-14-101', ...recorded, text: '位置反馈实测故障' },
+      {
+        id: 'repair-check-10-97',
+        partId: 'wafer_stage',
+        checkCode: 'TRAVEL',
+        outcome: 'NORMAL',
+        text: '行程实测正常',
+      },
+    ]);
+    const versionedFault = { ...fault, steps: [{ ...step, evidenceId: observations[0].id }] };
+    expect(parseAiAnimation(versionedFault, { ...empty, observations })).toEqual(versionedFault);
+    const conflicting = collectVerifiedAnimationObservations([
+      ...rows,
+      { id: '9', revision: 96, check: { ...recorded, outcome: 'NORMAL' } },
+      { id: '8', revision: 95, check: recorded },
+    ]);
+    expect(conflicting).toEqual([observations[1]]);
+    expect(parseAiAnimation(versionedFault, { ...empty, observations: conflicting })).toBeNull();
+  });
+
+  it('bounds persisted evidence to the v1 capacity after filtering the full set', () => {
+    const rows = AI_VISUALIZATION_PART_IDS.map((partId, index) => ({
+      id: String(index + 1),
+      revision: 100,
+      check: { partId, checkCode: 'HOME_RETURN', outcome: 'NORMAL' },
+    }));
+    expect(collectVerifiedAnimationObservations(rows)).toHaveLength(6);
   });
 
   it('the temporary stored parser rejects duplicate evidence references just like the live page', () => {

@@ -4,6 +4,7 @@
 import { Field, InputType, Int } from '@nestjs/graphql';
 import {
   IsArray,
+  IsBoolean,
   IsInt,
   IsOptional,
   IsString,
@@ -22,6 +23,24 @@ export class RepairMaintenanceAttachmentInput {
   @Field(() => String)
   @IsString()
   uploadContextId!: string;
+}
+
+@InputType({ description: '工程师实测检查结果；非处理进展' })
+export class RepairVerifiedCheckInput {
+  @Field(() => String)
+  @IsString()
+  @MaxLength(32)
+  partId!: string;
+
+  @Field(() => String)
+  @IsString()
+  @MaxLength(32)
+  checkCode!: string;
+
+  @Field(() => String)
+  @IsString()
+  @MaxLength(16)
+  outcome!: string;
 }
 
 @InputType({ description: '排查步骤输入' })
@@ -55,6 +74,23 @@ export class RepairMaintenanceStepInput {
   @Field(() => String, { description: 'RESOLVED / UNRESOLVED / NEW_FAULT' })
   @IsString()
   resultCode!: string;
+
+  @Field(() => RepairVerifiedCheckInput, {
+    nullable: true,
+    description: '省略兼容旧客户端；null 清除',
+  })
+  @IsOptional()
+  @ValidateNested()
+  @Type(() => RepairVerifiedCheckInput)
+  verifiedCheck?: RepairVerifiedCheckInput | null;
+
+  @Field(() => Boolean, {
+    nullable: true,
+    description: '编辑技术事实后，工程师重新确认相同实测结果',
+  })
+  @IsOptional()
+  @IsBoolean()
+  verifiedCheckConfirmed?: boolean;
 }
 
 @InputType({ description: '故障面板输入' })

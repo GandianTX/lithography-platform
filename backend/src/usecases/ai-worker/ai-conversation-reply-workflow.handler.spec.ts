@@ -8,6 +8,8 @@ import { AiConversationReplyError } from '@src/core/ai/ai-conversation-reply.pol
 import type { AiConversationRequestEnvelope } from '@src/core/ai/ai-conversation-request.policy';
 import { DomainError } from '@src/core/common/errors/domain-error';
 import { RedisAiConversationVisualizationStore } from '@src/infrastructure/ai/conversation/ai-conversation-visualization.store';
+import type { RepairRequestMaintenanceQueryService } from '@src/modules/lithography/queries/repair-request-maintenance.query.service';
+import type { RepairRequestQueryService } from '@src/modules/lithography/queries/repair-request.query.service';
 import type { AiConversationQueryService } from '@src/modules/lithography/queries/ai-conversation.query.service';
 import type { TrustedOrganizationContextQueryService } from '@src/modules/lithography/queries/trusted-organization-context.query.service';
 import { GetAiQuestionStatusUsecase } from '@src/usecases/ai-conversation/get-ai-question-status.usecase';
@@ -208,7 +210,18 @@ describe('AiConversationReplyWorkflowHandler', () => {
     );
   });
 
-  it.each(['write-failed', 'read-failed', 'expired', 'present', 'legacy'] as const)(
+  it.each([
+    'write-failed',
+    'read-failed',
+    'expired',
+    'present',
+    'legacy',
+    'withdrawn',
+    'expired-withdrawn',
+    'new-revision',
+    'changed-outcome',
+    'read-evidence-failed',
+  ] as const)(
     'carries static playback permission from Worker to status independently of animation (%s)',
     async (mode) => {
       const entries = new Map<string, string>();
@@ -242,6 +255,21 @@ describe('AiConversationReplyWorkflowHandler', () => {
         createdAt: new Date(),
       };
       const pilot = mode !== 'legacy';
+      const observation = {
+        id: 'repair-check-17-100',
+        partId: 'reticle_arm',
+        checkCode: 'POSITION_FEEDBACK',
+        outcome: 'FAULT',
+        text: '反馈实测故障',
+      } as const;
+      aiConversationService.lockConversationForWrite.mockResolvedValue({
+        id: 7,
+        status: 'ACTIVE',
+        contentVersion: 2,
+        requestId: 20,
+        engineerAccountId: 10,
+        ownerOrganizationId: 4,
+      });
       const animation = {
         version: 1,
         partId: 'reticle_arm',
@@ -252,7 +280,7 @@ describe('AiConversationReplyWorkflowHandler', () => {
           {
             checkCode: 'POSITION_FEEDBACK',
             outcome: 'FAULT',
-            evidenceId: 'E1',
+            evidenceId: observation.id,
             label: '反馈异常',
           },
         ],
@@ -278,12 +306,27 @@ describe('AiConversationReplyWorkflowHandler', () => {
         visualization: staticGraph,
         ...(pilot ? { animation } : {}),
       });
+      const listVerifiedAnimationObservations = jest.fn().mockResolvedValue([observation]);
+      const maintenanceQuery = {
+        listVerifiedAnimationObservations,
+      } as unknown as RepairRequestMaintenanceQueryService;
       const worker = new AiConversationReplyWorkflowHandler(
         aiConversationService as unknown as AiConversationService,
         modelInvoker,
         store,
         transactionRunner,
         executionLookup,
+        maintenanceQuery,
+        {
+          findAssociationTarget: jest
+            .fn()
+            .mockResolvedValue({ deletedAt: null, trustedServiceOrganizationId: 4 }),
+        } as unknown as RepairRequestQueryService,
+        {
+          resolveForAccount: jest
+            .fn()
+            .mockResolvedValue({ organizationId: 4, memberRole: 'ENGINEER' }),
+        } as unknown as TrustedOrganizationContextQueryService,
       );
       const result = await worker.handle({
         context: CONTEXT,
@@ -291,16 +334,10 @@ describe('AiConversationReplyWorkflowHandler', () => {
           request: pilot
             ? {
                 ...REQUEST,
+                context: { ...REQUEST.context, mode: 'WORK_ORDER' },
                 animationContext: {
                   catalogVersion: 'LITHO_PARTS_V1',
-                  observations: [
-                    {
-                      evidenceId: 'E1',
-                      partId: 'reticle_arm',
-                      checkCode: 'POSITION_FEEDBACK',
-                      outcome: 'FAULT',
-                    },
-                  ],
+                  observations: [observation],
                 },
               }
             : REQUEST,
@@ -308,10 +345,28 @@ describe('AiConversationReplyWorkflowHandler', () => {
       });
       expect(result.outputPayload).toMatchObject({ visualizationSaved: true, answerMessageId: 42 });
       const animationKey = 'ai:conv:visual:7:' + QUESTION_UUID + ':3:animation:42';
-      if (mode === 'expired') expect(entries.delete(animationKey)).toBe(true);
+      if (mode === 'expired' || mode === 'expired-withdrawn') {
+        expect(entries.delete(animationKey)).toBe(true);
+      }
+      // Model already published success; mutate the saved evidence before the first status query.
+      if (mode === 'withdrawn' || mode === 'expired-withdrawn') {
+        listVerifiedAnimationObservations.mockResolvedValue([]);
+      } else if (mode === 'new-revision') {
+        listVerifiedAnimationObservations.mockResolvedValue([
+          { ...observation, id: 'repair-check-17-101' },
+        ]);
+      } else if (mode === 'changed-outcome') {
+        listVerifiedAnimationObservations.mockResolvedValue([
+          { ...observation, outcome: 'NORMAL' },
+        ]);
+      } else if (mode === 'read-evidence-failed') {
+        listVerifiedAnimationObservations.mockRejectedValue(
+          new Error('evidence temporarily unavailable'),
+        );
+      }
       const query = new GetAiQuestionStatusUsecase(
         {
-          findVisibleHeader: jest.fn().mockResolvedValue({ id: 7 }),
+          findVisibleHeader: jest.fn().mockResolvedValue({ id: 7, requestId: 20 }),
           findAnalysisByQuestion: aiConversationService.findAnalysisByQuestion,
           findQuestionMessage: jest.fn().mockResolvedValue(null),
           findAnswerMessage: jest.fn().mockResolvedValue(answer),
@@ -320,6 +375,7 @@ describe('AiConversationReplyWorkflowHandler', () => {
           tryResolveForAccount: jest.fn().mockResolvedValue({ organizationId: 4 }),
         } as unknown as TrustedOrganizationContextQueryService,
         store,
+        maintenanceQuery,
       );
       const status = await query.execute({
         session: {
@@ -332,7 +388,16 @@ describe('AiConversationReplyWorkflowHandler', () => {
       });
       expect(status.status).toBe(AiMessageAnalysisStatus.SUCCEEDED);
       expect(status.answer?.text).toBe(INVOCATION_OK.text);
-      expect(status.visualization).toEqual({ ...staticGraph, legacyFocusAllowed: !pilot });
+      const stillValid = ['write-failed', 'read-failed', 'expired', 'present', 'legacy'].includes(
+        mode,
+      );
+      expect(status.visualization).toEqual({
+        ...staticGraph,
+        legacyFocusAllowed: !pilot,
+        parts: [{ partId: 'reticle_arm', display: stillValid ? 'WARNING' : 'HIGHLIGHT' }],
+      });
+      if (pilot) expect(listVerifiedAnimationObservations).toHaveBeenLastCalledWith(20);
+      else expect(listVerifiedAnimationObservations).not.toHaveBeenCalled();
       expect(status.animation ?? null).toEqual(mode === 'present' ? animation : null);
     },
   );

@@ -35,6 +35,10 @@ export type AiConversationAnimationStoreKey = AiConversationVisualizationStoreKe
 export type AiConversationCachedVisualization = AiConversationVisualization & {
   /** Old TTL entries may omit this. Omission does not authorize legacy playback. */
   readonly legacyFocusAllowed?: boolean;
+  /** Static warning justification survives independent playback key expiry/failure. */
+  readonly faultEvidenceAnimation?: AiConversationAnimation;
+  /** Explicit loopback demo only; never inferred from model-authored evidence IDs. */
+  readonly syntheticAnimationAllowed?: boolean;
 };
 
 export interface AiConversationVisualizationStore {

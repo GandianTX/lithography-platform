@@ -61,7 +61,15 @@ export type MaintenancePanelValue = {
   action: string;
 };
 
+export type MaintenanceVerifiedCheck = {
+  partId: string;
+  checkCode: string;
+  outcome: string;
+};
+
 export type MaintenanceStepValue = {
+  verifiedCheck?: Partial<MaintenanceVerifiedCheck> | null;
+  verifiedCheckConfirmed?: boolean;
   /** 本地稳定 key，调序/删除期间不变 */
   key: string;
   /** 服务端步骤 ID；新建为 null */
@@ -95,6 +103,8 @@ export type MaintenanceEditorValue = {
 };
 
 export type MaintenanceStepPayload = {
+  verifiedCheck?: MaintenanceVerifiedCheck | null;
+  verifiedCheckConfirmed?: boolean;
   id: string | null;
   stepNo: number;
   errorCode: string | null;
@@ -153,6 +163,7 @@ export type MaintenanceEditorSource = {
     partName?: string | null;
     actionText: string;
     resultCode: string;
+    verifiedCheck?: MaintenanceVerifiedCheck | null;
   }>;
   panels?: ReadonlyArray<{
     id: string;
@@ -324,6 +335,7 @@ export function createMaintenanceEditorValue(
       partName: normalizeText(step.partName),
       actionText: step.actionText,
       resultCode: toStepResult(step.resultCode),
+      ...(step.verifiedCheck === undefined ? {} : { verifiedCheck: step.verifiedCheck }),
     }));
   const stepKeyByServerId = new Map(
     steps.flatMap((step) => (step.id === null ? [] : [[step.id, step.key] as const])),
@@ -467,6 +479,23 @@ export function collectEffectivePanels(value: MaintenanceEditorValue): Maintenan
   return panels;
 }
 
+/** A change to the step's technical facts requires a fresh observation. Reordering is separate. */
+export function patchMaintenanceStep(
+  step: MaintenanceStepValue,
+  patch: Partial<MaintenanceStepValue>,
+): MaintenanceStepValue {
+  const next = { ...step, ...patch };
+  if (step.verifiedCheck == null) return next;
+  if (
+    step.partName !== next.partName ||
+    step.errorCode !== next.errorCode ||
+    step.actionText !== next.actionText ||
+    step.resultCode !== next.resultCode
+  )
+    return { ...next, verifiedCheck: null, verifiedCheckConfirmed: false };
+  return next;
+}
+
 export function toMaintenanceStepPayloads(value: MaintenanceEditorValue): MaintenanceStepPayload[] {
   return value.steps.map((step, index) => ({
     id: step.id,
@@ -475,6 +504,18 @@ export function toMaintenanceStepPayloads(value: MaintenanceEditorValue): Mainte
     partName: normalizeNullableText(step.partName),
     actionText: step.actionText.trim(),
     resultCode: step.resultCode,
+    ...(isCompleteVerifiedCheck(step.verifiedCheck)
+      ? {
+          verifiedCheck: {
+            partId: step.verifiedCheck.partId,
+            checkCode: step.verifiedCheck.checkCode,
+            outcome: step.verifiedCheck.outcome,
+          },
+          ...(step.verifiedCheckConfirmed ? { verifiedCheckConfirmed: true } : {}),
+        }
+      : step.verifiedCheck === null
+        ? { verifiedCheck: null }
+        : {}),
   }));
 }
 
@@ -506,7 +547,11 @@ export function serializeMaintenanceEditorValue(value: MaintenanceEditorValue): 
     engineerName: value.engineerName.trim(),
     resetResult: value.resetResult,
     supplementaryNote: value.supplementaryNote.trim(),
-    steps: toMaintenanceStepPayloads(value),
+    steps: toMaintenanceStepPayloads(value).map((step, index) => ({
+      ...step,
+      // Even a partially entered observation is a draft change.
+      verifiedCheck: value.steps[index]?.verifiedCheck,
+    })),
     panels: toMaintenancePanelPayloads(value),
   });
 }
@@ -524,6 +569,16 @@ function panelLabel(
   }
   const index = value.steps.findIndex((step) => step.key === panel.stepKey);
   return t('maintenance.stepNewFault', { index: index < 0 ? '?' : index + 1 });
+}
+
+function isCompleteVerifiedCheck(
+  check: Partial<MaintenanceVerifiedCheck> | null | undefined,
+): check is MaintenanceVerifiedCheck {
+  return (
+    !!check?.partId &&
+    !!check.checkCode &&
+    (check.outcome === 'NORMAL' || check.outcome === 'FAULT')
+  );
 }
 
 /**
@@ -557,6 +612,9 @@ export function validateMaintenanceEditorValue(
   value.steps.forEach((step, index) => {
     if (step.actionText.trim() === '') {
       issues.push(t('maintenance.validation.stepActionRequired', { index: index + 1 }));
+    }
+    if (step.verifiedCheck && !isCompleteVerifiedCheck(step.verifiedCheck)) {
+      issues.push(t('maintenance.validation.verifiedCheckIncomplete', { index: index + 1 }));
     }
     if (step.resultCode === '') {
       issues.push(t('maintenance.validation.stepResultRequired', { index: index + 1 }));

@@ -652,6 +652,7 @@ export const REQUIRED_COLUMNS: ReadonlyArray<{
   { table: 'repair_request_diagnostic_step', column: 'part_name' },
   { table: 'repair_request_diagnostic_step', column: 'action_text', notNull: true },
   { table: 'repair_request_diagnostic_step', column: 'result_code', notNull: true },
+  { table: 'repair_request_diagnostic_step', column: 'verified_check', notNull: false },
   { table: 'repair_request_diagnostic_step', column: 'created_at', notNull: true },
   { table: 'repair_request_diagnostic_step', column: 'updated_at', notNull: true },
   { table: 'repair_request_fault_panel', column: 'id', notNull: true },
@@ -2735,6 +2736,7 @@ export const COLUMN_CREATED_BY: Readonly<Record<string, number>> = {
   'repair_request_diagnostic_step.part_name': 1775502600000,
   'repair_request_diagnostic_step.action_text': 1775502600000,
   'repair_request_diagnostic_step.result_code': 1775502600000,
+  'repair_request_diagnostic_step.verified_check': 1775503700000,
   'repair_request_diagnostic_step.created_at': 1775502600000,
   'repair_request_diagnostic_step.updated_at': 1775502600000,
   'repair_request_fault_panel.id': 1775502600000,
@@ -6327,6 +6329,12 @@ export const COLUMN_DEFINITIONS: Readonly<Record<string, ColumnDefinition>> = {
     since: 1775502600000,
     columnType: 'text',
     nullable: false,
+    defaultValue: null,
+  },
+  'repair_request_diagnostic_step.verified_check': {
+    since: 1775503700000,
+    columnType: 'json',
+    nullable: true,
     defaultValue: null,
   },
   'repair_request_diagnostic_step.result_code': {

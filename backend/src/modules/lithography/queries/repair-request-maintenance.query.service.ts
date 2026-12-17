@@ -1,5 +1,9 @@
 // src/modules/lithography/queries/repair-request-maintenance.query.service.ts
 
+import {
+  collectVerifiedAnimationObservations,
+  parseVerifiedDiagnosticCheck,
+} from '@core/ai/ai-conversation-animation.policy';
 import type { PersistenceTransactionContext } from '@app-types/common/transaction.types';
 import {
   StoredFileBindingStatus,
@@ -91,7 +95,34 @@ export class RepairRequestMaintenanceQueryService {
       partName: row.partName,
       actionText: row.actionText,
       resultCode: row.resultCode,
+      verifiedCheck: parseVerifiedDiagnosticCheck(row.verifiedCheck),
     }));
+  }
+
+  /** Only use for an already-authorized linked work order. Worker publication takes a shared lock. */
+  async listVerifiedAnimationObservations(
+    requestId: number,
+    transactionContext?: PersistenceTransactionContext,
+  ) {
+    const repository = transactionContext
+      ? getTypeOrmEntityManager(transactionContext).getRepository(RepairRequestDiagnosticStepEntity)
+      : this.stepRepository;
+    const query = repository
+      .createQueryBuilder('step')
+      .select(['step.id', 'step.verifiedCheck', 'step.updatedAt'])
+      .where('step.requestId = :requestId AND step.verifiedCheck IS NOT NULL', { requestId })
+      .orderBy('step.stepNo', 'DESC')
+      .addOrderBy('step.id', 'DESC');
+    // Publication must hold current rows until commit; a later status read needs only a snapshot.
+    if (transactionContext) query.setLock('pessimistic_read');
+    const rows = await query.getMany();
+    return collectVerifiedAnimationObservations(
+      rows.map((row) => ({
+        id: String(row.id),
+        revision: row.updatedAt.getTime(),
+        check: row.verifiedCheck,
+      })),
+    );
   }
 
   /** Minimal source for an already-authorized engineer conversation. Do not load private free text. */

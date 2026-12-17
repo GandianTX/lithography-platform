@@ -28,6 +28,18 @@ export class RepairMaintenanceAttachmentDTO {
   checksumSha256!: string;
 }
 
+@ObjectType({ description: '已记录的实测检查结果' })
+export class RepairVerifiedCheckDTO {
+  @Field(() => String)
+  partId!: string;
+
+  @Field(() => String)
+  checkCode!: string;
+
+  @Field(() => String)
+  outcome!: string;
+}
+
 @ObjectType({ description: '工单排查步骤' })
 export class RepairMaintenanceStepDTO {
   @Field(() => String, { description: '步骤 ID（调序保留）' })
@@ -47,6 +59,9 @@ export class RepairMaintenanceStepDTO {
 
   @Field(() => String, { description: 'RESOLVED / UNRESOLVED / NEW_FAULT' })
   resultCode!: string;
+
+  @Field(() => RepairVerifiedCheckDTO, { nullable: true })
+  verifiedCheck?: RepairVerifiedCheckDTO | null;
 }
 
 @ObjectType({ description: '工单故障面板' })

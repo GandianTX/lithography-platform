@@ -1,4 +1,5 @@
 /// <reference types="jest" />
+import type { VerifiedDiagnosticCheck } from '@core/ai/ai-conversation-animation.policy';
 import { DomainError, REPAIR_REQUEST_ERROR } from '@core/common/errors/domain-error';
 import { In, type Repository } from 'typeorm';
 import { RepairRequestDiagnosticStepEntity } from './entities/repair-request-diagnostic-step.entity';
@@ -14,6 +15,7 @@ type StepRow = {
   partName: string | null;
   actionText: string;
   resultCode: string;
+  verifiedCheck?: VerifiedDiagnosticCheck | null;
 };
 
 type PanelRow = {
@@ -168,6 +170,55 @@ const baseData = {
 };
 
 describe('RepairRequestMaintenanceService.saveMaintenance', () => {
+  it('旧编辑端重排不清实测，变更技术事实或显式清除时不留旧证据', async () => {
+    const verifiedCheck = {
+      partId: 'wafer_stage',
+      checkCode: 'TRAVEL',
+      outcome: 'NORMAL',
+    } as const;
+    const original = makeStep({ verifiedCheck });
+    const steps = makeStepRepository([original]);
+    const panels = makePanelRepository([]);
+    const requests = makeRequestRepository(1);
+    const service = new RepairRequestMaintenanceService(
+      requests.repository as unknown as Repository<RepairRequestEntity>,
+      steps.repository as unknown as Repository<RepairRequestDiagnosticStepEntity>,
+      panels.repository as unknown as Repository<RepairRequestFaultPanelEntity>,
+    );
+    const oldInput = {
+      id: original.id,
+      stepNo: original.stepNo,
+      errorCode: original.errorCode,
+      partName: original.partName,
+      actionText: original.actionText,
+      resultCode: original.resultCode,
+    };
+    const save = (
+      step: typeof oldInput & {
+        verifiedCheck?: VerifiedDiagnosticCheck | null;
+        verifiedCheckConfirmed?: boolean;
+      },
+    ) => service.saveMaintenance({ ...baseData, steps: [step], panels: [] }, undefined as never);
+    await save(oldInput);
+    expect(steps.rows[0]?.verifiedCheck).toEqual(verifiedCheck);
+    await save({ ...oldInput, actionText: '改为另一项检查' });
+    expect(steps.rows[0]?.verifiedCheck).toBeNull();
+    await save({ ...oldInput, verifiedCheck });
+    expect(steps.rows[0]?.verifiedCheck).toEqual(verifiedCheck);
+    await save({ ...oldInput, actionText: '新版编辑端回传旧实测', verifiedCheck });
+    expect(steps.rows[0]?.verifiedCheck).toBeNull();
+    await save({ ...oldInput, verifiedCheck });
+    await save({
+      ...oldInput,
+      actionText: '明确复测同一结果',
+      verifiedCheck,
+      verifiedCheckConfirmed: true,
+    });
+    expect(steps.rows[0]?.verifiedCheck).toEqual(verifiedCheck);
+    await save({ ...oldInput, verifiedCheck: null });
+    expect(steps.rows[0]?.verifiedCheck).toBeNull();
+  });
+
   it('步骤调序保留主键，面板仍绑定原步骤（按最终顺序号解析真实 ID）', async () => {
     const steps = makeStepRepository([
       makeStep({ id: '1', stepNo: 1, actionText: '动作一' }),

@@ -20,6 +20,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { Alert, Button, Tag } from 'antd';
 
 import { useI18n } from '@/shared/i18n';
+import { LITHO_PART_IDS, LITHO_PART_LABELS } from '@/shared/litho-parts';
 import { triggerBrowserDownload } from '@/shared/ui/download-blob';
 import { MaintenanceRecordEditor } from '@/shared/ui/maintenance-record-editor';
 import {
@@ -251,6 +252,10 @@ export function EngineerRepairMaintenanceSection({
         {editSessionActive ? (
           <>
             <MaintenanceRecordEditor
+              diagnosticParts={LITHO_PART_IDS.map((id) => ({
+                value: id,
+                label: t(LITHO_PART_LABELS[id]),
+              }))}
               attachment={{
                 onClearStaged: clearStagedAttachment,
                 onDownload: (fileId) => void handleDownload(fileId),

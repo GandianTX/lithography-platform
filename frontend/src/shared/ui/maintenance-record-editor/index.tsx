@@ -37,6 +37,7 @@ import {
   MAX_STEP_TEXT_LENGTH,
   nextLocalKey,
   nextStepCode,
+  patchMaintenanceStep,
   PHASE_LABEL_KEYS,
   RESET_RESULT_LABEL_KEYS,
   STEP_RESULT_LABEL_KEYS,
@@ -297,6 +298,7 @@ function AttachmentArea({
 export function MaintenanceRecordEditor({
   attachment,
   disabled = false,
+  diagnosticParts,
   engineerNameReadOnly = false,
   onChange,
   onBeforeDiscardBranch,
@@ -308,6 +310,7 @@ export function MaintenanceRecordEditor({
   onChange: (value: MaintenanceEditorValue) => void;
   readOnly?: boolean;
   disabled?: boolean;
+  diagnosticParts?: readonly { value: string; label: string }[];
   /** 工单场景：姓名由后端按接单账号写入，编辑器只读展示快照 */
   engineerNameReadOnly?: boolean;
   attachment?: MaintenanceEditorAttachmentProps;
@@ -329,7 +332,9 @@ export function MaintenanceRecordEditor({
   const updateStep = (key: string, patch: Partial<MaintenanceStepValue>) => {
     onChange({
       ...value,
-      steps: value.steps.map((step) => (step.key === key ? { ...step, ...patch } : step)),
+      steps: value.steps.map((step) =>
+        step.key === key ? patchMaintenanceStep(step, patch) : step,
+      ),
     });
   };
 
@@ -368,7 +373,7 @@ export function MaintenanceRecordEditor({
     onChange({
       ...value,
       steps: value.steps.map((item) =>
-        item.key === step.key ? { ...item, resultCode: nextResult } : item,
+        item.key === step.key ? patchMaintenanceStep(item, { resultCode: nextResult }) : item,
       ),
       panels,
     });
@@ -593,6 +598,68 @@ export function MaintenanceRecordEditor({
                         value={step.resultCode === '' ? undefined : step.resultCode}
                       />
                     </Field>
+                    {diagnosticParts && (!locked || step.verifiedCheck) ? (
+                      <>
+                        <Field label={t('maintenance.verifiedPart')}>
+                          <Select
+                            allowClear
+                            disabled={locked}
+                            options={[...diagnosticParts]}
+                            value={step.verifiedCheck?.partId}
+                            onChange={(partId: string | undefined) =>
+                              updateStep(step.key, {
+                                verifiedCheck: partId ? { partId } : null,
+                                verifiedCheckConfirmed: false,
+                              })
+                            }
+                          />
+                        </Field>
+                        {step.verifiedCheck?.partId ? (
+                          <>
+                            <Field label={t('maintenance.verifiedCheck')}>
+                              <Select
+                                disabled={locked}
+                                options={[
+                                  { value: 'HOME_RETURN', label: t('maintenance.checkHomeReturn') },
+                                  { value: 'TRAVEL', label: t('maintenance.checkTravel') },
+                                  {
+                                    value: 'POSITION_FEEDBACK',
+                                    label: t('maintenance.checkPositionFeedback'),
+                                  },
+                                ]}
+                                value={step.verifiedCheck.checkCode}
+                                onChange={(checkCode: string) =>
+                                  updateStep(step.key, {
+                                    verifiedCheck: {
+                                      ...step.verifiedCheck,
+                                      checkCode,
+                                      outcome: undefined,
+                                    },
+                                    verifiedCheckConfirmed: false,
+                                  })
+                                }
+                              />
+                            </Field>
+                            <Field label={t('maintenance.verifiedOutcome')}>
+                              <Select
+                                disabled={locked}
+                                options={[
+                                  { value: 'NORMAL', label: t('maintenance.checkNormal') },
+                                  { value: 'FAULT', label: t('maintenance.checkFault') },
+                                ]}
+                                value={step.verifiedCheck.outcome}
+                                onChange={(outcome: string) =>
+                                  updateStep(step.key, {
+                                    verifiedCheck: { ...step.verifiedCheck, outcome },
+                                    verifiedCheckConfirmed: true,
+                                  })
+                                }
+                              />
+                            </Field>
+                          </>
+                        ) : null}
+                      </>
+                    ) : null}
                   </div>
                 </div>
                 {step.resultCode === 'NEW_FAULT' && stepPanel ? (

@@ -515,8 +515,8 @@ describe('collectDefinitionCoverageIssues', () => {
     // maintenance_report_attachment 原件列、索引与外键，以及第 50 条
     // （1775502800000）新增的三张业务源表稳定身份列与唯一索引：它们不在本期交付清单内。
     expect(collectDefinitionCoverageStatistics()).toEqual([
-      // 第 57 条（1775503600000）新增工单总结首提封存列，属于窗口外增量。
-      { kind: 'column', expected: 325, covered: 325, missing: 0, inherited: 87 },
+      // 第 57 条工单总结封存列与第 58 条实测检查列均属于窗口外增量。
+      { kind: 'column', expected: 325, covered: 325, missing: 0, inherited: 88 },
       { kind: 'check', expected: 125, covered: 125, missing: 0, inherited: 89 },
       // 第 53 条（1775503200000）新增写传冻结表的范围索引与两条外键；
       // 第 55 条（1775503400000）新增写入/同步范围锁载体表的范围唯一索引与两条外键
@@ -528,6 +528,18 @@ describe('collectDefinitionCoverageIssues', () => {
 });
 
 describe('升级前结构要求', () => {
+  it('第 58 条执行前不要求实测字段，执行后要求可空 JSON 列', () => {
+    const hasVerifiedCheck = (timestamps: number[]) =>
+      collectPrefixStructureRequirements(new Set(timestamps)).some(
+        (item) =>
+          item.kind === 'column' &&
+          item.table === 'repair_request_diagnostic_step' &&
+          item.name === 'verified_check',
+      );
+    expect(hasVerifiedCheck([1775502600000, 1775503600000])).toBe(false);
+    expect(hasVerifiedCheck([1775502600000, 1775503600000, 1775503700000])).toBe(true);
+  });
+
   it('首提封存列仅由第 57 条迁移引入，既有前缀不要求该列', () => {
     const hasRetiredSummaryKeys = (timestamps: number[]) =>
       collectPrefixStructureRequirements(new Set(timestamps)).some(
