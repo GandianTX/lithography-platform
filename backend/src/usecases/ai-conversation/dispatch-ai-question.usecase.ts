@@ -96,9 +96,9 @@ export class DispatchAiQuestionUsecase {
     const engineer =
       input.session.activeRole === IdentityTypeEnum.ENGINEER &&
       input.session.roles.includes(IdentityTypeEnum.ENGINEER);
-    const animationContext = enabledEngineerAnimationContext(
+    const enabledContext = enabledEngineerAnimationContext(
       engineer,
-      process.env.AI_CONVERSATION_ANIMATION_PILOT_ENABLED,
+      this.dispatchOptions.animationPilotEnabled ? 'true' : undefined,
     );
     const fault =
       engineer && conversation.requestId !== null
@@ -107,6 +107,16 @@ export class DispatchAiQuestionUsecase {
             transactionContext,
           )
         : null;
+    const animationContext =
+      enabledContext && conversation.requestId !== null && this.maintenanceQuery
+        ? {
+            ...enabledContext,
+            observations: await this.maintenanceQuery.listVerifiedAnimationObservations(
+              conversation.requestId,
+              transactionContext,
+            ),
+          }
+        : enabledContext;
     const requestPayload = buildAiConversationRequest({
       ...(animationContext ? { animationContext } : {}),
       fault,

@@ -189,8 +189,17 @@ export class RepairRequestMaintenanceService {
           partName: step.partName,
           actionText: step.actionText,
           resultCode: step.resultCode,
+          ...(step.verifiedCheck === undefined ? {} : { verifiedCheck: step.verifiedCheck }),
         });
       } else {
+        const prior = existingSteps.find((row) => String(row.id) === step.id);
+        // 老客户端省略字段时，原步骤的技术事实未改才保留已经录入的检查。
+        const invalidatesOmittedCheck =
+          prior?.verifiedCheck != null &&
+          (prior.partName !== step.partName ||
+            prior.actionText !== step.actionText ||
+            prior.errorCode !== step.errorCode ||
+            prior.resultCode !== step.resultCode);
         const affected = await stepRepository.update(
           { id: step.id, requestId: data.requestId },
           {
@@ -199,6 +208,11 @@ export class RepairRequestMaintenanceService {
             partName: step.partName,
             actionText: step.actionText,
             resultCode: step.resultCode,
+            ...(step.verifiedCheck !== undefined
+              ? { verifiedCheck: step.verifiedCheck }
+              : invalidatesOmittedCheck
+                ? { verifiedCheck: null }
+                : {}),
           },
         );
         if ((affected.affected ?? 0) !== 1) {

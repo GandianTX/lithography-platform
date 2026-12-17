@@ -37,6 +37,26 @@ describe('repair-request-maintenance.policy', () => {
     expect(isMaintenanceRecordEmpty(result)).toBe(false);
   });
 
+  it('only accepts explicitly supplied and complete checks; old and cleared values stay distinct', () => {
+    const input = baseInput();
+    const step = input.steps[0];
+    const verifiedCheck = { partId: 'wafer_stage', checkCode: 'TRAVEL', outcome: 'NORMAL' };
+    expect(normalizeMaintenanceRecord(input).steps[0]).not.toHaveProperty('verifiedCheck');
+    input.steps = [{ ...step, verifiedCheck }];
+    expect(normalizeMaintenanceRecord(input).steps[0]?.verifiedCheck).toEqual(verifiedCheck);
+    input.steps = [{ ...step, verifiedCheck: null }];
+    expect(normalizeMaintenanceRecord(input).steps[0]?.verifiedCheck).toBeNull();
+    for (const invalid of [
+      { ...verifiedCheck, partId: 'unknown' },
+      { ...verifiedCheck, checkCode: 'REPAIR' },
+      { ...verifiedCheck, outcome: 'RESOLVED' },
+      { partId: 'wafer_stage' },
+    ]) {
+      input.steps = [{ ...step, verifiedCheck: invalid }];
+      expect(() => normalizeMaintenanceRecord(input)).toThrow(DomainError);
+    }
+  });
+
   it('空记录判定为 empty', () => {
     expect(
       isMaintenanceRecordEmpty({

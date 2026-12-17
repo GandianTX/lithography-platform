@@ -1,5 +1,9 @@
 // src/modules/lithography/queries/repair-request-maintenance.query.service.ts
 
+import {
+  collectVerifiedAnimationObservations,
+  parseVerifiedDiagnosticCheck,
+} from '@core/ai/ai-conversation-animation.policy';
 import type { PersistenceTransactionContext } from '@app-types/common/transaction.types';
 import {
   StoredFileBindingStatus,
@@ -9,7 +13,7 @@ import {
 import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { getTypeOrmEntityManager } from '@src/infrastructure/database/transaction/typeorm-persistence-transaction-context';
-import { Repository } from 'typeorm';
+import { IsNull, Not, Repository } from 'typeorm';
 import { IntakeAnalysisAttemptEntity } from '../entities/intake-analysis-attempt.entity';
 import { RepairRequestDiagnosticStepEntity } from '../entities/repair-request-diagnostic-step.entity';
 import { RepairRequestFaultPanelEntity } from '../entities/repair-request-fault-panel.entity';
@@ -91,7 +95,30 @@ export class RepairRequestMaintenanceQueryService {
       partName: row.partName,
       actionText: row.actionText,
       resultCode: row.resultCode,
+      verifiedCheck: parseVerifiedDiagnosticCheck(row.verifiedCheck),
     }));
+  }
+
+  /** The caller rechecks the engineer, conversation and linked request in this transaction. */
+  async listVerifiedAnimationObservations(
+    requestId: number,
+    transactionContext: PersistenceTransactionContext,
+  ) {
+    const repository = getTypeOrmEntityManager(transactionContext).getRepository(
+      RepairRequestDiagnosticStepEntity,
+    );
+    const rows = await repository.find({
+      where: { requestId, verifiedCheck: Not(IsNull()) },
+      select: { id: true, verifiedCheck: true, updatedAt: true },
+      order: { stepNo: 'DESC', id: 'DESC' },
+    });
+    return collectVerifiedAnimationObservations(
+      rows.map((row) => ({
+        id: String(row.id),
+        revision: row.updatedAt.getTime(),
+        check: row.verifiedCheck,
+      })),
+    );
   }
 
   /** Minimal source for an already-authorized engineer conversation. Do not load private free text. */

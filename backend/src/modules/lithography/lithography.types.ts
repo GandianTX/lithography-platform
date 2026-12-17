@@ -1,3 +1,4 @@
+import type { VerifiedDiagnosticCheck } from '@core/ai/ai-conversation-animation.policy';
 import type {
   EngineerResolutionStatus,
   RepairRequestAcceptanceViewStatus,
@@ -1179,6 +1180,7 @@ export type RepairMaintenanceAttachmentView = {
 
 /** 排查步骤读视图 */
 export type RepairMaintenanceStepView = {
+  verifiedCheck?: VerifiedDiagnosticCheck | null;
   id: string;
   stepNo: number;
   errorCode: string | null;
@@ -1315,6 +1317,7 @@ export type RepairMaintenanceSaveData = {
     partName: string | null;
     actionText: string;
     resultCode: string;
+    verifiedCheck?: VerifiedDiagnosticCheck | null;
   }>;
   panels: ReadonlyArray<{
     id: string | null;

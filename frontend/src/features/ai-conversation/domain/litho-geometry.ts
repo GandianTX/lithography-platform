@@ -8,6 +8,7 @@
 // 纯函数：无 React、无 Canvas API，便于单测与 SSR。
 
 import type { MessageKey } from '@/shared/i18n';
+import { LITHO_PART_IDS, LITHO_PART_LABELS, type LithoPartId } from '@/shared/litho-parts';
 
 import type { AiPartDisplay } from '../infrastructure/ai-conversation.types';
 
@@ -43,10 +44,8 @@ export type AiStageSection = 'UPPER' | 'LOWER';
  *
  * 数值沿用 V44 原型参考图的比例关系，几何定义权在本文件（前端）。
  */
-export const AI_PART_GEOMETRIES = [
-  {
-    partId: 'controller',
-    labelKey: 'ai.part.controller',
+const GEOMETRY_BY_PART = {
+  controller: {
     x: -4.2,
     y: 0.15,
     z: -1.55,
@@ -54,9 +53,7 @@ export const AI_PART_GEOMETRIES = [
     height: 3.75,
     depth: 1.55,
   },
-  {
-    partId: 'reticle_cassette',
-    labelKey: 'ai.part.reticle_cassette',
+  reticle_cassette: {
     x: -2.55,
     y: 0.15,
     z: -1.65,
@@ -64,9 +61,7 @@ export const AI_PART_GEOMETRIES = [
     height: 1.42,
     depth: 1.35,
   },
-  {
-    partId: 'reticle_arm',
-    labelKey: 'ai.part.reticle_arm',
+  reticle_arm: {
     x: -0.9,
     y: 1.28,
     z: -1.55,
@@ -74,9 +69,7 @@ export const AI_PART_GEOMETRIES = [
     height: 0.42,
     depth: 0.63,
   },
-  {
-    partId: 'reticle_table',
-    labelKey: 'ai.part.reticle_table',
+  reticle_table: {
     x: 1.1,
     y: 1.52,
     z: -1.52,
@@ -84,9 +77,7 @@ export const AI_PART_GEOMETRIES = [
     height: 0.33,
     depth: 1.5,
   },
-  {
-    partId: 'reticle_vacuum',
-    labelKey: 'ai.part.reticle_vacuum',
+  reticle_vacuum: {
     x: 1.1,
     y: 0.56,
     z: -1.52,
@@ -94,9 +85,7 @@ export const AI_PART_GEOMETRIES = [
     height: 0.96,
     depth: 1.09,
   },
-  {
-    partId: 'positioning_laser',
-    labelKey: 'ai.part.positioning_laser',
+  positioning_laser: {
     x: 3.4,
     y: 1.46,
     z: -1.56,
@@ -104,9 +93,7 @@ export const AI_PART_GEOMETRIES = [
     height: 0.76,
     depth: 0.72,
   },
-  {
-    partId: 'wafer_cassette',
-    labelKey: 'ai.part.wafer_cassette',
+  wafer_cassette: {
     x: -3.1,
     y: 0.15,
     z: 1.68,
@@ -114,9 +101,7 @@ export const AI_PART_GEOMETRIES = [
     height: 1.28,
     depth: 1.3,
   },
-  {
-    partId: 'wafer_arm',
-    labelKey: 'ai.part.wafer_arm',
+  wafer_arm: {
     x: -0.71,
     y: 1.03,
     z: 1.72,
@@ -124,9 +109,7 @@ export const AI_PART_GEOMETRIES = [
     height: 0.37,
     depth: 0.62,
   },
-  {
-    partId: 'alignment_table',
-    labelKey: 'ai.part.alignment_table',
+  alignment_table: {
     x: -1.14,
     y: 0.15,
     z: 0.3,
@@ -134,9 +117,7 @@ export const AI_PART_GEOMETRIES = [
     height: 0.76,
     depth: 1.32,
   },
-  {
-    partId: 'wafer_stage',
-    labelKey: 'ai.part.wafer_stage',
+  wafer_stage: {
     x: 1.71,
     y: 0.15,
     z: 1.28,
@@ -144,9 +125,7 @@ export const AI_PART_GEOMETRIES = [
     height: 0.9,
     depth: 2.25,
   },
-  {
-    partId: 'projection_lens',
-    labelKey: 'ai.part.projection_lens',
+  projection_lens: {
     x: 2.15,
     y: 2.08,
     z: 1.15,
@@ -154,7 +133,13 @@ export const AI_PART_GEOMETRIES = [
     height: 1.42,
     depth: 1.39,
   },
-] as const satisfies readonly AiPartGeometry[];
+} as const satisfies Record<LithoPartId, Omit<AiPartGeometry, 'partId' | 'labelKey'>>;
+
+export const AI_PART_GEOMETRIES = LITHO_PART_IDS.map((partId) => ({
+  partId,
+  labelKey: LITHO_PART_LABELS[partId],
+  ...GEOMETRY_BY_PART[partId],
+}));
 
 /** 10 个维修阶段与默认参考部件（协议「部件默认参考阶段」） */
 export const AI_STAGE_DEFINITIONS: readonly AiStageDefinition[] = [
@@ -221,8 +206,8 @@ export const AI_STAGE_DEFINITIONS: readonly AiStageDefinition[] = [
 ];
 
 /** 协议白名单部件 ID（与后端解析白名单一致） */
-export type AiPartId = (typeof AI_PART_GEOMETRIES)[number]['partId'];
-export const AI_PART_IDS: readonly AiPartId[] = AI_PART_GEOMETRIES.map((part) => part.partId);
+export type AiPartId = LithoPartId;
+export const AI_PART_IDS: readonly AiPartId[] = LITHO_PART_IDS;
 export const isAiPartId = (id: unknown): id is AiPartId =>
   AI_PART_IDS.some((partId) => partId === id);
 

@@ -593,6 +593,7 @@ const ragDiagnosisConfig: ConfigFactory = () => {
  */
 const aiConversationConfig: ConfigFactory = () => ({
   aiConversation: {
+    animationPilotEnabled: process.env.AI_CONVERSATION_ANIMATION_PILOT_ENABLED === 'true',
     model: getOptionalEnv('AI_CONVERSATION_MODEL') ?? 'qwen-plus',
     provider: getOptionalEnv('AI_CONVERSATION_PROVIDER') ?? null,
     visualizationTtlSeconds: getIntEnvWithDefault(

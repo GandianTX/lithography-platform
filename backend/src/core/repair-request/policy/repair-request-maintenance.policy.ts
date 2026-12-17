@@ -4,6 +4,10 @@
 // 只负责「输入是否合法、字段如何落库」，不做权限、状态机与事务裁决；
 // 权限（接单人/可信组织/是否结束）与版本条件由保存用例裁决。
 
+import {
+  parseVerifiedDiagnosticCheck,
+  type VerifiedDiagnosticCheck,
+} from '../../ai/ai-conversation-animation.policy';
 import { DomainError, REPAIR_REQUEST_ERROR } from '@core/common/errors/domain-error';
 
 /** 排查结果：已解决 / 未解决 / 出现新故障 */
@@ -48,6 +52,7 @@ export type NormalizedDiagnosticStep = {
   partName: string | null;
   actionText: string;
   resultCode: DiagnosticStepResultCode;
+  verifiedCheck?: VerifiedDiagnosticCheck | null;
 };
 
 export type NormalizedFaultPanel = {
@@ -92,6 +97,7 @@ export type MaintenanceRecordRawInput = {
     partName?: string | null;
     actionText: string;
     resultCode: string;
+    verifiedCheck?: unknown;
   }>;
   panels: ReadonlyArray<{
     id?: string | null;
@@ -186,7 +192,19 @@ function normalizeSteps(steps: MaintenanceRecordRawInput['steps']): NormalizedDi
       throw new DomainError(REPAIR_REQUEST_ERROR.INVALID_PARAMS, '排查结果不合法');
     }
 
+    const verifiedCheck =
+      step.verifiedCheck == null
+        ? step.verifiedCheck
+        : parseVerifiedDiagnosticCheck(step.verifiedCheck);
+    if (step.verifiedCheck != null && verifiedCheck === null) {
+      throw new DomainError(
+        REPAIR_REQUEST_ERROR.INVALID_PARAMS,
+        '实测检查需填写有效的部件、检查项和结果',
+      );
+    }
+
     return {
+      ...(verifiedCheck === undefined ? {} : { verifiedCheck }),
       id,
       stepNo,
       errorCode: normalizeOptionalText(

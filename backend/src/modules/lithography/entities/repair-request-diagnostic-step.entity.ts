@@ -1,3 +1,4 @@
+import type { VerifiedDiagnosticCheck } from '@core/ai/ai-conversation-animation.policy';
 import {
   Check,
   Column,
@@ -66,6 +67,14 @@ export class RepairRequestDiagnosticStepEntity {
     comment: 'RESOLVED/UNRESOLVED/NEW_FAULT',
   })
   resultCode!: string;
+
+  @Column({
+    name: 'verified_check',
+    type: 'json',
+    nullable: true,
+    comment: '工程师明确录入的部件实测结果',
+  })
+  verifiedCheck!: VerifiedDiagnosticCheck | null;
 
   @CreateDateColumn({
     name: 'created_at',

@@ -6,7 +6,8 @@ import {
 import { isAiVisualizationPartId, type AiVisualizationPartId } from './ai-visualization-parts';
 
 export type AnimationPartId = AiVisualizationPartId;
-export type AnimationCheckCode = 'HOME_RETURN' | 'TRAVEL' | 'POSITION_FEEDBACK';
+const checkCodes = ['HOME_RETURN', 'TRAVEL', 'POSITION_FEEDBACK'] as const;
+export type AnimationCheckCode = (typeof checkCodes)[number];
 export type AnimationOutcome = 'NORMAL' | 'FAULT' | 'UNKNOWN';
 export type AnimationKind = 'PART_LOOKUP' | 'RULE_OUT' | 'FAULT_LOCATE';
 
@@ -17,6 +18,46 @@ export type AnimationObservation = Readonly<{
   outcome: AnimationOutcome;
   text: string;
 }>;
+
+export type VerifiedDiagnosticCheck = Readonly<{
+  partId: AnimationPartId;
+  checkCode: AnimationCheckCode;
+  outcome: 'NORMAL' | 'FAULT';
+}>;
+
+const MAX_ANIMATION_OBSERVATIONS = 6;
+
+const checkLabels: Record<AnimationCheckCode, string> = {
+  HOME_RETURN: '回零',
+  TRAVEL: '行程',
+  POSITION_FEEDBACK: '位置反馈',
+};
+
+/** A disagreement is not verified, even if one row happens to be newer or sorted first. */
+export function collectVerifiedAnimationObservations(
+  rows: readonly { id: string; revision: number; check: unknown }[],
+): readonly AnimationObservation[] {
+  const byCheck = new Map<string, AnimationObservation | null>();
+  for (const row of rows) {
+    const check = parseVerifiedDiagnosticCheck(row.check);
+    if (!check || !/^\d{1,20}$/.test(row.id) || !Number.isSafeInteger(row.revision)) continue;
+    const key = `${check.partId}:${check.checkCode}`;
+    const prior = byCheck.get(key);
+    if (prior === null) continue;
+    if (prior !== undefined) {
+      if (prior.outcome !== check.outcome) byCheck.set(key, null);
+      continue;
+    }
+    byCheck.set(key, {
+      id: `repair-check-${row.id}-${row.revision}`,
+      ...check,
+      text: `${checkLabels[check.checkCode]}实测${check.outcome === 'NORMAL' ? '正常' : '故障'}`,
+    });
+  }
+  return [...byCheck.values()]
+    .filter((observation): observation is AnimationObservation => observation !== null)
+    .slice(0, MAX_ANIMATION_OBSERVATIONS);
+}
 
 export type AnimationContext = Readonly<{
   catalogVersion: 'LITHO_PARTS_V1';
@@ -46,13 +87,24 @@ export type AiConversationAnimation = Readonly<{
   }>[];
 }>;
 
-const checkCodes = ['HOME_RETURN', 'TRAVEL', 'POSITION_FEEDBACK'] as const;
 const checkSet = new Set<unknown>(checkCodes);
 const outcomes = new Set<unknown>(['NORMAL', 'FAULT', 'UNKNOWN']);
 const record = (input: unknown): Record<string, unknown> | null =>
   input !== null && typeof input === 'object' && !Array.isArray(input)
     ? (input as Record<string, unknown>)
     : null;
+
+export function parseVerifiedDiagnosticCheck(value: unknown): VerifiedDiagnosticCheck | null {
+  const item = record(value);
+  if (!item || Object.keys(item).length !== 3) return null;
+  const { partId, outcome } = item;
+  const checkCode = checkCodes.find((code) => code === item.checkCode);
+  return isAiVisualizationPartId(partId) &&
+    checkCode &&
+    (outcome === 'NORMAL' || outcome === 'FAULT')
+    ? { partId, checkCode, outcome }
+    : null;
+}
 
 export function isAnimationContext(input: unknown): input is AnimationContext {
   const context = record(input);
@@ -61,7 +113,7 @@ export function isAnimationContext(input: unknown): input is AnimationContext {
     context.catalogVersion !== 'LITHO_PARTS_V1' ||
     Object.keys(context).length !== 2 ||
     !Array.isArray(context.observations) ||
-    context.observations.length > 6
+    context.observations.length > MAX_ANIMATION_OBSERVATIONS
   )
     return false;
   const seen = new Set<string>();
@@ -188,7 +240,6 @@ export function localSyntheticAnimationContext(input: {
   const partId =
     demo[1] === '工作台' ? 'wafer_stage' : demo[1] === '掩模板手臂' ? 'reticle_arm' : demo[1];
   if (!isAiVisualizationPartId(partId)) return input.context;
-  const descriptions = { HOME_RETURN: '回零', TRAVEL: '行程', POSITION_FEEDBACK: '位置反馈' };
   return {
     catalogVersion: 'LITHO_PARTS_V1',
     observations: checkCodes.map((checkCode) => ({
@@ -196,7 +247,7 @@ export function localSyntheticAnimationContext(input: {
       partId,
       checkCode,
       outcome: demo[2] === '故障' && checkCode === 'POSITION_FEEDBACK' ? 'FAULT' : 'NORMAL',
-      text: `演示合成证据：${demo[1]}${descriptions[checkCode]}`,
+      text: `演示合成证据：${demo[1]}${checkLabels[checkCode]}`,
     })),
   };
 }

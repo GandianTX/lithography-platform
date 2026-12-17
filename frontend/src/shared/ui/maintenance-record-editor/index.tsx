@@ -297,6 +297,7 @@ function AttachmentArea({
 export function MaintenanceRecordEditor({
   attachment,
   disabled = false,
+  diagnosticParts,
   engineerNameReadOnly = false,
   onChange,
   onBeforeDiscardBranch,
@@ -308,6 +309,7 @@ export function MaintenanceRecordEditor({
   onChange: (value: MaintenanceEditorValue) => void;
   readOnly?: boolean;
   disabled?: boolean;
+  diagnosticParts?: readonly { value: string; label: string }[];
   /** 工单场景：姓名由后端按接单账号写入，编辑器只读展示快照 */
   engineerNameReadOnly?: boolean;
   attachment?: MaintenanceEditorAttachmentProps;
@@ -593,6 +595,63 @@ export function MaintenanceRecordEditor({
                         value={step.resultCode === '' ? undefined : step.resultCode}
                       />
                     </Field>
+                    {diagnosticParts && (!locked || step.verifiedCheck) ? (
+                      <>
+                        <Field label={t('maintenance.verifiedPart')}>
+                          <Select
+                            allowClear
+                            disabled={locked}
+                            options={[...diagnosticParts]}
+                            value={step.verifiedCheck?.partId}
+                            onChange={(partId: string | undefined) =>
+                              updateStep(step.key, { verifiedCheck: partId ? { partId } : null })
+                            }
+                          />
+                        </Field>
+                        {step.verifiedCheck?.partId ? (
+                          <>
+                            <Field label={t('maintenance.verifiedCheck')}>
+                              <Select
+                                disabled={locked}
+                                options={[
+                                  { value: 'HOME_RETURN', label: t('maintenance.checkHomeReturn') },
+                                  { value: 'TRAVEL', label: t('maintenance.checkTravel') },
+                                  {
+                                    value: 'POSITION_FEEDBACK',
+                                    label: t('maintenance.checkPositionFeedback'),
+                                  },
+                                ]}
+                                value={step.verifiedCheck.checkCode}
+                                onChange={(checkCode: string) =>
+                                  updateStep(step.key, {
+                                    verifiedCheck: {
+                                      ...step.verifiedCheck,
+                                      checkCode,
+                                      outcome: undefined,
+                                    },
+                                  })
+                                }
+                              />
+                            </Field>
+                            <Field label={t('maintenance.verifiedOutcome')}>
+                              <Select
+                                disabled={locked}
+                                options={[
+                                  { value: 'NORMAL', label: t('maintenance.checkNormal') },
+                                  { value: 'FAULT', label: t('maintenance.checkFault') },
+                                ]}
+                                value={step.verifiedCheck.outcome}
+                                onChange={(outcome: string) =>
+                                  updateStep(step.key, {
+                                    verifiedCheck: { ...step.verifiedCheck, outcome },
+                                  })
+                                }
+                              />
+                            </Field>
+                          </>
+                        ) : null}
+                      </>
+                    ) : null}
                   </div>
                 </div>
                 {step.resultCode === 'NEW_FAULT' && stepPanel ? (

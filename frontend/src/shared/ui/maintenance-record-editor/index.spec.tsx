@@ -11,7 +11,11 @@ import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { MaintenanceRecordEditor } from './index';
-import { createMaintenanceEditorValue } from './model';
+import {
+  createMaintenanceEditorValue,
+  serializeMaintenanceEditorValue,
+  toMaintenanceStepPayloads,
+} from './model';
 
 function editorValue(engineerName = '李工') {
   return createMaintenanceEditorValue({
@@ -89,5 +93,53 @@ describe('MaintenanceRecordEditor 分步表单复用（任务 06）', () => {
 
     expect(screen.getByText('基本信息')).toBeTruthy();
     expect(screen.getByText('补充说明')).toBeTruthy();
+  });
+});
+
+it('tracks partially entered checks as draft changes without converting them into a stored result', () => {
+  const value = createMaintenanceEditorValue({
+    steps: [
+      {
+        id: '17',
+        stepNo: 1,
+        actionText: 'measure travel',
+        resultCode: 'RESOLVED',
+        verifiedCheck: null,
+      },
+    ],
+  });
+  const partial = {
+    ...value,
+    steps: value.steps.map((step) => ({ ...step, verifiedCheck: { partId: 'wafer_stage' } })),
+  };
+  expect(serializeMaintenanceEditorValue(partial)).not.toEqual(
+    serializeMaintenanceEditorValue(value),
+  );
+  expect(toMaintenanceStepPayloads(partial)[0]).not.toHaveProperty('verifiedCheck');
+  expect(toMaintenanceStepPayloads(value)[0]?.verifiedCheck).toBeNull();
+});
+
+it('sends only the three evidence fields after a GraphQL readback', () => {
+  const checkWithTypename = {
+    partId: 'wafer_stage',
+    checkCode: 'TRAVEL',
+    outcome: 'NORMAL',
+    __typename: 'RepairVerifiedCheckDTO',
+  };
+  const value = createMaintenanceEditorValue({
+    steps: [
+      {
+        id: '17',
+        stepNo: 1,
+        actionText: 'measure travel',
+        resultCode: 'RESOLVED',
+        verifiedCheck: checkWithTypename,
+      },
+    ],
+  });
+  expect(toMaintenanceStepPayloads(value)[0]?.verifiedCheck).toEqual({
+    partId: 'wafer_stage',
+    checkCode: 'TRAVEL',
+    outcome: 'NORMAL',
   });
 });

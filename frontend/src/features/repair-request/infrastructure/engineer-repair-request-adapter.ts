@@ -161,7 +161,7 @@ const ENGINEER_REPAIR_REQUEST_DETAIL_FIELDS = `
       versionNo
       attachment { fileId originalFilename mimeType byteSize checksumSha256 }
     }
-    maintenanceSteps { id stepNo errorCode partName actionText resultCode }
+    maintenanceSteps { id stepNo errorCode partName actionText resultCode verifiedCheck { partId checkCode outcome } }
     maintenanceFaultPanels {
       id
       panelType
@@ -599,6 +599,17 @@ function mapMaintenanceStepDTO(dto: RepairMaintenanceStepDTO): EngineerRepairMai
     partName: dto.partName ?? null,
     actionText: dto.actionText,
     resultCode: dto.resultCode,
+    ...(dto.verifiedCheck === undefined
+      ? {}
+      : {
+          verifiedCheck: dto.verifiedCheck
+            ? {
+                partId: dto.verifiedCheck.partId,
+                checkCode: dto.verifiedCheck.checkCode,
+                outcome: dto.verifiedCheck.outcome,
+              }
+            : null,
+        }),
   };
 }
 

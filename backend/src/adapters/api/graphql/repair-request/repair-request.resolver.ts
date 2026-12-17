@@ -314,6 +314,7 @@ export class RepairRequestResolver {
         partName: step.partName ?? null,
         actionText: step.actionText,
         resultCode: step.resultCode,
+        verifiedCheck: step.verifiedCheck,
       })),
       panels: input.panels.map((panel) => ({
         id: panel.id ?? null,
