@@ -80,3 +80,30 @@ describe('AI diagnostic animation ingress', () => {
     expect(parseDiagnosticAnimation(null)).toBeNull();
   });
 });
+
+describe('autonomous v2 renderer contract', () => {
+  const animation = {
+    version: 2,
+    kind: 'RULE_OUT',
+    partId: 'wafer_stage',
+    stage: null,
+    isFault: false,
+    steps: [{ checkCode: 'HOME_RETURN', outcome: 'NORMAL', label: '回零暂可排除' }],
+  };
+  it('accepts v2 without evidence, never applies that exception to v1', () => {
+    expect(parseDiagnosticAnimation(animation)).toEqual(animation);
+    expect(parseDiagnosticAnimation({ ...animation, version: 1 })).toBeNull();
+  });
+  it('rejects an unsupported component, duplicate check and invented evidence field', () => {
+    expect(parseDiagnosticAnimation({ ...animation, partId: 'controller' })).toBeNull();
+    expect(
+      parseDiagnosticAnimation({ ...animation, steps: [...animation.steps, ...animation.steps] }),
+    ).toBeNull();
+    expect(
+      parseDiagnosticAnimation({
+        ...animation,
+        steps: [{ ...animation.steps[0], evidenceId: 'old' }],
+      }),
+    ).toBeNull();
+  });
+});

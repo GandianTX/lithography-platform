@@ -32,7 +32,9 @@ export interface AiConversationActiveExecution {
  * 用于「执行已失败但业务侧状态还没收敛」的判定：活动执行读不到时，
  * 仍要能区分「从没有执行」与「执行失败/取消」。
  */
-export type AiConversationLatestExecution = AiConversationActiveExecution;
+export type AiConversationLatestExecution = AiConversationActiveExecution & {
+  readonly inputPayload?: import('@src/modules/ai-workflow-context/ai-workflow-context.types').AiWorkflowJsonPayload;
+};
 
 /**
  * 已进入终态的执行摘要（只读，用于业务侧状态收敛）。
@@ -49,7 +51,29 @@ export interface AiConversationTerminatedExecution {
   readonly updatedAt: Date;
 }
 
+export interface AiConversationAnswerCheckpointKey {
+  readonly workflowId: string;
+  readonly jobId: string | null;
+  readonly conversationId: number;
+  readonly questionUuid: string;
+  readonly answerMessageId: number;
+  readonly contentVersion: number;
+}
+
 export interface AiConversationExecutionLookupPort {
+  saveAutonomousAnswerCheckpoint?(
+    key: AiConversationAnswerCheckpointKey,
+    animation:
+      import('@core/ai/ai-conversation-animation.policy').AutonomousAiConversationAnimation | null,
+    transactionContext: PersistenceTransactionContext,
+  ): Promise<boolean>;
+  readAutonomousAnswerCheckpoint?(key: AiConversationAnswerCheckpointKey): Promise<unknown>;
+
+  listAutonomousResults?(
+    conversationId: number,
+    questionUuids: readonly string[],
+  ): Promise<readonly { questionUuid: string; answerMessageId: number; animation: unknown }[]>;
+
   /**
    * 该业务目标当前的活动执行。
    *

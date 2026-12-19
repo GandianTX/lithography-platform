@@ -138,12 +138,13 @@ export type RagDiagnosisContext = Readonly<{
  * - question 由客户端去首尾空白后校验，不做截断。
  */
 import type {
-  AnimationContext,
+  ProtocolAnimationContext,
   AiConversationAnimation,
 } from '@src/core/ai/ai-conversation-animation.policy';
 
 export type RagDiagnosisInput = Readonly<{
-  animationContext?: AnimationContext;
+  schemaVersion?: 1 | 2;
+  animationContext?: ProtocolAnimationContext;
   requestId: string;
   question: string;
   history: readonly RagDiagnosisHistoryItem[];

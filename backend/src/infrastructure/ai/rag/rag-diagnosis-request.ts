@@ -29,12 +29,13 @@ export type RagDiagnosisWireFault = Readonly<Record<RagDiagnosisFaultKey, string
 
 import {
   isAnimationContext,
-  type AnimationContext,
+  isAutonomousAnimationContext,
+  type ProtocolAnimationContext,
 } from '@src/core/ai/ai-conversation-animation.policy';
 
 export type RagDiagnosisRequestEnvelope = Readonly<{
-  animationContext?: AnimationContext;
-  schemaVersion: typeof RAG_DIAGNOSIS_SCHEMA_VERSION;
+  animationContext?: ProtocolAnimationContext;
+  schemaVersion: 1 | 2;
   requestId: string;
   sceneId: typeof RAG_DIAGNOSIS_SCENE_ID;
   question: string;
@@ -69,6 +70,7 @@ const ROOT_INPUT_KEYS: ReadonlySet<string> = new Set([
   'history',
   'context',
   'animationContext',
+  'schemaVersion',
 ]);
 const CONTEXT_KEYS: ReadonlySet<string> = new Set(['mode', 'equipmentModelCode', 'stage', 'fault']);
 const HISTORY_ITEM_KEYS: ReadonlySet<string> = new Set(['role', 'text']);
@@ -214,11 +216,18 @@ export function buildRagDiagnosisRequest(input: RagDiagnosisInput): RagDiagnosis
     return INVALID_INPUT;
   }
 
-  if (input.animationContext !== undefined && !isAnimationContext(input.animationContext))
+  const schemaVersion = input.schemaVersion ?? RAG_DIAGNOSIS_SCHEMA_VERSION;
+  if (schemaVersion !== 1 && schemaVersion !== 2) return INVALID_INPUT;
+  if (
+    input.animationContext !== undefined &&
+    !(schemaVersion === 2
+      ? isAutonomousAnimationContext(input.animationContext)
+      : isAnimationContext(input.animationContext))
+  )
     return INVALID_INPUT;
 
   const envelope: RagDiagnosisRequestEnvelope = {
-    schemaVersion: RAG_DIAGNOSIS_SCHEMA_VERSION,
+    schemaVersion,
     requestId,
     sceneId: RAG_DIAGNOSIS_SCENE_ID,
     question,

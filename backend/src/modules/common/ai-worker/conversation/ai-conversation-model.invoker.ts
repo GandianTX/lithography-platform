@@ -37,6 +37,8 @@ export class RemoteAiConversationModelInvoker implements AiConversationModelInvo
       generateResult.outputText,
       input.request.requestId,
       input.request.animationContext,
+      input.request.schemaVersion,
+      input.request.context.stage,
     );
 
     return {

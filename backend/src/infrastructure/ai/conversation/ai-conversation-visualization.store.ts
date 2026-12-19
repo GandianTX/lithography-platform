@@ -12,6 +12,7 @@ import type Redis from 'ioredis';
 
 import {
   parseAiAnimation,
+  parseAutonomousAnimation,
   type AiConversationAnimation,
 } from '@src/core/ai/ai-conversation-animation.policy';
 import type { AiConversationVisualization } from '@src/core/ai/ai-conversation-reply.policy';
@@ -132,7 +133,8 @@ export class RedisAiConversationVisualizationStore implements AiConversationVisu
   ): Promise<AiConversationAnimation | null> {
     try {
       const raw = await this.redis.get(this.buildKey(key) + ':animation:' + key.answerMessageId);
-      return raw ? parseAiAnimation(JSON.parse(raw) as unknown, undefined, true) : null;
+      const value: unknown = raw ? JSON.parse(raw) : null;
+      return parseAutonomousAnimation(value) ?? parseAiAnimation(value, undefined, true);
     } catch {
       this.logger.warn(key, 'AI 对话动画临时读取失败，正文照常');
       return null;

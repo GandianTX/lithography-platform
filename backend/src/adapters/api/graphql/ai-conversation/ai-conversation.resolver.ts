@@ -247,6 +247,7 @@ export class AiConversationResolver {
       analysisStatus: turn.analysisStatus,
       failureReason: turn.failureReason,
       analysisContentVersion: turn.analysisContentVersion,
+      ...(turn.autonomousAnimation ? { autonomousAnimation: turn.autonomousAnimation } : {}),
       completedAt: turn.completedAt,
     };
   }

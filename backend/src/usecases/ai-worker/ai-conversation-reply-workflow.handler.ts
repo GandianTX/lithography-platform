@@ -10,6 +10,9 @@ import { IdentityTypeEnum } from '@app-types/models/account.types';
 import {
   animationSafeVisualization,
   parseAiAnimation,
+  isAnimationContext,
+  isAutonomousAnimationContext,
+  parseAutonomousAnimation,
   type AnimationContext,
 } from '@core/ai/ai-conversation-animation.policy';
 import { canWriteEngineerConversation } from '@core/ai/engineer-conversation-access.policy';
@@ -83,7 +86,7 @@ interface AiConversationReplyPayload {
  * 2. **正文与有效回答同次保存**：回答消息插入与分析完成在同一事务内；
  * 3. **迟到结果不覆盖新回答**：分析完成使用条件更新（仅 PENDING 且无回答），
  *    竞争失败时整体回滚并丢弃本次模型结果；
- * 4. **图形只走短时通道**：Redis 保存失败只降级，不影响正文与状态；
+ * 4. **v2 判断与回答同次保存**：静态图与即时播放缓存仍是短时通道；
  * 5. **失败可诊断**：解析或模型失败写入 `failure_reason` 后按不可重试失败结束工作流，
  *    由用户显式重试（重试沿用同一问题 UUID）。
  */
@@ -142,7 +145,8 @@ export class AiConversationReplyWorkflowHandler implements AiWorkflowHandler {
     });
 
     const admittedContext = payload.request.animationContext;
-    const hasRecordedEvidence = (admittedContext?.observations.length ?? 0) > 0;
+    const hasRecordedEvidence =
+      isAnimationContext(admittedContext) && admittedContext.observations.length > 0;
     const request =
       hasRecordedEvidence && admittedContext
         ? await this.transactionRunner.run(async (tx) => ({
@@ -251,27 +255,55 @@ export class AiConversationReplyWorkflowHandler implements AiWorkflowHandler {
         }
 
         const animation =
-          hasRecordedEvidence &&
-          request.animationContext &&
-          invocation.animation &&
-          invocation.animation.kind !== 'PART_LOOKUP'
-            ? parseAiAnimation(
-                invocation.animation,
-                await this.currentAnimationContext(
-                  request.animationContext,
-                  input.context,
-                  conversation,
-                  transactionContext,
-                ),
+          payload.request.schemaVersion === 2
+            ? isAutonomousAnimationContext(request.animationContext)
+              ? parseAutonomousAnimation(
+                  invocation.animation,
+                  request.context.stage,
+                  invocation.visualization?.stage,
+                )
+              : null
+            : hasRecordedEvidence &&
+                isAnimationContext(request.animationContext) &&
+                invocation.animation &&
+                invocation.animation.kind !== 'PART_LOOKUP'
+              ? parseAiAnimation(
+                  invocation.animation,
+                  await this.currentAnimationContext(
+                    request.animationContext,
+                    input.context,
+                    conversation,
+                    transactionContext,
+                  ),
+                )
+              : invocation.animation;
+        const visualization =
+          hasRecordedEvidence || payload.request.schemaVersion === 2
+            ? animationSafeVisualization(
+                invocation.visualization,
+                payload.request.schemaVersion === 2
+                  ? { catalogVersion: 'LITHO_PARTS_V1' }
+                  : request.animationContext,
+                animation ?? null,
               )
-            : invocation.animation;
-        const visualization = hasRecordedEvidence
-          ? animationSafeVisualization(
-              invocation.visualization,
-              request.animationContext,
-              animation ?? null,
-            )
-          : invocation.visualization;
+            : invocation.visualization;
+        if (
+          payload.request.schemaVersion === 2 &&
+          !(await this.executionLookup.saveAutonomousAnswerCheckpoint?.(
+            {
+              workflowId: input.context.workflowId,
+              jobId: input.context.jobId,
+              conversationId: payload.conversationId,
+              questionUuid: payload.questionUuid,
+              answerMessageId: answer.id,
+              contentVersion: answerContentVersion,
+            },
+            animation?.version === 2 ? animation : null,
+            transactionContext,
+          ))
+        ) {
+          throw new ExecutionSupersededError();
+        }
         // Publish before the DB success commits. The answer identity makes a rollback's TTL key
         // unobservable, even if a later attempt reuses the same conversation content version.
         if (animation) {
@@ -333,11 +365,16 @@ export class AiConversationReplyWorkflowHandler implements AiWorkflowHandler {
               ...saved.visualization,
               // Derive this from the server-authored dispatch context, not model output or
               // the independent animation key. It must survive alongside any static WARNING.
-              legacyFocusAllowed: payload.request.animationContext == null && !invocation.animation,
+              legacyFocusAllowed:
+                payload.request.schemaVersion === 1 &&
+                payload.request.animationContext == null &&
+                !invocation.animation,
               ...(saved.animation?.kind === 'FAULT_LOCATE' && hasRecordedEvidence
                 ? { faultEvidenceAnimation: saved.animation }
                 : {}),
-              ...(saved.animation && saved.animation.kind !== 'PART_LOOKUP' && !hasRecordedEvidence
+              ...(saved.animation?.version === 1 &&
+              saved.animation.kind !== 'PART_LOOKUP' &&
+              !hasRecordedEvidence
                 ? { syntheticAnimationAllowed: true }
                 : {}),
             },
@@ -351,6 +388,12 @@ export class AiConversationReplyWorkflowHandler implements AiWorkflowHandler {
         messageSeq: saved.messageSeq,
         contentVersion: saved.contentVersion,
         textLength: invocation.text.length,
+        ...(payload.request.schemaVersion === 2
+          ? {
+              aiAnimationProtocol: 2,
+              aiAutonomousAnimation: saved.animation?.version === 2 ? saved.animation : null,
+            }
+          : {}),
         visualizationSaved,
         visualizationDegraded: invocation.visualizationDegraded,
         devFixture: invocation.devFixture,
@@ -535,17 +578,34 @@ export class AiConversationReplyWorkflowHandler implements AiWorkflowHandler {
     }
   }
 
-  private buildReusedResult(
+  private async buildReusedResult(
     context: AiWorkflowContextView,
     payload: AiConversationReplyPayload,
     answerMessageId: number,
     contentVersion: number,
-  ): AiWorkflowHandlerProcessResult {
+  ): Promise<AiWorkflowHandlerProcessResult> {
+    const autonomous =
+      payload.request.schemaVersion === 2
+        ? parseAutonomousAnimation(
+            await this.executionLookup.readAutonomousAnswerCheckpoint?.({
+              workflowId: context.workflowId,
+              jobId: context.jobId,
+              conversationId: payload.conversationId,
+              questionUuid: payload.questionUuid,
+              answerMessageId,
+              contentVersion,
+            }),
+            payload.request.context.stage,
+          )
+        : null;
     return {
       outputPayload: {
         conversationId: payload.conversationId,
         questionUuid: payload.questionUuid,
         answerMessageId,
+        ...(payload.request.schemaVersion === 2
+          ? { aiAnimationProtocol: 2, aiAutonomousAnimation: autonomous }
+          : {}),
         // 回放以已保存事实为准：回答所属版本可能高于本轮受理版本（F05）
         contentVersion,
         reused: true,
@@ -651,7 +711,7 @@ function isRequestEnvelope(value: unknown): value is AiConversationRequestEnvelo
   }
   const envelope = value as Record<string, unknown>;
   return (
-    envelope.schemaVersion === 1 &&
+    (envelope.schemaVersion === 1 || envelope.schemaVersion === 2) &&
     typeof envelope.requestId === 'string' &&
     typeof envelope.question === 'string' &&
     Array.isArray(envelope.history) &&

@@ -245,6 +245,15 @@ function EngineerAiWorkspace({ linkedRequest }: { linkedRequest: string | null }
               />
             </div>
             <div className="ai-scene-footer">
+              {workspace.animation?.event.version === 2 ? (
+                <span className="ai-scene-ai-judgment">
+                  {t(
+                    workspace.animation.event.kind === 'RULE_OUT'
+                      ? 'ai.scene.inferredNormal'
+                      : 'ai.scene.aiJudgment',
+                  )}
+                </span>
+              ) : null}
               <AiPartLegend
                 displays={displays}
                 fromModel={workspace.animation != null || workspace.visualization !== null}

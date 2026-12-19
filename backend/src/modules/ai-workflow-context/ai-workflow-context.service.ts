@@ -18,6 +18,7 @@ import {
   IsNull,
   LessThanOrEqual,
   MoreThan,
+  Not,
   QueryFailedError,
   Repository,
   type FindOptionsWhere,
@@ -268,6 +269,29 @@ export class AiWorkflowContextService {
       order: { createdAt: 'DESC', workflowId: 'DESC' },
     });
     return entity ? this.toView(entity) : null;
+  }
+
+  // v2's checkpoint commits with the answer, possibly before workflow settlement.
+  // The detail use case separately matches the current answer ID.
+  async listCommittedConversationOutputs(conversationId: number, questionUuids: readonly string[]) {
+    // Animation is optional enrichment; a stopped Worker must not hide committed messages.
+    if (
+      !questionUuids.length ||
+      this.capabilityStateReader.getState('ai.workflow').effectiveState !== 'enabled'
+    ) {
+      return [];
+    }
+    const rows = await this.resolveRepository().find({
+      select: { bizSubKey: true, outputPayloadJson: true },
+      where: {
+        workflowType: 'ai_conversation_reply',
+        bizType: 'ai_conversation',
+        bizKey: `conversation:${conversationId}`,
+        bizSubKey: In([...questionUuids]),
+        outputPayloadJson: Not(IsNull()),
+      },
+    });
+    return rows;
   }
 
   /**

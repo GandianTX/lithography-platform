@@ -269,7 +269,7 @@ export function LithoWorkflowCanvas({
     ) {
       return null;
     }
-    return `${t(focusGeometry.labelKey)} · ${t('ai.scene.faultLocked')}`;
+    return `${t(focusGeometry.labelKey)} · ${t(diagnosticAnimation?.version === 2 ? 'ai.scene.inferredFault' : 'ai.scene.faultLocked')}`;
   }, [diagnosticAnimation, focusGeometry, t]);
 
   /** 绘制一帧：底座 + 部件盒体（按深度排序）+ 故障定位覆盖层 */

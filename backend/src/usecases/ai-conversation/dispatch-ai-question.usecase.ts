@@ -8,7 +8,14 @@ import type { UsecaseSession } from '@app-types/auth/session.types';
 import type { PersistenceTransactionContext } from '@app-types/common/transaction.types';
 import { AiConversationDispatchStatus } from '@app-types/models/ai-conversation.types';
 import { enabledEngineerAnimationContext } from '@src/core/ai/ai-conversation-animation.policy';
-import { buildAiConversationRequest } from '@src/core/ai/ai-conversation-request.policy';
+import {
+  AI_CONVERSATION_EXECUTION_LOOKUP,
+  type AiConversationExecutionLookupPort,
+} from '@src/usecases/common/ports/ai-conversation-execution.contract';
+import {
+  buildAiConversationRequest,
+  type AiConversationRequestEnvelope,
+} from '@src/core/ai/ai-conversation-request.policy';
 import { AI_CONVERSATION_ERROR, DomainError } from '@src/core/common/errors/domain-error';
 import { AiConversationService } from '@src/modules/lithography/ai-conversation.service';
 import { AiConversationQueryService } from '@src/modules/lithography/queries/ai-conversation.query.service';
@@ -37,6 +44,7 @@ export interface DispatchAcceptedQuestionInput {
   readonly messageSeq: number;
   readonly contentVersion: number;
   readonly stage: number | null;
+  readonly retry?: boolean;
 }
 
 /**
@@ -61,6 +69,9 @@ export class DispatchAiQuestionUsecase {
     @Inject(AI_CONVERSATION_DISPATCH_OPTIONS)
     private readonly dispatchOptions: AiConversationDispatchOptions,
     @Optional() private readonly maintenanceQuery?: RepairRequestMaintenanceQueryService,
+    @Optional()
+    @Inject(AI_CONVERSATION_EXECUTION_LOOKUP)
+    private readonly executionLookup?: AiConversationExecutionLookupPort,
   ) {}
 
   /**
@@ -82,57 +93,46 @@ export class DispatchAiQuestionUsecase {
       });
     }
 
-    const model = this.dispatchOptions.model;
-    const provider = this.dispatchOptions.provider;
-
-    const [history, equipmentModelCode] = await Promise.all([
-      this.aiConversationService.listHistoryBeforeSeq(
-        { conversationId: input.conversationId, messageSeq: input.messageSeq },
-        transactionContext,
-      ),
-      this.aiConversationQueryService.findEquipmentModelCodeByRequestId(conversation.requestId),
-    ]);
-
-    const engineer =
-      input.session.activeRole === IdentityTypeEnum.ENGINEER &&
-      input.session.roles.includes(IdentityTypeEnum.ENGINEER);
-    const enabledContext = enabledEngineerAnimationContext(
-      engineer,
-      this.dispatchOptions.animationPilotEnabled ? 'true' : undefined,
-    );
-    const fault =
-      engineer && conversation.requestId !== null
-        ? await this.maintenanceQuery?.findInitialFaultTechnicalFacts(
-            conversation.requestId,
+    const prior =
+      input.retry && this.executionLookup
+        ? await this.executionLookup.findLatestExecutionByBizTarget({
+            workflowType: AI_CONVERSATION_REPLY_WORKFLOW_TYPE,
+            bizType: 'ai_conversation',
+            bizSubKey: input.questionUuid,
             transactionContext,
-          )
+          })
         : null;
-    const animationContext =
-      enabledContext && conversation.requestId !== null && this.maintenanceQuery
-        ? {
-            ...enabledContext,
-            observations: await this.maintenanceQuery.listVerifiedAnimationObservations(
-              conversation.requestId,
-              transactionContext,
-            ),
-          }
-        : enabledContext;
-    const requestPayload = buildAiConversationRequest({
-      ...(animationContext ? { animationContext } : {}),
-      fault,
-      questionUuid: input.questionUuid,
-      question: input.questionText,
-      history,
-      mode: conversation.requestId === null ? 'INDEPENDENT' : 'WORK_ORDER',
-      equipmentModelCode,
-      stage: input.stage,
-    });
+    const snapshot = prior?.inputPayload as
+      | {
+          conversationId?: number;
+          questionUuid?: string;
+          request?: AiConversationRequestEnvelope;
+          model?: string;
+          provider?: string | null;
+        }
+      | undefined;
+    if (
+      input.retry &&
+      (snapshot?.conversationId !== input.conversationId ||
+        snapshot?.questionUuid !== input.questionUuid ||
+        snapshot.request?.requestId !== input.questionUuid ||
+        (snapshot.request.schemaVersion !== 1 && snapshot.request.schemaVersion !== 2))
+    ) {
+      throw new DomainError(
+        AI_CONVERSATION_ERROR.RETRY_NOT_ALLOWED,
+        '原请求快照不可用，无法安全重试',
+      );
+    }
+    const model = snapshot?.model ?? this.dispatchOptions.model;
+    const provider = snapshot ? (snapshot.provider ?? null) : this.dispatchOptions.provider;
+
+    const requestPayload =
+      snapshot?.request ??
+      (await this.buildNewRequest(input, conversation.requestId, transactionContext));
 
     return await this.workflowAdmission.prepareInTransaction(
       {
         workflowType: AI_CONVERSATION_REPLY_WORKFLOW_TYPE,
-        // 同一问题（含重试）共用去重键：前一次执行终态后哈希释放可重新受理；
-        // 仍在执行中时返回 EXISTING_ACTIVE，不重复调用模型。
         workflowDedupKey: `ai_conversation_reply:${input.conversationId}:${input.questionUuid}`,
         inputPayload: {
           conversationId: input.conversationId,
@@ -154,6 +154,58 @@ export class DispatchAiQuestionUsecase {
       },
       transactionContext,
     );
+  }
+
+  private async buildNewRequest(
+    input: DispatchAcceptedQuestionInput,
+    requestId: number | null,
+    transactionContext: PersistenceTransactionContext,
+  ) {
+    const [history, equipmentModelCode] = await Promise.all([
+      this.aiConversationService.listHistoryBeforeSeq(
+        { conversationId: input.conversationId, messageSeq: input.messageSeq },
+        transactionContext,
+      ),
+      this.aiConversationQueryService.findEquipmentModelCodeByRequestId(requestId),
+    ]);
+
+    const engineer =
+      input.session.activeRole === IdentityTypeEnum.ENGINEER &&
+      input.session.roles.includes(IdentityTypeEnum.ENGINEER);
+    const schemaVersion = this.dispatchOptions.protocolVersion ?? 1;
+    const enabledContext = enabledEngineerAnimationContext(
+      engineer,
+      this.dispatchOptions.animationPilotEnabled ? 'true' : undefined,
+    );
+    const fault =
+      engineer && requestId !== null
+        ? await this.maintenanceQuery?.findInitialFaultTechnicalFacts(requestId, transactionContext)
+        : null;
+    const animationContext =
+      schemaVersion === 2
+        ? enabledContext
+          ? { catalogVersion: enabledContext.catalogVersion }
+          : undefined
+        : enabledContext && requestId !== null && this.maintenanceQuery
+          ? {
+              ...enabledContext,
+              observations: await this.maintenanceQuery.listVerifiedAnimationObservations(
+                requestId,
+                transactionContext,
+              ),
+            }
+          : enabledContext;
+    return buildAiConversationRequest({
+      schemaVersion,
+      ...(animationContext ? { animationContext } : {}),
+      fault,
+      questionUuid: input.questionUuid,
+      question: input.questionText,
+      history,
+      mode: requestId === null ? 'INDEPENDENT' : 'WORK_ORDER',
+      equipmentModelCode,
+      stage: input.stage,
+    });
   }
 
   /**

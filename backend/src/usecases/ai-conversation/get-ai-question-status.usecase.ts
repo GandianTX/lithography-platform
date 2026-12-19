@@ -159,6 +159,8 @@ export class GetAiQuestionStatusUsecase {
       return { visualization, animation: cachedAnimation };
     }
 
+    if (cachedAnimation?.version === 2) return { visualization, animation: cachedAnimation };
+
     const needsPlaybackEvidence =
       cachedAnimation !== null && cachedAnimation.kind !== 'PART_LOOKUP';
     // Only the opt-in loopback fixture can admit this reserved evidence namespace.

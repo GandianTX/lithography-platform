@@ -72,6 +72,7 @@ const MY_AI_CONVERSATION_QUERY = `
         turnNo
         analysisStatus
         failureReason
+        autonomousAnimation
         analysisContentVersion
         completedAt
         question { ${MESSAGE_FIELDS} }

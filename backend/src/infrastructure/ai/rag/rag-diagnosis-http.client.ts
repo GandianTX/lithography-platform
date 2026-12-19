@@ -23,7 +23,8 @@ import {
 } from '@usecases/common/ports/rag-diagnosis-client.contract';
 import {
   localSyntheticAnimationContext,
-  type AnimationContext,
+  isAnimationContext,
+  type ProtocolAnimationContext,
 } from '@src/core/ai/ai-conversation-animation.policy';
 import { buildRagDiagnosisRequest } from './rag-diagnosis-request';
 import { parseRagDiagnosisResponse } from './rag-diagnosis-response';
@@ -77,14 +78,19 @@ export class RagDiagnosisHttpClient implements RagDiagnosisClient {
         return this.failure(requestId, RAG_DIAGNOSIS_ERROR_CODES.CONFIG_ERROR);
       }
 
-      const animationContext = localSyntheticAnimationContext({
-        context: input.animationContext,
-        question: built.envelope.question,
-        workOrder: built.envelope.context.mode === 'WORK_ORDER',
-        endpoint: resolved.config.endpoint,
-        enabled: process.env.AI_ANIMATION_SYNTHETIC_EVIDENCE === 'true',
-        environment: process.env.NODE_ENV,
-      });
+      const animationContext =
+        built.envelope.schemaVersion === 2
+          ? input.animationContext
+          : localSyntheticAnimationContext({
+              context: isAnimationContext(input.animationContext)
+                ? input.animationContext
+                : undefined,
+              question: built.envelope.question,
+              workOrder: built.envelope.context.mode === 'WORK_ORDER',
+              endpoint: resolved.config.endpoint,
+              enabled: process.env.AI_ANIMATION_SYNTHETIC_EVIDENCE === 'true',
+              environment: process.env.NODE_ENV,
+            });
       if (animationContext !== input.animationContext) {
         built = buildRagDiagnosisRequest({ ...input, animationContext });
         if (!built.ok) return this.failure(requestId, built.code);
@@ -93,6 +99,8 @@ export class RagDiagnosisHttpClient implements RagDiagnosisClient {
         animationContext,
         requestId: built.envelope.requestId,
         body: built.body,
+        schemaVersion: built.envelope.schemaVersion,
+        stage: built.envelope.context.stage,
         config: resolved.config,
         externalSignal: options?.signal,
       });
@@ -105,7 +113,9 @@ export class RagDiagnosisHttpClient implements RagDiagnosisClient {
   private async execute(params: {
     readonly requestId: string;
     readonly body: string;
-    readonly animationContext?: AnimationContext;
+    readonly animationContext?: ProtocolAnimationContext;
+    readonly schemaVersion: 1 | 2;
+    readonly stage: number | null;
     readonly config: ResolvedRagDiagnosisConfig;
     readonly externalSignal?: AbortSignal;
   }): Promise<RagDiagnosisResult> {
@@ -160,6 +170,8 @@ export class RagDiagnosisHttpClient implements RagDiagnosisClient {
 
       return await this.handleResponse({
         animationContext: params.animationContext,
+        schemaVersion: params.schemaVersion,
+        stage: params.stage,
         response,
         requestId,
         startedAt,
@@ -181,7 +193,9 @@ export class RagDiagnosisHttpClient implements RagDiagnosisClient {
 
   private async handleResponse(params: {
     readonly response: Response;
-    readonly animationContext?: AnimationContext;
+    readonly animationContext?: ProtocolAnimationContext;
+    readonly schemaVersion: 1 | 2;
+    readonly stage: number | null;
     readonly requestId: string;
     readonly startedAt: number;
     readonly config: ResolvedRagDiagnosisConfig;
@@ -222,6 +236,8 @@ export class RagDiagnosisHttpClient implements RagDiagnosisClient {
       bytes,
       requestId,
       animationContext: params.animationContext,
+      schemaVersion: params.schemaVersion,
+      stage: params.stage,
     });
     if (!parsed.ok) {
       return fail(RAG_DIAGNOSIS_ERROR_CODES.INVALID_RESPONSE);

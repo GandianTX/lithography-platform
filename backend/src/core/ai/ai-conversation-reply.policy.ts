@@ -4,10 +4,7 @@ import { AI_VISUALIZATION_PART_IDS, type AiVisualizationPartId } from './ai-visu
 // 纯策略：解析并校验模型回复信封；正文与图形分别裁决（图形非法只降级）。
 // 无 I/O、无框架、无副作用。
 
-import {
-  AI_CONVERSATION_SCENE_ID,
-  AI_CONVERSATION_SCHEMA_VERSION,
-} from './ai-conversation-request.policy';
+import { AI_CONVERSATION_SCENE_ID } from './ai-conversation-request.policy';
 
 /** 回复正文上限（UTF-16 码元） */
 export const AI_CONVERSATION_REPLY_TEXT_MAX_UNITS = 12000;
@@ -36,7 +33,10 @@ export type AiConversationVisualization = {
 import {
   animationSafeVisualization,
   parseAiAnimation,
-  type AnimationContext,
+  parseAutonomousAnimation,
+  isAnimationContext,
+  isAutonomousAnimationContext,
+  type ProtocolAnimationContext,
   type AiConversationAnimation,
 } from '@src/core/ai/ai-conversation-animation.policy';
 
@@ -82,7 +82,9 @@ export class AiConversationReplyError extends Error {
 export function parseAiConversationReply(
   rawOutputText: string,
   expectedRequestId: string,
-  animationContext?: AnimationContext,
+  animationContext?: ProtocolAnimationContext,
+  expectedVersion: 1 | 2 = 1,
+  expectedStage: number | null = null,
 ): AiConversationReplyParseResult {
   const parsed = parseJsonObject(rawOutputText);
   if (parsed === null) {
@@ -90,7 +92,7 @@ export function parseAiConversationReply(
   }
 
   const schemaVersion = parsed.schemaVersion;
-  if (schemaVersion !== AI_CONVERSATION_SCHEMA_VERSION) {
+  if (schemaVersion !== expectedVersion) {
     throw new AiConversationReplyError('unsupported_schema_version', '模型回复的协议版本不受支持');
   }
   if (typeof parsed.requestId !== 'string' || parsed.requestId !== expectedRequestId) {
@@ -106,23 +108,37 @@ export function parseAiConversationReply(
   if (text.length === 0) {
     throw new AiConversationReplyError('empty_text', '模型回复正文为空');
   }
-  if (text.length > AI_CONVERSATION_REPLY_TEXT_MAX_UNITS) {
+  if (
+    text.length > AI_CONVERSATION_REPLY_TEXT_MAX_UNITS ||
+    (expectedVersion === 2 &&
+      typeof content.text === 'string' &&
+      content.text.length > AI_CONVERSATION_REPLY_TEXT_MAX_UNITS)
+  ) {
     throw new AiConversationReplyError('text_too_long', '模型回复正文超出长度上限');
   }
 
   const visualization = normalizeVisualization(content.visualization);
-  const animation = parseAiAnimation(
-    content.animation,
-    animationContext,
-    false,
-    visualization.visualization?.stage,
-  );
+  const animation =
+    expectedVersion === 2
+      ? isAutonomousAnimationContext(animationContext)
+        ? parseAutonomousAnimation(
+            content.animation,
+            expectedStage,
+            visualization.visualization?.stage,
+          )
+        : null
+      : parseAiAnimation(
+          content.animation,
+          isAnimationContext(animationContext) ? animationContext : undefined,
+          false,
+          visualization.visualization?.stage,
+        );
   return {
     text,
     ...(animation ? { animation } : {}),
     visualization: animationSafeVisualization(
       visualization.visualization,
-      animationContext,
+      expectedVersion === 2 ? { catalogVersion: 'LITHO_PARTS_V1' } : animationContext,
       animation,
     ),
     visualizationDegraded: visualization.degraded,
