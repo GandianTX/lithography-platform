@@ -274,7 +274,13 @@ export class AiWorkflowContextService {
   // v2's checkpoint commits with the answer, possibly before workflow settlement.
   // The detail use case separately matches the current answer ID.
   async listCommittedConversationOutputs(conversationId: number, questionUuids: readonly string[]) {
-    if (!questionUuids.length) return [];
+    // Animation is optional enrichment; a stopped Worker must not hide committed messages.
+    if (
+      !questionUuids.length ||
+      this.capabilityStateReader.getState('ai.workflow').effectiveState !== 'enabled'
+    ) {
+      return [];
+    }
     const rows = await this.resolveRepository().find({
       select: { bizSubKey: true, outputPayloadJson: true },
       where: {
