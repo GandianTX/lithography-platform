@@ -27,10 +27,23 @@ import type {
 } from '../infrastructure/reference-document.types';
 
 /** 中断/无法修复时必须填写原因，与任务 06 报告表单和后端口径一致 */
-export const REVISE_CLOSURE_REASON_REQUIRED_RESULTS: readonly string[] = [
-  'INTERRUPTED',
-  'UNREPAIRABLE',
-];
+const REVISE_CLOSURE_REASON_REQUIRED_RESULTS: readonly string[] = ['INTERRUPTED', 'UNREPAIRABLE'];
+
+export function requiresReviseClosureReason(result: string): boolean {
+  return REVISE_CLOSURE_REASON_REQUIRED_RESULTS.includes(result);
+}
+
+export function changeReviseHandlingResult(
+  form: ReferenceDocumentReviseForm,
+  value: string | undefined,
+): ReferenceDocumentReviseForm {
+  const handlingResult = value ?? '';
+  return {
+    ...form,
+    handlingResult,
+    closureReason: requiresReviseClosureReason(handlingResult) ? form.closureReason : '',
+  };
+}
 
 export const REVISE_TEXT_LIMITS = {
   actualCause: 2000,
@@ -246,13 +259,9 @@ export function collectReviseIssues(form: ReferenceDocumentReviseForm, t: Transl
   }
 
   // 维修结果一致性：中断/无法修复必须带原因；其余结果不允许带原因
-  const reasonRequired =
-    form.handlingResult !== '' &&
-    REVISE_CLOSURE_REASON_REQUIRED_RESULTS.includes(form.handlingResult);
+  const reasonRequired = requiresReviseClosureReason(form.handlingResult);
   const hasReason = form.closureReason.trim().length > 0;
-  if (form.handlingResult === '') {
-    // 与任务 06 表单一致：维修结果可空（历史资料可能未填写）
-  } else if (reasonRequired && !hasReason) {
+  if (reasonRequired && !hasReason) {
     issues.push(t('refDocRevise.issue.reasonRequiredForClosure'));
   } else if (!reasonRequired && hasReason) {
     issues.push(t('refDocRevise.issue.reasonNotAllowed'));

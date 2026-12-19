@@ -148,6 +148,147 @@ beforeEach(() => {
   ]);
 });
 
+async function selectHandlingResult(label: string | null) {
+  const control = screen.getByLabelText('维修结果');
+  if (label === null) {
+    const clear = control.closest('.ant-select')?.querySelector('.ant-select-clear');
+    if (!clear) throw new Error('维修结果未提供清空控件');
+    fireEvent.mouseDown(clear);
+    return;
+  }
+  await act(async () => {
+    fireEvent.mouseDown(control);
+  });
+  fireEvent.click(await screen.findByText(label, { selector: '.ant-select-item-option-content' }));
+}
+
+function enterManagementReason() {
+  fireEvent.change(screen.getByPlaceholderText('管理修订原因（必填，不超过 500 字）'), {
+    target: { value: '更正维修结果' },
+  });
+}
+
+function saveRevision() {
+  fireEvent.click(screen.getByRole('button', { name: '保存管理修订' }));
+}
+
+describe('Issue #66：维修结果与原因', () => {
+  const transitions = (['INTERRUPTED', 'UNREPAIRABLE'] as const).flatMap((source) =>
+    (
+      [
+        ['FIXED', '已修复'],
+        ['PART_PURCHASED', '已购件待更换'],
+        ['PROVIDE_PLAN_SELF_EXECUTE', '提供方案自行处理'],
+        [null, null],
+      ] as const
+    ).map(([target, label]) => ({ source, target, label })),
+  );
+
+  it.each(transitions)(
+    '$source 切换至 $target 清空原因、切回不恢复且提交不带旧原因',
+    async ({ source, target, label }) => {
+      fetchEditableMock.mockResolvedValue({
+        ok: true,
+        content: {
+          ...structuredContentFixture,
+          structured: { ...structuredContentFixture.structured!, handlingResult: source },
+        },
+      });
+      reviseStructuredMock.mockResolvedValue({ ok: true, id: 970100, revisionNo: 3 });
+      render(<ReferenceDocumentRevisePanel documentId={970100} viewer={levelOneViewer} />);
+      expect(await screen.findByDisplayValue('备件未到货')).toBeTruthy();
+      enterManagementReason();
+      await selectHandlingResult(label);
+      expect(screen.queryByLabelText('中断/无法修复原因 *')).toBeNull();
+      await selectHandlingResult(source === 'INTERRUPTED' ? '维修中断' : '无法修复');
+      expect(screen.getByLabelText('中断/无法修复原因 *')).toHaveValue('');
+      saveRevision();
+      expect(await screen.findByText('维修中断或无法修复时必须填写原因。')).toBeTruthy();
+      expect(reviseStructuredMock).not.toHaveBeenCalled();
+      await selectHandlingResult(label);
+      saveRevision();
+      await waitFor(() => expect(reviseStructuredMock).toHaveBeenCalledTimes(1));
+      expect(reviseStructuredMock.mock.calls[0][1]).toMatchObject({
+        expectedVersion: 2,
+        reason: '更正维修结果',
+        structured: { handlingResult: target, closureReason: null },
+      });
+    },
+  );
+
+  it.each(['FIXED', null] as const)(
+    '既有不一致（%s）可见，不确认不写，确认后才可保存',
+    async (handlingResult) => {
+      fetchEditableMock.mockResolvedValue({
+        ok: true,
+        content: {
+          ...structuredContentFixture,
+          expectedVersion: 0,
+          structured: { ...structuredContentFixture.structured!, handlingResult },
+        },
+      });
+      reviseStructuredMock.mockResolvedValue({ ok: true, id: 970100, revisionNo: 1 });
+      render(<ReferenceDocumentRevisePanel documentId={970100} viewer={levelOneViewer} />);
+      expect(await screen.findByText('备件未到货')).toBeTruthy();
+      enterManagementReason();
+      saveRevision();
+      expect(reviseStructuredMock).not.toHaveBeenCalled();
+      fireEvent.click(screen.getByRole('button', { name: '确认清除旧原因' }));
+      expect(reviseStructuredMock).not.toHaveBeenCalled();
+      expect(screen.queryByText('备件未到货')).toBeNull();
+      saveRevision();
+      await waitFor(() => expect(reviseStructuredMock).toHaveBeenCalledTimes(1));
+      expect(reviseStructuredMock.mock.calls[0][1]).toMatchObject({
+        expectedVersion: 0,
+        reason: '更正维修结果',
+        structured: { handlingResult, closureReason: null },
+      });
+    },
+  );
+
+  it('旧原因不会被临时切换绕过，确认后离开不保存且不影响其他资料', async () => {
+    const legacy = {
+      ...structuredContentFixture,
+      structured: { ...structuredContentFixture.structured!, handlingResult: 'FIXED' },
+    };
+    fetchEditableMock.mockResolvedValue({ ok: true, content: legacy });
+    const view = render(
+      <ReferenceDocumentRevisePanel documentId={970100} viewer={levelOneViewer} />,
+    );
+    await screen.findByText('备件未到货');
+    await selectHandlingResult('维修中断');
+    await selectHandlingResult('无法修复');
+    expect(screen.getByLabelText('中断/无法修复原因 *')).toHaveValue('备件未到货');
+    await selectHandlingResult('已修复');
+    expect(screen.getByText('备件未到货')).toBeTruthy();
+    enterManagementReason();
+    saveRevision();
+    expect(reviseStructuredMock).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByRole('button', { name: '确认清除旧原因' }));
+    view.unmount();
+    expect(reviseStructuredMock).not.toHaveBeenCalled();
+
+    const reopened = render(
+      <ReferenceDocumentRevisePanel documentId={970100} viewer={levelOneViewer} />,
+    );
+    expect(await screen.findByText('备件未到货')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: '确认清除旧原因' }));
+    fetchEditableMock.mockResolvedValue({
+      ok: true,
+      content: {
+        ...legacy,
+        documentId: 970102,
+        structured: { ...legacy.structured, closureReason: '另一份资料的旧原因' },
+      },
+    });
+    reopened.rerender(<ReferenceDocumentRevisePanel documentId={970102} viewer={levelOneViewer} />);
+    expect(await screen.findByText('另一份资料的旧原因')).toBeTruthy();
+    expect(screen.getByRole('button', { name: '确认清除旧原因' })).toBeTruthy();
+    expect(reviseStructuredMock).not.toHaveBeenCalled();
+  });
+});
+
 describe('ReferenceDocumentRevisePanel（结构化模式）', () => {
   it('读取现有结构化内容作为编辑初值：故障/复位/步骤/维修结果预填', async () => {
     fetchEditableMock.mockResolvedValue({ ok: true, content: structuredContentFixture });

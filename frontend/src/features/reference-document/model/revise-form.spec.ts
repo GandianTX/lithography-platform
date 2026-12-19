@@ -16,7 +16,11 @@ import { describe, expect, it } from 'vitest';
 
 import type { ReferenceDocumentStructuredContent } from '../infrastructure/reference-document.types';
 
-import { createReviseEditorValue, toStructuredRevisePayload } from './revise-form';
+import {
+  collectReviseIssues,
+  createReviseEditorValue,
+  toStructuredRevisePayload,
+} from './revise-form';
 
 const SAMPLE_STRUCTURED: ReferenceDocumentStructuredContent = {
   schemaVersion: 1,
@@ -162,4 +166,24 @@ describe('toStructuredRevisePayload（管理修订提交载荷契约）', () => 
       'UNRESOLVED',
     );
   });
+});
+
+it('Issue #66：空维修结果不能携带旧原因', () => {
+  const form = {
+    title: 't',
+    description: '',
+    customerFactoryName: '厂',
+    editor: createReviseEditorValue(SAMPLE_STRUCTURED),
+    handlingResult: '',
+    closureReason: '旧原因',
+    actualCause: '',
+    repairActions: '',
+    verificationResult: '',
+    equipmentModelId: 2,
+  };
+  const t = (key: string) => key;
+  expect(collectReviseIssues(form, t)).toContain('refDocRevise.issue.reasonNotAllowed');
+  expect(collectReviseIssues({ ...form, closureReason: '   ' }, t)).not.toContain(
+    'refDocRevise.issue.reasonNotAllowed',
+  );
 });

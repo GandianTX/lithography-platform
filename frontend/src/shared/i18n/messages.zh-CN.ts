@@ -2206,6 +2206,11 @@ export const ZH_CN_MESSAGES = {
   'refDocRevise.label.handlingResult': '维修结果',
   'refDocRevise.placeholder.handlingResult': '选择维修结果（可选）',
   'refDocRevise.label.closureReason': '中断/无法修复原因 *',
+  'refDocRevise.legacyClosureReason.notice':
+    '当前维修结果不允许保留以下旧原因。清除只影响本次修订，原版本仍可查阅。',
+  'refDocRevise.legacyClosureReason.clear': '确认清除旧原因',
+  'refDocRevise.legacyClosureReason.resolveBeforeSave':
+    '请先确认清除旧原因，或选择需要原因的维修结果后再保存。',
   'refDocRevise.section.submit': '提交修订',
   'refDocRevise.action.save': '保存管理修订',
   'refDocRevise.action.saveFlat': '提交修订',

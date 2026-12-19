@@ -29,12 +29,13 @@ import {
   reviseReferenceDocumentStructured,
 } from '../infrastructure/reference-document-adapter';
 import {
+  changeReviseHandlingResult,
   collectReviseIssues,
   createFlatReviseFormFromEditableContent,
   createReviseFormFromEditableContent,
   type ReferenceDocumentFlatReviseForm,
   type ReferenceDocumentReviseForm,
-  REVISE_CLOSURE_REASON_REQUIRED_RESULTS,
+  requiresReviseClosureReason,
   REVISE_HANDLING_RESULT_OPTIONS,
   toStructuredRevisePayload,
 } from '../model/revise-form';
@@ -49,6 +50,7 @@ type ReferenceDocumentReviseEditState = {
   expectedVersion: number;
   faultCaseProtected: boolean;
   form: ReferenceDocumentReviseForm | null;
+  legacyClosureReason: string | null;
   flatForm: ReferenceDocumentFlatReviseForm | null;
   reason: string;
 };
@@ -85,12 +87,21 @@ export function ReferenceDocumentRevisePanel({
   const content = state.status === 'ready' ? state.content : null;
   const [editState, setEditState] = useState<ReferenceDocumentReviseEditState | null>(null);
   if (content !== null && (editState === null || editState.content !== content)) {
+    const form =
+      content.mode === 'STRUCTURED' ? createReviseFormFromEditableContent(content) : null;
     setEditState({
       content,
       mode: content.mode,
       expectedVersion: content.expectedVersion,
       faultCaseProtected: content.faultCaseProtected,
-      form: content.mode === 'STRUCTURED' ? createReviseFormFromEditableContent(content) : null,
+      form,
+      // 原因来自已保存版本；结果切换只能清草稿，不能代替对旧资料的明确处置。
+      legacyClosureReason:
+        form !== null &&
+        !requiresReviseClosureReason(form.handlingResult) &&
+        form.closureReason.trim().length > 0
+          ? form.closureReason
+          : null,
       flatForm: content.mode === 'FLAT' ? createFlatReviseFormFromEditableContent(content) : null,
       reason: editState?.reason ?? '',
     });
@@ -126,6 +137,16 @@ export function ReferenceDocumentRevisePanel({
   }
 
   const { form, flatForm } = editState;
+  const closureReasonRequired = form !== null && requiresReviseClosureReason(form.handlingResult);
+  const pendingLegacyClosureReason = closureReasonRequired ? null : editState.legacyClosureReason;
+
+  const clearLegacyClosureReason = (): void => {
+    setEditState((prev) =>
+      prev === null || prev.form === null
+        ? prev
+        : { ...prev, legacyClosureReason: null, form: { ...prev.form, closureReason: '' } },
+    );
+  };
 
   const setForm = (next: ReferenceDocumentReviseForm): void => {
     setEditState((prev) => (prev === null ? prev : { ...prev, form: next }));
@@ -163,6 +184,10 @@ export function ReferenceDocumentRevisePanel({
 
   const handleSaveStructured = async (): Promise<void> => {
     if (form === null || busy) {
+      return;
+    }
+    if (pendingLegacyClosureReason !== null) {
+      notify({ text: t('refDocRevise.legacyClosureReason.resolveBeforeSave'), type: 'error' });
       return;
     }
     const issues = collectReviseIssues(form, t);
@@ -319,7 +344,7 @@ export function ReferenceDocumentRevisePanel({
                 <Select
                   allowClear
                   aria-label={t('refDocRevise.label.handlingResult')}
-                  onChange={(value) => setForm({ ...form, handlingResult: value ?? '' })}
+                  onChange={(value) => setForm(changeReviseHandlingResult(form, value))}
                   options={REVISE_HANDLING_RESULT_OPTIONS.map((option) => ({
                     label: t(option.messageKey),
                     value: option.value,
@@ -328,8 +353,24 @@ export function ReferenceDocumentRevisePanel({
                   style={{ maxWidth: 320 }}
                   value={form.handlingResult === '' ? undefined : form.handlingResult}
                 />
-                {form.handlingResult !== '' &&
-                REVISE_CLOSURE_REASON_REQUIRED_RESULTS.includes(form.handlingResult) ? (
+                {pendingLegacyClosureReason === null ? null : (
+                  <Alert
+                    action={
+                      <Button onClick={clearLegacyClosureReason} size="small">
+                        {t('refDocRevise.legacyClosureReason.clear')}
+                      </Button>
+                    }
+                    description={
+                      <div className="break-words whitespace-pre-wrap">
+                        {pendingLegacyClosureReason}
+                      </div>
+                    }
+                    showIcon
+                    title={t('refDocRevise.legacyClosureReason.notice')}
+                    type="warning"
+                  />
+                )}
+                {closureReasonRequired ? (
                   <div className="flex flex-col gap-1">
                     <div className="font-medium">{t('refDocRevise.label.closureReason')}</div>
                     <Input.TextArea
