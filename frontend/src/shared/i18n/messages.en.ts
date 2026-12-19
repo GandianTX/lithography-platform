@@ -2405,6 +2405,11 @@ export const EN_MESSAGES = {
   'refDocRevise.label.handlingResult': 'Repair outcome',
   'refDocRevise.placeholder.handlingResult': 'Select repair outcome (optional)',
   'refDocRevise.label.closureReason': 'Interruption / unrepairable reason *',
+  'refDocRevise.legacyClosureReason.notice':
+    'This result does not allow the reason below. Clearing it affects this revision only; the previous version remains available.',
+  'refDocRevise.legacyClosureReason.clear': 'Confirm clearing the previous reason',
+  'refDocRevise.legacyClosureReason.resolveBeforeSave':
+    'Confirm clearing the previous reason, or choose a result that requires a reason before saving.',
   'refDocRevise.section.submit': 'Submit revision',
   'refDocRevise.action.save': 'Save managed revision',
   'refDocRevise.action.saveFlat': 'Submit revision',
