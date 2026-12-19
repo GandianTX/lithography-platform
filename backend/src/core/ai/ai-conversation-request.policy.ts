@@ -66,11 +66,11 @@ export type AiConversationRequestContext = {
   readonly fault: AiConversationFaultFacts | null;
 };
 
-import type { AnimationContext } from '@src/core/ai/ai-conversation-animation.policy';
+import type { ProtocolAnimationContext } from '@src/core/ai/ai-conversation-animation.policy';
 
 export type AiConversationRequestEnvelope = {
-  readonly animationContext?: AnimationContext;
-  readonly schemaVersion: typeof AI_CONVERSATION_SCHEMA_VERSION;
+  readonly animationContext?: ProtocolAnimationContext;
+  readonly schemaVersion: 1 | 2;
   readonly requestId: string;
   readonly sceneId: typeof AI_CONVERSATION_SCENE_ID;
   readonly question: string;
@@ -79,7 +79,8 @@ export type AiConversationRequestEnvelope = {
 };
 
 export type BuildAiConversationRequestInput = {
-  readonly animationContext?: AnimationContext;
+  readonly schemaVersion?: 1 | 2;
+  readonly animationContext?: ProtocolAnimationContext;
   readonly questionUuid: string;
   readonly question: string;
   /** 会话内历史，按 message_seq 升序（实现方负责只取本轮之前） */
@@ -151,7 +152,7 @@ export function buildAiConversationRequest(
   }
 
   return {
-    schemaVersion: AI_CONVERSATION_SCHEMA_VERSION,
+    schemaVersion: input.schemaVersion ?? AI_CONVERSATION_SCHEMA_VERSION,
     requestId: input.questionUuid,
     sceneId: AI_CONVERSATION_SCENE_ID,
     question: input.question.trim(),

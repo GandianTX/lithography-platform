@@ -1,5 +1,4 @@
 // src/features/ai-conversation/ui/ai-conversation-panel.tsx
-
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Button, Input, Modal, Select, Space, Tag, Typography } from 'antd';
 import type { UIEvent } from 'react';
@@ -8,6 +7,7 @@ import type { MessageKey } from '@/shared/i18n';
 import { useI18n } from '@/shared/i18n';
 
 import { AI_QUESTION_MAX_LENGTH } from '../application/use-ai-diagnosis-workspace';
+import { parseDiagnosticAnimation } from '../domain/ai-diagnostic-animation';
 import type {
   AiConversationDetail,
   AiConversationTurn,
@@ -396,6 +396,9 @@ function TurnBlock({ turn, activeQuestionUuid, retrying, onRetry, onRefresh }: T
 
       {turn.answer !== null ? (
         <div className="ai-message">
+          {parseDiagnosticAnimation(turn.autonomousAnimation)?.version === 2 ? (
+            <small>{t('ai.scene.aiJudgment')}</small>
+          ) : null}
           <p>{turn.answer.text}</p>
         </div>
       ) : isPending ? (

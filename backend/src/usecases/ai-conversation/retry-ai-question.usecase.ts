@@ -171,6 +171,7 @@ export class RetryAiQuestionUsecase {
         messageSeq: question.messageSeq,
         contentVersion,
         stage,
+        retry: true,
       },
       transactionContext,
     );

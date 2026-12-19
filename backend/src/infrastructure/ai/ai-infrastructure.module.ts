@@ -23,6 +23,7 @@ const AI_CONVERSATION_DISPATCH_OPTIONS_PROVIDER = {
     model: config.get<string>('aiConversation.model', 'qwen-plus'),
     provider: config.get<string | null>('aiConversation.provider', null),
     animationPilotEnabled: config.get<boolean>('aiConversation.animationPilotEnabled', false),
+    protocolVersion: config.get<number>('aiConversation.protocolVersion') === 2 ? 2 : 1,
   }),
 };
 

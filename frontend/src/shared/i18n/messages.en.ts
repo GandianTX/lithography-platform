@@ -1889,6 +1889,9 @@ export const EN_MESSAGES = {
   'ai.scene.modelFallback': 'Lithography Tool',
   'ai.scene.canvasLabel': 'Lithography maintenance flow 3D view',
   'ai.scene.gestureHint': 'Drag to rotate · Scroll to zoom · Arrow keys and +/- available',
+  'ai.scene.aiJudgment': 'AI assessment',
+  'ai.scene.inferredFault': 'AI-suspected fault',
+  'ai.scene.inferredNormal': 'AI assessment: listed checks may be ruled out for now',
   'ai.scene.faultLocked': 'Fault locked',
   'ai.scene.resultStage': 'Result stage {stage}',
   'ai.scene.degradedHint':

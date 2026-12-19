@@ -270,6 +270,21 @@ export class AiWorkflowContextService {
     return entity ? this.toView(entity) : null;
   }
 
+  async listCompletedConversationOutputs(conversationId: number, questionUuids: readonly string[]) {
+    if (!questionUuids.length) return [];
+    const rows = await this.resolveRepository().find({
+      select: { bizSubKey: true, outputPayloadJson: true },
+      where: {
+        workflowType: 'ai_conversation_reply',
+        bizType: 'ai_conversation',
+        bizKey: `conversation:${conversationId}`,
+        bizSubKey: In([...questionUuids]),
+        status: 'SUCCEEDED',
+      },
+    });
+    return rows;
+  }
+
   /**
    * 读取「某工作流类型下、在给定时刻之后进入终态」的执行（按 updatedAt 升序）。
    *

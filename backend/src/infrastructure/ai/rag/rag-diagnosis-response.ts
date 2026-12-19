@@ -22,7 +22,10 @@ import {
 import {
   animationSafeVisualization,
   parseAiAnimation,
-  type AnimationContext,
+  parseAutonomousAnimation,
+  isAnimationContext,
+  isAutonomousAnimationContext,
+  type ProtocolAnimationContext,
   type AiConversationAnimation,
 } from '@src/core/ai/ai-conversation-animation.policy';
 
@@ -110,7 +113,9 @@ const parseVisualization = (value: unknown): RagDiagnosisVisualization | null =>
  * 解析 2xx 回复：先按 UTF-8 严格解码，再校验协议版本、回显 requestId 与正文。
  */
 export function parseRagDiagnosisResponse(input: {
-  readonly animationContext?: AnimationContext;
+  readonly animationContext?: ProtocolAnimationContext;
+  readonly schemaVersion?: 1 | 2;
+  readonly stage?: number | null;
   readonly bytes: Uint8Array;
   readonly requestId: string;
 }): RagDiagnosisResponseParseResult {
@@ -131,7 +136,7 @@ export function parseRagDiagnosisResponse(input: {
   if (!isRecord(parsed)) {
     return INVALID;
   }
-  if (parsed.schemaVersion !== RAG_DIAGNOSIS_SCHEMA_VERSION) {
+  if (parsed.schemaVersion !== (input.schemaVersion ?? RAG_DIAGNOSIS_SCHEMA_VERSION)) {
     return INVALID;
   }
   if (parsed.requestId !== input.requestId) {
@@ -142,22 +147,33 @@ export function parseRagDiagnosisResponse(input: {
   if (!isRecord(content) || typeof content.text !== 'string') {
     return INVALID;
   }
+  if (input.schemaVersion === 2 && content.text.length > RAG_DIAGNOSIS_TEXT_MAX_UNITS)
+    return INVALID;
   const text = content.text.trim();
   if (text.length < 1 || text.length > RAG_DIAGNOSIS_TEXT_MAX_UNITS) {
     return INVALID;
   }
 
   const visual = parseVisualization(content.visualization);
-  const animation = parseAiAnimation(
-    content.animation,
-    input.animationContext,
-    false,
-    visual?.stage,
-  );
+  const animation =
+    input.schemaVersion === 2
+      ? isAutonomousAnimationContext(input.animationContext)
+        ? parseAutonomousAnimation(content.animation, input.stage ?? null, visual?.stage)
+        : null
+      : parseAiAnimation(
+          content.animation,
+          isAnimationContext(input.animationContext) ? input.animationContext : undefined,
+          false,
+          visual?.stage,
+        );
   return {
     ok: true,
     ...(animation ? { animation } : {}),
     text,
-    visualization: animationSafeVisualization(visual, input.animationContext, animation),
+    visualization: animationSafeVisualization(
+      visual,
+      input.schemaVersion === 2 ? { catalogVersion: 'LITHO_PARTS_V1' } : input.animationContext,
+      animation,
+    ),
   };
 }

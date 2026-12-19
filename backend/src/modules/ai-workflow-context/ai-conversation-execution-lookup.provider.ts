@@ -44,7 +44,34 @@ export class AiConversationExecutionLookupProvider implements AiConversationExec
     readonly transactionContext?: PersistenceTransactionContext;
   }): Promise<AiConversationLatestExecution | null> {
     const context = await this.workflowContextService.findLatestByBizTarget(input);
-    return context ? toExecutionSummary(context) : null;
+    return context
+      ? { ...toExecutionSummary(context), inputPayload: context.inputPayloadJson }
+      : null;
+  }
+
+  async listAutonomousResults(conversationId: number, questionUuids: readonly string[]) {
+    const rows = await this.workflowContextService.listCompletedConversationOutputs(
+      conversationId,
+      questionUuids,
+    );
+    return rows.flatMap(({ bizSubKey, outputPayloadJson }) => {
+      const value = outputPayloadJson as {
+        aiAnimationProtocol?: number;
+        answerMessageId?: number;
+        aiAutonomousAnimation?: unknown;
+      } | null;
+      return bizSubKey &&
+        value?.aiAnimationProtocol === 2 &&
+        typeof value.answerMessageId === 'number'
+        ? [
+            {
+              questionUuid: bizSubKey,
+              answerMessageId: value.answerMessageId,
+              animation: value.aiAutonomousAnimation,
+            },
+          ]
+        : [];
+    });
   }
 
   async listTerminalExecutionsSince(input: {

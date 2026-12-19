@@ -73,7 +73,7 @@ export function enabledEngineerAnimationContext(
     : undefined;
 }
 
-export type AiConversationAnimation = Readonly<{
+export type VerifiedAiConversationAnimation = Readonly<{
   version: 1;
   stage: number | null;
   kind: AnimationKind;
@@ -86,6 +86,23 @@ export type AiConversationAnimation = Readonly<{
     label: string;
   }>[];
 }>;
+
+export type AutonomousAnimationContext = Readonly<{ catalogVersion: 'LITHO_PARTS_V1' }>;
+export type ProtocolAnimationContext = AnimationContext | AutonomousAnimationContext;
+export type AutonomousAiConversationAnimation = Omit<
+  VerifiedAiConversationAnimation,
+  'version' | 'partId' | 'steps'
+> & {
+  readonly version: 2;
+  readonly partId: 'wafer_stage' | 'reticle_arm';
+  readonly steps: readonly Readonly<{
+    checkCode: AnimationCheckCode;
+    outcome: 'NORMAL' | 'FAULT';
+    label: string;
+  }>[];
+};
+export type AiConversationAnimation =
+  VerifiedAiConversationAnimation | AutonomousAiConversationAnimation;
 
 const checkSet = new Set<unknown>(checkCodes);
 const outcomes = new Set<unknown>(['NORMAL', 'FAULT', 'UNKNOWN']);
@@ -145,7 +162,7 @@ export function parseAiAnimation(
   context?: AnimationContext,
   fromStore = false,
   staticStage?: number | null,
-): AiConversationAnimation | null {
+): VerifiedAiConversationAnimation | null {
   const candidate = record(input);
   if (!candidate || candidate.version !== 1 || (!isAnimationContext(context) && !fromStore))
     return null;
@@ -174,7 +191,7 @@ export function parseAiAnimation(
   if (rawSteps.length === 0 || isFault !== (kind === 'FAULT_LOCATE')) return null;
   const seenChecks = new Set<string>();
   const seenEvidenceIds = new Set<string>();
-  const steps: AiConversationAnimation['steps'][number][] = [];
+  const steps: VerifiedAiConversationAnimation['steps'][number][] = [];
   for (const rawStep of rawSteps) {
     const step = record(rawStep);
     if (
@@ -258,7 +275,7 @@ export function animationSafeVisualization<
   V extends { readonly parts: readonly P[] },
 >(
   visual: V | null,
-  context: AnimationContext | undefined,
+  context: ProtocolAnimationContext | undefined,
   animation: AiConversationAnimation | null,
 ): V | null {
   if (!visual || !context) return visual;
@@ -270,5 +287,68 @@ export function animationSafeVisualization<
         ? { ...part, display: 'HIGHLIGHT' }
         : part,
     ),
+  };
+}
+
+export function isAutonomousAnimationContext(value: unknown): value is AutonomousAnimationContext {
+  const context = record(value);
+  return context?.catalogVersion === 'LITHO_PARTS_V1' && Object.keys(context).length === 1;
+}
+
+/** v2 expresses model inference; never feeds the verified-evidence parser. */
+export function parseAutonomousAnimation(
+  value: unknown,
+  expectedStage?: number | null,
+  staticStage?: number | null,
+): AutonomousAiConversationAnimation | null {
+  const event = record(value);
+  if (!event || event.version !== 2 || Object.keys(event).length !== 6) return null;
+  const { kind, partId, stage, isFault, steps } = event;
+  if (
+    (partId !== 'wafer_stage' && partId !== 'reticle_arm') ||
+    (kind !== 'PART_LOOKUP' && kind !== 'RULE_OUT' && kind !== 'FAULT_LOCATE') ||
+    (stage !== null &&
+      (typeof stage !== 'number' || !Number.isInteger(stage) || stage < 1 || stage > 10)) ||
+    (expectedStage !== undefined && expectedStage !== stage) ||
+    (typeof staticStage === 'number' && typeof stage === 'number' && staticStage !== stage) ||
+    !Array.isArray(steps) ||
+    steps.length > 3
+  )
+    return null;
+
+  const parsed: AutonomousAiConversationAnimation['steps'][number][] = [];
+  for (const value of steps) {
+    const step = record(value);
+    const checkCode = checkCodes.find((code) => code === step?.checkCode);
+    if (
+      !step ||
+      Object.keys(step).length !== 3 ||
+      !checkCode ||
+      (step.outcome !== 'NORMAL' && step.outcome !== 'FAULT') ||
+      typeof step.label !== 'string' ||
+      !step.label.trim() ||
+      step.label.length > 120 ||
+      parsed.some((item) => item.checkCode === checkCode)
+    )
+      return null;
+    parsed.push({ checkCode, outcome: step.outcome, label: step.label.trim() });
+  }
+  if (
+    kind === 'PART_LOOKUP'
+      ? isFault !== null || parsed.length !== 0
+      : kind === 'RULE_OUT'
+        ? isFault !== false ||
+          parsed.length === 0 ||
+          parsed.some((step) => step.outcome !== 'NORMAL')
+        : isFault !== true || !parsed.some((step) => step.outcome === 'FAULT')
+  )
+    return null;
+  return {
+    version: 2,
+    kind,
+    partId,
+    stage,
+    isFault: kind === 'PART_LOOKUP' ? null : kind === 'FAULT_LOCATE',
+    steps: parsed,
   };
 }

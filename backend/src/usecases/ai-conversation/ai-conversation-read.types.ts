@@ -20,6 +20,8 @@ export interface AiConversationMessageResult {
 
 /** 单轮问答（问题 / 已保存回答 / 分析状态三者按 question_uuid 对齐） */
 export interface AiConversationTurnResult {
+  readonly autonomousAnimation?: import('@core/ai/ai-conversation-animation.policy').AutonomousAiConversationAnimation;
+
   readonly questionUuid: string;
   readonly turnNo: number | null;
   readonly question: AiConversationMessageResult | null;

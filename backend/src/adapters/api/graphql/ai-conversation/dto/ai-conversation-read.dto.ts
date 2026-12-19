@@ -89,6 +89,8 @@ export class AiConversationMessageDTO {
 /** 单轮问答（问题 / 回答 / 分析状态按 question_uuid 对齐） */
 @ObjectType('AiConversationTurn')
 export class AiConversationTurnDTO {
+  @Field(() => GraphQLJSON, { nullable: true, description: '历史 AI 判断，仅展示，不自动播放' })
+  autonomousAnimation?: unknown;
   @Field(() => ID, { description: '问题稳定标识' })
   questionUuid!: string;
 

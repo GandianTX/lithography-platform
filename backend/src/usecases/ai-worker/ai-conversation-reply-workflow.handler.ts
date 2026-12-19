@@ -10,6 +10,9 @@ import { IdentityTypeEnum } from '@app-types/models/account.types';
 import {
   animationSafeVisualization,
   parseAiAnimation,
+  isAnimationContext,
+  isAutonomousAnimationContext,
+  parseAutonomousAnimation,
   type AnimationContext,
 } from '@core/ai/ai-conversation-animation.policy';
 import { canWriteEngineerConversation } from '@core/ai/engineer-conversation-access.policy';
@@ -142,7 +145,8 @@ export class AiConversationReplyWorkflowHandler implements AiWorkflowHandler {
     });
 
     const admittedContext = payload.request.animationContext;
-    const hasRecordedEvidence = (admittedContext?.observations.length ?? 0) > 0;
+    const hasRecordedEvidence =
+      isAnimationContext(admittedContext) && admittedContext.observations.length > 0;
     const request =
       hasRecordedEvidence && admittedContext
         ? await this.transactionRunner.run(async (tx) => ({
@@ -251,27 +255,38 @@ export class AiConversationReplyWorkflowHandler implements AiWorkflowHandler {
         }
 
         const animation =
-          hasRecordedEvidence &&
-          request.animationContext &&
-          invocation.animation &&
-          invocation.animation.kind !== 'PART_LOOKUP'
-            ? parseAiAnimation(
-                invocation.animation,
-                await this.currentAnimationContext(
-                  request.animationContext,
-                  input.context,
-                  conversation,
-                  transactionContext,
-                ),
+          payload.request.schemaVersion === 2
+            ? isAutonomousAnimationContext(request.animationContext)
+              ? parseAutonomousAnimation(
+                  invocation.animation,
+                  request.context.stage,
+                  invocation.visualization?.stage,
+                )
+              : null
+            : hasRecordedEvidence &&
+                isAnimationContext(request.animationContext) &&
+                invocation.animation &&
+                invocation.animation.kind !== 'PART_LOOKUP'
+              ? parseAiAnimation(
+                  invocation.animation,
+                  await this.currentAnimationContext(
+                    request.animationContext,
+                    input.context,
+                    conversation,
+                    transactionContext,
+                  ),
+                )
+              : invocation.animation;
+        const visualization =
+          hasRecordedEvidence || payload.request.schemaVersion === 2
+            ? animationSafeVisualization(
+                invocation.visualization,
+                payload.request.schemaVersion === 2
+                  ? { catalogVersion: 'LITHO_PARTS_V1' }
+                  : request.animationContext,
+                animation ?? null,
               )
-            : invocation.animation;
-        const visualization = hasRecordedEvidence
-          ? animationSafeVisualization(
-              invocation.visualization,
-              request.animationContext,
-              animation ?? null,
-            )
-          : invocation.visualization;
+            : invocation.visualization;
         // Publish before the DB success commits. The answer identity makes a rollback's TTL key
         // unobservable, even if a later attempt reuses the same conversation content version.
         if (animation) {
@@ -333,11 +348,16 @@ export class AiConversationReplyWorkflowHandler implements AiWorkflowHandler {
               ...saved.visualization,
               // Derive this from the server-authored dispatch context, not model output or
               // the independent animation key. It must survive alongside any static WARNING.
-              legacyFocusAllowed: payload.request.animationContext == null && !invocation.animation,
+              legacyFocusAllowed:
+                payload.request.schemaVersion === 1 &&
+                payload.request.animationContext == null &&
+                !invocation.animation,
               ...(saved.animation?.kind === 'FAULT_LOCATE' && hasRecordedEvidence
                 ? { faultEvidenceAnimation: saved.animation }
                 : {}),
-              ...(saved.animation && saved.animation.kind !== 'PART_LOOKUP' && !hasRecordedEvidence
+              ...(saved.animation?.version === 1 &&
+              saved.animation.kind !== 'PART_LOOKUP' &&
+              !hasRecordedEvidence
                 ? { syntheticAnimationAllowed: true }
                 : {}),
             },
@@ -351,6 +371,12 @@ export class AiConversationReplyWorkflowHandler implements AiWorkflowHandler {
         messageSeq: saved.messageSeq,
         contentVersion: saved.contentVersion,
         textLength: invocation.text.length,
+        ...(payload.request.schemaVersion === 2
+          ? {
+              aiAnimationProtocol: 2,
+              aiAutonomousAnimation: saved.animation?.version === 2 ? saved.animation : null,
+            }
+          : {}),
         visualizationSaved,
         visualizationDegraded: invocation.visualizationDegraded,
         devFixture: invocation.devFixture,
@@ -651,7 +677,7 @@ function isRequestEnvelope(value: unknown): value is AiConversationRequestEnvelo
   }
   const envelope = value as Record<string, unknown>;
   return (
-    envelope.schemaVersion === 1 &&
+    (envelope.schemaVersion === 1 || envelope.schemaVersion === 2) &&
     typeof envelope.requestId === 'string' &&
     typeof envelope.question === 'string' &&
     Array.isArray(envelope.history) &&

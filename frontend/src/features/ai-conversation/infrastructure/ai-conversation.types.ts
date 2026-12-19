@@ -34,6 +34,7 @@ export type AiConversationMessage = {
 };
 
 export type AiConversationTurn = {
+  autonomousAnimation?: unknown;
   questionUuid: string;
   turnNo: number | null;
   question: AiConversationMessage | null;

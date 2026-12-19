@@ -3,7 +3,12 @@
 import type { UsecaseSession } from '@app-types/auth/session.types';
 import { AiMessageRole } from '@app-types/models/ai-conversation.types';
 import { AI_CONVERSATION_ERROR, DomainError } from '@core/common/errors/domain-error';
-import { Injectable } from '@nestjs/common';
+import { Inject, Injectable, Optional } from '@nestjs/common';
+import { parseAutonomousAnimation } from '@core/ai/ai-conversation-animation.policy';
+import {
+  AI_CONVERSATION_EXECUTION_LOOKUP,
+  type AiConversationExecutionLookupPort,
+} from '@src/usecases/common/ports/ai-conversation-execution.contract';
 import type {
   AiMessageAnalysisSnapshot,
   AiMessageQueryResult,
@@ -35,6 +40,9 @@ export class GetMyAiConversationDetailUsecase {
   constructor(
     private readonly aiConversationQueryService: AiConversationQueryService,
     private readonly organizationContextService: TrustedOrganizationContextQueryService,
+    @Optional()
+    @Inject(AI_CONVERSATION_EXECUTION_LOOKUP)
+    private readonly executionLookup?: AiConversationExecutionLookupPort,
   ) {}
 
   async execute(params: {
@@ -68,6 +76,13 @@ export class GetMyAiConversationDetailUsecase {
 
     const messages = detail.messages.map((message) => this.toMessageResult(message));
 
+    const turns = this.buildTurns(messages, detail.analyses);
+    const results =
+      (await this.executionLookup?.listAutonomousResults?.(
+        detail.id,
+        turns.filter((turn) => turn.answer !== null).map((turn) => turn.questionUuid),
+      )) ?? [];
+    const byAnswer = new Map(results.map((result) => [result.answerMessageId, result]));
     return {
       id: detail.id,
       requestId: detail.requestId,
@@ -77,7 +92,14 @@ export class GetMyAiConversationDetailUsecase {
       createdAt: detail.createdAt,
       completedAt: detail.completedAt,
       messages,
-      turns: this.buildTurns(messages, detail.analyses),
+      turns: turns.map((turn) => {
+        const stored = turn.answer ? byAnswer.get(turn.answer.messageId) : undefined;
+        const animation =
+          stored?.questionUuid === turn.questionUuid
+            ? parseAutonomousAnimation(stored.animation)
+            : null;
+        return animation ? { ...turn, autonomousAnimation: animation } : turn;
+      }),
     };
   }
 

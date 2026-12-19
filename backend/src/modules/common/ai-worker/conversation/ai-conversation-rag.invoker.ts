@@ -69,6 +69,7 @@ export class RagAiConversationModelInvoker implements AiConversationModelInvoker
 export function toRagDiagnosisInput(input: AiConversationModelInvokeInput): RagDiagnosisInput {
   return {
     requestId: input.request.requestId,
+    ...(input.request.schemaVersion === 2 ? { schemaVersion: 2 as const } : {}),
     ...(input.request.animationContext ? { animationContext: input.request.animationContext } : {}),
     question: input.request.question,
     history: input.request.history.map((item) => ({ role: item.role, text: item.content })),
