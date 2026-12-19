@@ -51,7 +51,24 @@ export interface AiConversationTerminatedExecution {
   readonly updatedAt: Date;
 }
 
+export interface AiConversationAnswerCheckpointKey {
+  readonly workflowId: string;
+  readonly jobId: string | null;
+  readonly conversationId: number;
+  readonly questionUuid: string;
+  readonly answerMessageId: number;
+  readonly contentVersion: number;
+}
+
 export interface AiConversationExecutionLookupPort {
+  saveAutonomousAnswerCheckpoint?(
+    key: AiConversationAnswerCheckpointKey,
+    animation:
+      import('@core/ai/ai-conversation-animation.policy').AutonomousAiConversationAnimation | null,
+    transactionContext: PersistenceTransactionContext,
+  ): Promise<boolean>;
+  readAutonomousAnswerCheckpoint?(key: AiConversationAnswerCheckpointKey): Promise<unknown>;
+
   listAutonomousResults?(
     conversationId: number,
     questionUuids: readonly string[],

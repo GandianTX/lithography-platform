@@ -86,7 +86,7 @@ interface AiConversationReplyPayload {
  * 2. **正文与有效回答同次保存**：回答消息插入与分析完成在同一事务内；
  * 3. **迟到结果不覆盖新回答**：分析完成使用条件更新（仅 PENDING 且无回答），
  *    竞争失败时整体回滚并丢弃本次模型结果；
- * 4. **图形只走短时通道**：Redis 保存失败只降级，不影响正文与状态；
+ * 4. **v2 判断与回答同次保存**：静态图与即时播放缓存仍是短时通道；
  * 5. **失败可诊断**：解析或模型失败写入 `failure_reason` 后按不可重试失败结束工作流，
  *    由用户显式重试（重试沿用同一问题 UUID）。
  */
@@ -287,6 +287,23 @@ export class AiConversationReplyWorkflowHandler implements AiWorkflowHandler {
                 animation ?? null,
               )
             : invocation.visualization;
+        if (
+          payload.request.schemaVersion === 2 &&
+          !(await this.executionLookup.saveAutonomousAnswerCheckpoint?.(
+            {
+              workflowId: input.context.workflowId,
+              jobId: input.context.jobId,
+              conversationId: payload.conversationId,
+              questionUuid: payload.questionUuid,
+              answerMessageId: answer.id,
+              contentVersion: answerContentVersion,
+            },
+            animation?.version === 2 ? animation : null,
+            transactionContext,
+          ))
+        ) {
+          throw new ExecutionSupersededError();
+        }
         // Publish before the DB success commits. The answer identity makes a rollback's TTL key
         // unobservable, even if a later attempt reuses the same conversation content version.
         if (animation) {
@@ -561,17 +578,34 @@ export class AiConversationReplyWorkflowHandler implements AiWorkflowHandler {
     }
   }
 
-  private buildReusedResult(
+  private async buildReusedResult(
     context: AiWorkflowContextView,
     payload: AiConversationReplyPayload,
     answerMessageId: number,
     contentVersion: number,
-  ): AiWorkflowHandlerProcessResult {
+  ): Promise<AiWorkflowHandlerProcessResult> {
+    const autonomous =
+      payload.request.schemaVersion === 2
+        ? parseAutonomousAnimation(
+            await this.executionLookup.readAutonomousAnswerCheckpoint?.({
+              workflowId: context.workflowId,
+              jobId: context.jobId,
+              conversationId: payload.conversationId,
+              questionUuid: payload.questionUuid,
+              answerMessageId,
+              contentVersion,
+            }),
+            payload.request.context.stage,
+          )
+        : null;
     return {
       outputPayload: {
         conversationId: payload.conversationId,
         questionUuid: payload.questionUuid,
         answerMessageId,
+        ...(payload.request.schemaVersion === 2
+          ? { aiAnimationProtocol: 2, aiAutonomousAnimation: autonomous }
+          : {}),
         // 回放以已保存事实为准：回答所属版本可能高于本轮受理版本（F05）
         contentVersion,
         reused: true,

@@ -87,6 +87,8 @@ describe('AiConversationReplyWorkflowHandler', () => {
     findActiveExecutionByBizTarget: jest.Mock;
     findLatestExecutionByBizTarget: jest.Mock;
     listTerminalExecutionsSince: jest.Mock;
+    saveAutonomousAnswerCheckpoint: jest.Mock;
+    readAutonomousAnswerCheckpoint: jest.Mock;
   };
   let handler: AiConversationReplyWorkflowHandler;
 
@@ -123,7 +125,9 @@ describe('AiConversationReplyWorkflowHandler', () => {
         nextEnqueueAt: null,
         admissionExpiresAt: null,
       }),
-      // handler 只用活动执行判定；最近执行读取与终态扫描由 Worker 侧收敛使用
+      saveAutonomousAnswerCheckpoint: jest.fn().mockResolvedValue(true),
+      readAutonomousAnswerCheckpoint: jest.fn().mockResolvedValue(null),
+      // 最近执行读取与终态扫描由 Worker 侧收敛使用
       findLatestExecutionByBizTarget: jest.fn().mockResolvedValue(null),
       listTerminalExecutionsSince: jest.fn().mockResolvedValue([]),
     };
@@ -434,6 +438,87 @@ describe('AiConversationReplyWorkflowHandler', () => {
     expect(events).toContain('animation');
     expect(events.indexOf('animation')).toBeLessThan(events.lastIndexOf('commit'));
     expect(visualizationStore.save).not.toHaveBeenCalled();
+  });
+
+  it('v2 reuses the committed answer and its checkpoint after a worker stops before settlement', async () => {
+    const animation = {
+      version: 2,
+      kind: 'FAULT_LOCATE',
+      partId: 'reticle_arm',
+      stage: 2,
+      isFault: true,
+      steps: [{ checkCode: 'TRAVEL', outcome: 'FAULT', label: '行程可能异常' }],
+    };
+    const key = {
+      conversationId: 7,
+      questionUuid: QUESTION_UUID,
+      answerMessageId: 42,
+      contentVersion: 3,
+      workflowId: CONTEXT.workflowId,
+      jobId: CONTEXT.jobId,
+    };
+    const input = {
+      context: CONTEXT,
+      inputPayload: payload({
+        request: {
+          ...REQUEST,
+          schemaVersion: 2,
+          animationContext: { catalogVersion: 'LITHO_PARTS_V1' },
+        },
+      }),
+    };
+    aiConversationService.findAnalysisByQuestion.mockResolvedValue(analysis());
+    aiConversationService.insertAnswerMessage.mockResolvedValue({ id: 42, messageSeq: 6 });
+    modelInvoker.invoke.mockResolvedValue({
+      ...INVOCATION_OK,
+      animation,
+      visualization: {
+        ...INVOCATION_OK.visualization,
+        parts: [{ partId: 'reticle_arm', display: 'WARNING' }],
+      },
+    });
+    let checkpoint: unknown;
+    executionLookup.saveAutonomousAnswerCheckpoint.mockImplementation((receivedKey, value, tx) => {
+      expect(receivedKey).toEqual(key);
+      expect(tx).toBe(transactionContext);
+      expect(aiConversationService.completeAnalysis).toHaveBeenCalledWith(
+        expect.objectContaining({ answerMessageId: 42 }),
+        transactionContext,
+      );
+      checkpoint = value;
+      return Promise.resolve(true);
+    });
+    // The post-commit cache step stands in for a process stop: no handler output can reach
+    // the outer workflow settlement. Re-entry must need neither that output nor Redis.
+    visualizationStore.save.mockRejectedValueOnce(new Error('worker stopped before settlement'));
+    await expect(handler.handle(input)).rejects.toThrow('worker stopped before settlement');
+    expect(checkpoint).toEqual(animation);
+    expect(visualizationStore.save).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({
+        parts: [{ partId: 'reticle_arm', display: 'HIGHLIGHT' }],
+        legacyFocusAllowed: false,
+      }),
+    );
+
+    aiConversationService.findAnalysisByQuestion.mockResolvedValue(
+      analysis({
+        status: AiMessageAnalysisStatus.SUCCEEDED,
+        answerMessageId: 42,
+        contentVersion: 3,
+      }),
+    );
+    executionLookup.readAutonomousAnswerCheckpoint.mockResolvedValue(checkpoint);
+    const replay = await handler.handle(input);
+    expect(executionLookup.readAutonomousAnswerCheckpoint).toHaveBeenCalledWith(key);
+    expect(replay.outputPayload).toMatchObject({
+      reused: true,
+      answerMessageId: 42,
+      aiAnimationProtocol: 2,
+      aiAutonomousAnimation: animation,
+    });
+    expect(modelInvoker.invoke).toHaveBeenCalledTimes(1);
+    expect(aiConversationService.insertAnswerMessage).toHaveBeenCalledTimes(1);
   });
 
   it('重复回放：分析已成功时不调用模型，直接以既有事实结束', async () => {

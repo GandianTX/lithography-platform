@@ -86,6 +86,44 @@ try {
     assert.equal(await answers.count(), 4);
     assert.equal(await page.locator('canvas[data-ai-animation-kind]').count(), 0);
     assert.equal(await answers.getByText('AI 判断', { exact: true }).count(), 3);
+    const reopenedQuestion = '复审重开：掩模板手臂行程反复卡住，帮我定位异常';
+    await prompt.fill(reopenedQuestion);
+    await page.getByRole('button', { name: '发送问题' }).click();
+    await page.getByText(reopenedQuestion, { exact: true }).waitFor();
+    const pending = page.locator('.ai-message--pending');
+    await pending.waitFor({ timeout: 4_000 });
+    await page.goto(base + '/engineer/ai?conversation=' + conversationId);
+    await pending.waitFor({ timeout: 4_000 });
+    // Polling a previously submitted turn must receive the sanitized static graphic without
+    // creating a playback gate. Inspect the GraphQL response as well as the actual canvas.
+    const resumed = await page.waitForResponse(
+      async (response) => {
+        if (!response.url().endsWith('/graphql')) return false;
+        const result = await response.json().catch(() => null);
+        return Object.values(result?.data ?? {}).some(
+          (value) => value?.status === 'SUCCEEDED' && value.animation?.version === 2,
+        );
+      },
+      { timeout: 20_000 },
+    );
+    const result = await resumed.json();
+    const status = Object.values(result.data).find((value) => value?.animation?.version === 2);
+    assert.equal(status.animation.kind, 'FAULT_LOCATE');
+    assert.equal(
+      status.visualization?.parts.find((part) => part.partId === 'reticle_arm')?.display,
+      'HIGHLIGHT',
+    );
+    await answers.nth(4).getByText('AI 判断', { exact: true }).waitFor();
+    assert.equal(await page.locator('canvas[data-ai-animation-kind]').count(), 0);
+    assert.equal(
+      await page.locator('.ai-scene').getByText('AI 推测故障', { exact: false }).count(),
+      0,
+    );
+    await page.screenshot({
+      path: evidence + '/' + name + '-reopened-pending.png',
+      fullPage: true,
+    });
+    console.log(name, 'reopened pending', 'HIGHLIGHT without replay');
     await page.close();
   }
 } finally {

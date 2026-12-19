@@ -1,6 +1,19 @@
 // Fixed HTTP acceptance fixture only. Never use this as the deployed AI service.
 import http from 'node:http';
 
+const sceneParts = [
+  'controller',
+  'reticle_cassette',
+  'reticle_arm',
+  'reticle_table',
+  'reticle_vacuum',
+  'positioning_laser',
+  'wafer_cassette',
+  'wafer_arm',
+  'alignment_table',
+  'wafer_stage',
+  'projection_lens',
+];
 const port = Number(process.env.AI_V2_FIXTURE_PORT ?? 38933);
 http
   .createServer(async (req, res) => {
@@ -59,10 +72,21 @@ http
           text: kind
             ? '固定验收回包：仅供 AI 判断，不代表实测确认。'
             : '固定验收回包：信息不足，请先核对设备现象。',
-          visualization: null,
+          visualization:
+            q.includes('复审重开') && animation
+              ? {
+                  sceneId: 'LITHO_WORKFLOW_V1',
+                  stage,
+                  parts: sceneParts.map((id) => ({
+                    partId: id,
+                    display: id === partId ? 'WARNING' : 'NORMAL',
+                  })),
+                }
+              : null,
           animation,
         },
       };
+      if (q.includes('复审重开')) await new Promise((resolve) => setTimeout(resolve, 5_000));
       console.log(JSON.stringify({ request: body, response: payload }));
       res.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify(payload));
     } catch {

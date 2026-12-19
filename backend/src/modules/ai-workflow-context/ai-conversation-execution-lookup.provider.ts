@@ -12,10 +12,13 @@ import { Injectable } from '@nestjs/common';
 import type { PersistenceTransactionContext } from '@app-types/common/transaction.types';
 import type {
   AiConversationActiveExecution,
+  AiConversationAnswerCheckpointKey,
   AiConversationExecutionLookupPort,
   AiConversationLatestExecution,
   AiConversationTerminatedExecution,
 } from '@src/usecases/common/ports/ai-conversation-execution.contract';
+
+import type { AutonomousAiConversationAnimation } from '@core/ai/ai-conversation-animation.policy';
 
 import { AiWorkflowContextService } from './ai-workflow-context.service';
 
@@ -49,8 +52,56 @@ export class AiConversationExecutionLookupProvider implements AiConversationExec
       : null;
   }
 
+  async saveAutonomousAnswerCheckpoint(
+    key: AiConversationAnswerCheckpointKey,
+    animation: AutonomousAiConversationAnimation | null,
+    transactionContext: PersistenceTransactionContext,
+  ): Promise<boolean> {
+    if (!key.jobId) return false;
+    const result = await this.workflowContextService.writeOutputPayloadForWorker({
+      workflowId: key.workflowId,
+      jobId: key.jobId,
+      expectedStatuses: ['PROCESSING'],
+      transactionContext,
+      outputPayload: {
+        conversationId: key.conversationId,
+        questionUuid: key.questionUuid,
+        answerMessageId: key.answerMessageId,
+        contentVersion: key.contentVersion,
+        aiAnimationProtocol: 2,
+        aiAutonomousAnimation: animation,
+      },
+    });
+    return result.status !== 'CONFLICT';
+  }
+
+  async readAutonomousAnswerCheckpoint(key: AiConversationAnswerCheckpointKey): Promise<unknown> {
+    const context = await this.workflowContextService.findByWorkflowId({
+      workflowId: key.workflowId,
+    });
+    const value = context?.outputPayloadJson as
+      | {
+          aiAnimationProtocol?: number;
+          conversationId?: number;
+          questionUuid?: string;
+          answerMessageId?: number;
+          contentVersion?: number;
+          aiAutonomousAnimation?: unknown;
+        }
+      | null
+      | undefined;
+    return context?.bizSubKey === key.questionUuid &&
+      value?.aiAnimationProtocol === 2 &&
+      value.conversationId === key.conversationId &&
+      value.questionUuid === key.questionUuid &&
+      value.answerMessageId === key.answerMessageId &&
+      value.contentVersion === key.contentVersion
+      ? value.aiAutonomousAnimation
+      : null;
+  }
+
   async listAutonomousResults(conversationId: number, questionUuids: readonly string[]) {
-    const rows = await this.workflowContextService.listCompletedConversationOutputs(
+    const rows = await this.workflowContextService.listCommittedConversationOutputs(
       conversationId,
       questionUuids,
     );

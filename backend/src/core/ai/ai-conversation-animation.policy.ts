@@ -269,7 +269,7 @@ export function localSyntheticAnimationContext(input: {
   };
 }
 
-/** Legacy mode keeps static warnings. In animation mode a red lock needs this turn's verified fault. */
+/** In v2 only active, labeled playback may show red. v1 can retain a verified static warning. */
 export function animationSafeVisualization<
   P extends { readonly partId: string; readonly display: string },
   V extends { readonly parts: readonly P[] },
@@ -283,7 +283,12 @@ export function animationSafeVisualization<
     ...visual,
     parts: visual.parts.map((part) =>
       part.display === 'WARNING' &&
-      !(animation?.kind === 'FAULT_LOCATE' && animation.partId === part.partId)
+      !(
+        animation?.version === 1 &&
+        animation.kind === 'FAULT_LOCATE' &&
+        animation.partId === part.partId &&
+        isAnimationContext(context)
+      )
         ? { ...part, display: 'HIGHLIGHT' }
         : part,
     ),
